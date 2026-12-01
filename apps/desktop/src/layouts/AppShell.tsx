@@ -236,7 +236,7 @@ export function AppShell({
   ];
 
   return (
-    <div className="min-h-screen flex bg-[#F6F8FB] text-slate-900 overflow-x-hidden">
+    <div className="h-screen flex bg-[#F6F8FB] text-slate-900 overflow-hidden">
       {mobileMenuOpen && (
         <div
           className="fixed inset-0 z-40 bg-slate-900/40 lg:hidden"
@@ -246,20 +246,23 @@ export function AppShell({
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 shrink-0 bg-white text-slate-900 flex flex-col border-r border-slate-200 transition-all duration-200 print:hidden lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-64 h-screen shrink-0 bg-[#10243A] text-slate-100 flex flex-col border-r border-[#1F3852] shadow-xl transition-all duration-200 print:hidden lg:static lg:translate-x-0 lg:shadow-none ${
           mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
-        } ${sidebarCollapsed ? "lg:w-[72px]" : "lg:w-64"}`}
+        } ${sidebarCollapsed ? "lg:w-[76px]" : "lg:w-72"}`}
       >
-        <div className="px-4 py-4 border-b border-slate-200">
+        <div className="px-4 py-4 border-b border-[#1F3852]">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 font-bold text-sm tracking-tight min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-slate-900 flex items-center justify-center text-white shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-[#0077BB] flex items-center justify-center text-white shrink-0 shadow-lg shadow-sky-950/30">
                 <GraduationCap className="w-4 h-4" />
               </div>
               {!sidebarCollapsed && (
                 <div className="truncate">
-                  <span className="text-slate-900">EduManage</span>{" "}
-                  <span className="text-[#0077BB]">Pro</span>
+                  <span className="text-white">EduManage</span>{" "}
+                  <span className="text-sky-300">Pro</span>
+                  <p className="mt-0.5 text-[9px] font-semibold uppercase tracking-[0.2em] text-slate-400">
+                    School management
+                  </p>
                 </div>
               )}
             </div>
@@ -269,7 +272,7 @@ export function AppShell({
               onClick={() => setSidebarCollapsed((v) => !v)}
               title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
               aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-              className="hidden lg:inline-flex p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 shrink-0"
+              className="hidden lg:inline-flex p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 shrink-0"
             >
               {sidebarCollapsed ? (
                 <PanelLeftOpen className="w-4 h-4" />
@@ -282,7 +285,7 @@ export function AppShell({
               type="button"
               onClick={() => setMobileMenuOpen(false)}
               aria-label="Close navigation menu"
-              className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 shrink-0"
+              className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -290,20 +293,20 @@ export function AppShell({
 
           {!sidebarCollapsed && (
             <>
-              <p className="mt-2.5 font-semibold text-xs text-slate-900 truncate">
+              <p className="mt-4 font-semibold text-sm text-white truncate">
                 {status.institution?.name ?? "Institution"}
               </p>
               <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
                 <span
-                  className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold tracking-wide uppercase ${editionMeta.pillBgClass}`}
+                  className="px-2.5 py-1 rounded-full border border-sky-300/25 bg-sky-300/10 text-sky-200 text-[10px] font-semibold tracking-wide uppercase"
                 >
                   {editionMeta.shortLabel}
                 </span>
-                <span className="text-[11px] text-slate-500 font-medium">
+                <span className="text-[11px] text-slate-400 font-medium">
                   {status.institution?.currency_code ?? "UGX"}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 mt-1 truncate">
+              <p className="text-[11px] text-slate-400 mt-1.5 truncate">
                 {editionMeta.tagline}
               </p>
             </>
@@ -311,20 +314,20 @@ export function AppShell({
         </div>
 
         <nav
-          className="flex-1 px-2.5 py-2 overflow-y-auto"
+          className="flex-1 min-h-0 px-3 py-3 overflow-y-auto"
           aria-label="Primary navigation"
         >
           {navGroups.map((group) => {
             const visibleItems = group.items.filter((item) => item.visible);
             if (visibleItems.length === 0) return null;
             return (
-              <div key={group.heading} className="mb-1">
+              <div key={group.heading} className="mb-2">
                 {!sidebarCollapsed && (
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 px-3 pt-4 pb-1">
+                  <div className="text-[9px] font-bold uppercase tracking-[0.18em] text-slate-500 px-3 pt-4 pb-2">
                     {group.heading}
                   </div>
                 )}
-                <div className="space-y-0.5">
+                <div className="space-y-1">
                   {visibleItems.map((item) => {
                     const Icon = item.icon;
                     const active = activeSection === item.id;
@@ -333,21 +336,22 @@ export function AppShell({
                         key={item.id}
                         type="button"
                         title={item.label}
+                        aria-current={active ? "page" : undefined}
                         onClick={() => {
                           onSelectSection(item.id);
                           setMobileMenuOpen(false);
                         }}
-                        className={`w-full flex items-center ${
+                        className={`relative w-full flex items-center ${
                           sidebarCollapsed
-                            ? "justify-center px-2 py-2.5"
-                            : "gap-2.5 px-3 py-2"
-                        } text-xs transition-colors text-left ${
+                            ? "justify-center px-2 py-3"
+                            : "gap-3 px-3 py-2.5"
+                        } rounded-xl text-[12px] transition-all duration-150 text-left ${
                           active
-                            ? "bg-[#0077BB]/[0.08] text-[#0077BB] font-semibold border-l-2 border-[#0077BB] rounded-r-lg rounded-l-none"
-                            : "text-slate-600 font-medium hover:bg-slate-50 hover:text-slate-900 rounded-lg border-l-2 border-transparent"
+                            ? "bg-[#0077BB] text-white font-semibold shadow-md shadow-sky-950/25"
+                            : "text-slate-300 font-medium hover:bg-white/[0.07] hover:text-white"
                         }`}
                       >
-                        <Icon className="w-4 h-4 shrink-0" />
+                        <Icon className={`w-[18px] h-[18px] shrink-0 ${active ? "text-sky-100" : "text-slate-400"}`} />
                         {!sidebarCollapsed && (
                           <span className="truncate">{item.label}</span>
                         )}
@@ -361,31 +365,32 @@ export function AppShell({
         </nav>
 
         {!sidebarCollapsed ? (
-          <div className="p-3 bg-slate-50/80 border-t border-slate-200 text-[11px] text-slate-600 space-y-1.5">
+          <div className="p-4 bg-[#0C1C2D] border-t border-[#1F3852] text-[11px] text-slate-300 space-y-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-slate-500">Engine</span>
-              <span className="px-2 py-0.5 rounded-full bg-[#009988]/10 text-[#009988] border border-[#009988]/25 font-semibold">
-                Offline SQLite
+              <span className="text-slate-400">Local engine</span>
+              <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-emerald-400/10 text-emerald-300 border border-emerald-300/20 font-semibold">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-300" />
+                Ready
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-slate-500">Period</span>
-              <span className="text-slate-900 font-medium truncate max-w-[130px]">
+              <span className="text-slate-400">Current period</span>
+              <span className="text-white font-medium truncate max-w-[130px]">
                 {status.active_year?.name ?? "—"} / {status.active_term?.name ?? "—"}
               </span>
             </div>
           </div>
         ) : (
           <div
-            className="p-2.5 bg-slate-50/80 border-t border-slate-200 flex justify-center"
-            title="Offline SQLite"
+            className="p-3 bg-[#0C1C2D] border-t border-[#1F3852] flex justify-center"
+            title="Local engine ready"
           >
-            <span className="w-2.5 h-2.5 rounded-full bg-[#009988]" />
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-300 shadow-[0_0_10px_rgba(110,231,183,0.65)]" />
           </div>
         )}
       </aside>
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 min-h-0 flex flex-col min-w-0">
         <header className="min-h-16 py-2.5 bg-white/95 backdrop-blur border-b border-slate-200 px-4 sm:px-6 flex flex-wrap items-center justify-between gap-3 shrink-0 print:hidden">
           <div className="flex items-center gap-2.5 flex-1 min-w-[200px] max-w-md">
             <button

@@ -287,12 +287,14 @@ export function App() {
             onNavigate={setActiveSection}
           />
         )}
-        {activeSection === "people" && <PeopleView />}
+        {activeSection === "people" && <PeopleView status={status} />}
         {activeSection === "attendance" && <AttendanceView />}
         {activeSection === "early_childhood" && (
           <EarlyChildhoodView status={status} />
         )}
-        {activeSection === "academics" && <AcademicsView session={session} />}
+        {activeSection === "academics" && (
+          <AcademicsView status={status} session={session} />
+        )}
         {activeSection === "higher_ed" && <HigherEdView />}
         {activeSection === "finance" && <FinanceView session={session} />}
         {activeSection === "communication" && <CommunicationView />}

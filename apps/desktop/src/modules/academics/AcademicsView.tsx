@@ -9,6 +9,7 @@ import {
   type AssessmentResultView,
   type AssessmentView,
   type AuthSession,
+  type BootstrapStatus,
   type GradingRulePackView,
   type ReportCardView,
   type StudentView,
@@ -16,10 +17,25 @@ import {
 } from "../../services/ipc";
 
 interface AcademicsViewProps {
+  status: BootstrapStatus;
   session: AuthSession;
 }
 
-export function AcademicsView({ session }: AcademicsViewProps) {
+export function AcademicsView({ status, session }: AcademicsViewProps) {
+  const institutionScope =
+    status.institution?.edition_scope ?? "institution_suite";
+  const schoolEdition =
+    institutionScope === "primary"
+      ? "primary"
+      : institutionScope === "secondary"
+        ? "secondary"
+        : null;
+  const scopeLabel =
+    institutionScope === "primary"
+      ? "Primary"
+      : institutionScope === "secondary"
+        ? "Secondary"
+        : "Primary & Secondary";
   const [tab, setTab] = useState<"marks" | "report_cards" | "structure" | "rules">(
     "marks",
   );
@@ -38,11 +54,15 @@ export function AcademicsView({ session }: AcademicsViewProps) {
 
   const [classCode, setClassCode] = useState("");
   const [className, setClassName] = useState("");
-  const [classEdition, setClassEdition] = useState("primary");
+  const [classEdition, setClassEdition] = useState(
+    schoolEdition ?? "primary",
+  );
   const [subjCode, setSubjCode] = useState("");
   const [subjName, setSubjName] = useState("");
   const [assessName, setAssessName] = useState("");
-  const [assessEdition, setAssessEdition] = useState("primary");
+  const [assessEdition, setAssessEdition] = useState(
+    schoolEdition ?? "primary",
+  );
   const [rcStudentId, setRcStudentId] = useState("");
   const [amendResultId, setAmendResultId] = useState<string | null>(null);
   const [amendScore, setAmendScore] = useState("");
@@ -63,14 +83,53 @@ export function AcademicsView({ session }: AcademicsViewProps) {
         empApi.listRulePacks(),
         empApi.listCombinations(),
       ]);
-      setCatalogue(cat);
-      setAssessments(asms);
-      setStudents(st.filter((s) => s.edition === "primary" || s.edition === "secondary"));
-      setReportCards(rcs);
+      const inScopeStudents =
+        schoolEdition
+          ? st.filter((student) => student.edition === schoolEdition)
+          : st.filter(
+              (student) =>
+                student.edition === "primary" ||
+                student.edition === "secondary",
+            );
+      const inScopeAssessments = schoolEdition
+        ? asms.filter((assessment) => assessment.edition === schoolEdition)
+        : asms.filter(
+            (assessment) =>
+              assessment.edition === "primary" ||
+              assessment.edition === "secondary",
+          );
+      setCatalogue({
+        classes: schoolEdition
+          ? cat.classes.filter((item) => item.edition === schoolEdition)
+          : cat.classes.filter(
+              (item) =>
+                item.edition === "primary" || item.edition === "secondary",
+            ),
+        subjects: schoolEdition
+          ? cat.subjects.filter((item) => item.edition === schoolEdition)
+          : cat.subjects.filter(
+              (item) =>
+                item.edition === "primary" || item.edition === "secondary",
+            ),
+      });
+      setAssessments(inScopeAssessments);
+      setStudents(inScopeStudents);
+      setReportCards(
+        schoolEdition
+          ? rcs.filter((card) => card.edition === schoolEdition)
+          : rcs.filter(
+              (card) =>
+                card.edition === "primary" || card.edition === "secondary",
+            ),
+      );
       setRulePacks(packs);
       setCombinations(combs);
-      if (!selectedAssessmentId && asms[0]) setSelectedAssessmentId(asms[0].id);
-      if (!rcStudentId && st[0]) setRcStudentId(st[0].id);
+      if (!selectedAssessmentId && inScopeAssessments[0]) {
+        setSelectedAssessmentId(inScopeAssessments[0].id);
+      }
+      if (!rcStudentId && inScopeStudents[0]) {
+        setRcStudentId(inScopeStudents[0].id);
+      }
     } catch (err) {
       setError(formatEmpError(err));
     }
@@ -183,7 +242,7 @@ export function AcademicsView({ session }: AcademicsViewProps) {
         <div>
           <h1 className="text-xl font-semibold text-slate-900 flex items-center gap-2">
             <BookOpen className="w-5 h-5 text-teal-600" />
-            <span>Primary & Secondary Academics (FR-030..063)</span>
+            <span>{scopeLabel} Academics (FR-030..063)</span>
           </h1>
           <p className="text-sm text-slate-600">
             Classes, subjects, marks grid with moderation lock, Uganda draft
@@ -245,8 +304,14 @@ export function AcademicsView({ session }: AcademicsViewProps) {
               onChange={(e) => setAssessEdition(e.target.value)}
               className="rounded border border-slate-300 px-3 py-1.5 text-sm bg-white"
             >
-              <option value="primary">Primary</option>
-              <option value="secondary">Secondary</option>
+              {schoolEdition ? (
+                <option value={schoolEdition}>{scopeLabel}</option>
+              ) : (
+                <>
+                  <option value="primary">Primary</option>
+                  <option value="secondary">Secondary</option>
+                </>
+              )}
             </select>
             <button
               type="submit"
@@ -497,9 +562,15 @@ export function AcademicsView({ session }: AcademicsViewProps) {
                 onChange={(e) => setClassEdition(e.target.value)}
                 className="rounded border border-slate-300 px-2 py-1.5 text-sm bg-white"
               >
-                <option value="early_childhood">Early Childhood</option>
-                <option value="primary">Primary</option>
-                <option value="secondary">Secondary</option>
+                {schoolEdition ? (
+                  <option value={schoolEdition}>{scopeLabel}</option>
+                ) : (
+                  <>
+                    <option value="early_childhood">Early Childhood</option>
+                    <option value="primary">Primary</option>
+                    <option value="secondary">Secondary</option>
+                  </>
+                )}
               </select>
             </div>
             <button

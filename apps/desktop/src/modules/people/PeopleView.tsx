@@ -4,13 +4,36 @@ import {
   empApi,
   formatEmpError,
   type AdmissionView,
+  type BootstrapStatus,
   type CsvPreviewResult,
   type GuardianView,
   type StaffView,
   type StudentView,
 } from "../../services/ipc";
 
-export function PeopleView() {
+interface PeopleViewProps {
+  status: BootstrapStatus;
+}
+
+export function PeopleView({ status }: PeopleViewProps) {
+  const institutionScope =
+    status.institution?.edition_scope ?? "institution_suite";
+  const allowedEdition =
+    institutionScope === "institution_suite"
+      ? null
+      : institutionScope;
+  type PeopleEdition =
+    | "early_childhood"
+    | "primary"
+    | "secondary"
+    | "higher_ed";
+  function formatPeopleEdition(value: PeopleEdition): string {
+    if (value === "early_childhood") return "Early Childhood";
+    if (value === "higher_ed") return "Higher Education";
+    if (value === "primary") return "Primary";
+    return "Secondary";
+  }
+
   const [tab, setTab] = useState<"students" | "admissions" | "staff" | "csv">(
     "students",
   );
@@ -24,7 +47,9 @@ export function PeopleView() {
 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
-  const [edition, setEdition] = useState("primary");
+  const [edition, setEdition] = useState<PeopleEdition>(
+    allowedEdition ?? "primary",
+  );
   const [gender, setGender] = useState("F");
 
   const [gName, setGName] = useState("");
@@ -48,8 +73,16 @@ export function PeopleView() {
         empApi.listAdmissions(),
         empApi.listStaff(),
       ]);
-      setStudents(st);
-      setAdmissions(ad);
+      setStudents(
+        allowedEdition
+          ? st.filter((student) => student.edition === allowedEdition)
+          : st,
+      );
+      setAdmissions(
+        allowedEdition
+          ? ad.filter((admission) => admission.target_edition === allowedEdition)
+          : ad,
+      );
       setStaff(sf);
     } catch (err) {
       setError(formatEmpError(err));
@@ -58,6 +91,8 @@ export function PeopleView() {
 
   useEffect(() => {
     void refresh();
+    // The institution edition is setup data and determines which people type is in scope.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function loadGuardians(studentId: string) {
@@ -248,13 +283,25 @@ export function PeopleView() {
               />
               <select
                 value={edition}
-                onChange={(e) => setEdition(e.target.value)}
+                onChange={(e) =>
+                  setEdition(e.target.value as PeopleEdition)
+                }
                 className="rounded border border-slate-300 px-2 py-1.5 text-sm bg-white"
               >
-                <option value="early_childhood">Early Childhood</option>
-                <option value="primary">Primary</option>
-                <option value="secondary">Secondary</option>
-                <option value="higher_ed">Higher Ed</option>
+                {allowedEdition ? (
+                  <option value={allowedEdition}>
+                    {formatPeopleEdition(
+                      allowedEdition as PeopleEdition,
+                    )}
+                  </option>
+                ) : (
+                  <>
+                    <option value="early_childhood">Early Childhood</option>
+                    <option value="primary">Primary</option>
+                    <option value="secondary">Secondary</option>
+                    <option value="higher_ed">Higher Ed</option>
+                  </>
+                )}
               </select>
               <select
                 value={gender}
@@ -287,7 +334,7 @@ export function PeopleView() {
                   {students.map((s) => (
                     <tr key={s.id}>
                       <td className="px-4 py-2.5 font-mono text-xs">
-                        {s.admission_no}
+                        {s?.admission_no}
                       </td>
                       <td className="px-4 py-2.5 font-medium">
                         {s.first_name} {s.last_name}
@@ -410,13 +457,25 @@ export function PeopleView() {
             />
             <select
               value={edition}
-              onChange={(e) => setEdition(e.target.value)}
+              onChange={(e) =>
+                setEdition(e.target.value as PeopleEdition)
+              }
               className="rounded border border-slate-300 px-3 py-1.5 text-sm bg-white"
             >
-              <option value="early_childhood">Early Childhood</option>
-              <option value="primary">Primary</option>
-              <option value="secondary">Secondary</option>
-              <option value="higher_ed">Higher Ed</option>
+              {allowedEdition ? (
+                <option value={allowedEdition}>
+                  {formatPeopleEdition(
+                    allowedEdition as PeopleEdition,
+                  )}
+                </option>
+              ) : (
+                <>
+                  <option value="early_childhood">Early Childhood</option>
+                  <option value="primary">Primary</option>
+                  <option value="secondary">Secondary</option>
+                  <option value="higher_ed">Higher Ed</option>
+                </>
+              )}
             </select>
             <button
               type="submit"
@@ -441,7 +500,7 @@ export function PeopleView() {
                 {admissions.map((a) => (
                   <tr key={a.id}>
                     <td className="px-4 py-2.5 font-mono text-xs">
-                      {a.application_no}
+                      {a?.application_no}
                     </td>
                     <td className="px-4 py-2.5 font-medium">
                       {a.first_name} {a.last_name}
