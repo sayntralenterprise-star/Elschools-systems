@@ -1,0 +1,18 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    paths:
+        - app/AI
+        - app/Admin
+        - app/Backups
+        - app/Billing
+        - app/Http/Middleware
+        - app/Institutions
+        - app/Licensing
+        - app/Mobile
+        - app/Storage
+        - app/Subscriptions
+        - app/Synchronization
+        - app/Updates
+    level: 6

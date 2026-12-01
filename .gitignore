@@ -1,0 +1,63 @@
+# Installers, Release Artifacts & EMP Bundles
+dist-installers/
+*.exe
+*.msi
+*.dmg
+*.AppImage
+*.deb
+*.rpm
+*.empbak
+*.emp-lic
+*.emp-req
+
+# Node / Vite / TypeScript
+**/node_modules/
+**/dist/
+**/build/
+**/.vite/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Rust / Cargo / Tauri
+**/target/
+apps/desktop/src-tauri/gen/schemas/
+**/*.rs.bk
+
+# Laravel / PHP (cloud/api)
+cloud/api/vendor/
+cloud/api/storage/*.key
+cloud/api/storage/logs/*.log
+cloud/api/storage/framework/cache/*
+cloud/api/storage/framework/sessions/*
+cloud/api/storage/framework/views/*
+!cloud/api/storage/**/.gitignore
+cloud/api/bootstrap/cache/*.php
+cloud/api/public/hot
+cloud/api/public/storage
+.phpunit.result.cache
+
+# Secrets, Environment & Local Databases
+.env
+**/.env
+**/.env.*
+!**/.env.example
+*.sqlite
+*.sqlite3
+*.db
+*.db-shm
+*.db-wal
+*.pem
+*.key
+
+# OS / Editor / Temp
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+.tmp/
+tmp/

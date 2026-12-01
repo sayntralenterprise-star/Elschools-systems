@@ -1,0 +1,32 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --emp-primary: #0077BB;
+  --emp-primary-hover: #005F96;
+  --emp-positive: #009988;
+  --emp-caution: #EE7733;
+  --emp-alert: #CC3311;
+  --emp-context: #94A3B8;
+  --emp-canvas: #F6F8FB;
+  --emp-surface: #FFFFFF;
+  --emp-border: #E2E8F0;
+}
+
+@layer base {
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--emp-canvas);
+    color: #0F172A;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  a:focus-visible {
+    outline: 2px solid #0077BB;
+    outline-offset: 2px;
+  }
+}

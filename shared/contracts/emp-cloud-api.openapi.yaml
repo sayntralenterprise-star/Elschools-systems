@@ -1,0 +1,1364 @@
+openapi: 3.1.0
+info:
+  title: Education Management Platform (EMP) Cloud & AI API
+  version: 1.0.0
+  description: >
+    Versioned API contract shared between the EMP Desktop App (Tauri 2 / Rust),
+    Customer Licensing Portal, Vendor Admin Portal, and future Unified Mobile App (Phase 8+).
+    Hosted on Contabo VPS with Dokploy (Laravel + PostgreSQL/pgvector) paired with Cloudflare R2
+    for object storage (not AWS S3).
+servers:
+  - url: https://api.emp.example
+    description: Production Cloud API
+
+tags:
+  - name: Licensing
+  - name: Updates
+  - name: CloudBackups
+  - name: CloudStorage
+  - name: Sync
+  - name: Billing
+  - name: AIGateway
+  - name: Mobile
+
+security:
+  - InstallationJwt: []
+
+paths:
+  /api/v1/licensing/activate:
+    post:
+      tags: [Licensing]
+      summary: Online activation of an institution installation (LIC-001)
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OnlineActivationRequest'
+      responses:
+        '200':
+          description: Signed Ed25519 licence certificate and installation token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivationResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/licensing/offline-activate:
+    post:
+      tags: [Licensing]
+      summary: Offline activation from uploaded .emp-req payload (LIC-002)
+      security:
+        - PortalJwt: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OfflineActivationRequest'
+      responses:
+        '200':
+          description: Signed .emp-lic certificate bundle for USB import
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignedLicenceEnvelope'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/licensing/transfers:
+    post:
+      tags: [Licensing]
+      summary: Release an existing installation or request damaged-PC recovery transfer (LIC-006)
+      security:
+        - PortalJwt: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferRequest'
+      responses:
+        '202':
+          description: Transfer recorded or queued for vendor support verification
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferStatus'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/licensing/entitlements:
+    get:
+      tags: [Licensing]
+      summary: Fetch independent Licence, Cloud, and AI entitlement statuses
+      responses:
+        '200':
+          description: Separated entitlement snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EntitlementSnapshotResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/updates/manifest:
+    get:
+      tags: [Updates]
+      summary: Retrieve signed release manifest for channel and platform (UPD-001, UPD-002)
+      security: []
+      parameters:
+        - name: channel
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [stable, beta]
+            default: stable
+        - name: platform
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [windows-x86_64]
+        - name: current_version
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Signed release manifest
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleaseManifest'
+
+  /api/v1/updates/releases:
+    get:
+      tags: [Updates]
+      summary: List published software releases and offline download metadata (UPD-005)
+      security: []
+      parameters:
+        - name: channel
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [stable, beta]
+        - name: platform
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [windows-x86_64]
+      responses:
+        '200':
+          description: Non-yanked releases sorted newest-first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReleaseManifest'
+    post:
+      tags: [Updates]
+      summary: Publish a pre-signed release manifest (CI / isolated signing step only, ADM-003)
+      security: []
+      parameters:
+        - name: X-Release-Publish-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishReleaseRequest'
+      responses:
+        '201':
+          description: Release manifest verified and published
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleaseManifest'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/updates/releases/{version}:
+    get:
+      tags: [Updates]
+      summary: Get release metadata and Cloudflare R2 download URL for a specific version
+      security: []
+      parameters:
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: platform
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [windows-x86_64]
+      responses:
+        '200':
+          description: Release download metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleaseManifest'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/updates/releases/{version}/yank:
+    post:
+      tags: [Updates]
+      summary: Yank a compromised or broken software release so clients roll back to prior version
+      security: []
+      parameters:
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: X-Release-Publish-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [platform, reason]
+              properties:
+                platform:
+                  type: string
+                  enum: [windows-x86_64]
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: Release marked yanked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, platform, is_yanked]
+                properties:
+                  version:
+                    type: string
+                  platform:
+                    type: string
+                  is_yanked:
+                    type: boolean
+
+  /api/v1/cloud/backups/initiate:
+    post:
+      tags: [CloudBackups]
+      summary: Initiate client-side encrypted backup upload to Cloudflare R2 (BAK-005, CLD-002)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BackupInitiateRequest'
+      responses:
+        '200':
+          description: Presigned Cloudflare R2 upload targets
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackupInitiateResponse'
+        '402':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/cloud/backups/complete:
+    post:
+      tags: [CloudBackups]
+      summary: Finalize encrypted backup upload and record ciphertext checksum
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BackupCompleteRequest'
+      responses:
+        '200':
+          description: Backup committed to retention catalogue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackupRecordSummary'
+
+  /api/v1/cloud/backups/list:
+    get:
+      tags: [CloudBackups]
+      summary: List available encrypted cloud backups (remains available during 30-day grace period)
+      responses:
+        '200':
+          description: Institution cloud backup catalogue
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BackupRecordSummary'
+
+  /api/v1/cloud/backups/restore-url:
+    post:
+      tags: [CloudBackups]
+      summary: Issue short-lived Cloudflare R2 presigned download URL for recovery
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [backup_id]
+              properties:
+                backup_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Presigned download URL and expected ciphertext SHA-256
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [download_url, expires_at, ciphertext_sha256]
+                properties:
+                  download_url:
+                    type: string
+                    format: uri
+                  expires_at:
+                    type: string
+                    format: date-time
+                  ciphertext_sha256:
+                    type: string
+
+  /api/v1/cloud/storage/usage:
+    get:
+      tags: [CloudStorage]
+      summary: Retrieve separate backup storage, document storage, and quota alert thresholds (CLD-003, CLD-006)
+      responses:
+        '200':
+          description: Storage metering breakdown
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorageUsageResponse'
+
+  /api/v1/sync/push:
+    post:
+      tags: [Sync]
+      summary: Push change_log mutations idempotently from desktop or role-scoped mobile app (CLD-004, MOB-004)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/AppPlatform'
+        - $ref: '#/components/parameters/AppVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SyncPushRequest'
+      responses:
+        '200':
+          description: Acknowledged sequences, new server cursor, and any version conflicts
+          headers:
+            X-Min-App-Version:
+              $ref: '#/components/headers/MinAppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncPushResponse'
+        '426':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/sync/pull:
+    get:
+      tags: [Sync]
+      summary: Pull server-side role-scoped delta changes after cursor (CLD-004, MOB-008)
+      parameters:
+        - name: cursor
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 500
+        - $ref: '#/components/parameters/AppPlatform'
+        - $ref: '#/components/parameters/AppVersion'
+      responses:
+        '200':
+          description: Role-scoped delta changes and next cursor
+          headers:
+            X-Min-App-Version:
+              $ref: '#/components/headers/MinAppVersion'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncPullResponse'
+        '426':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/sync/conflicts/{id}/resolve:
+    post:
+      tags: [Sync]
+      summary: Resolve a flagged sync conflict from the desktop app
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resolution]
+              properties:
+                resolution:
+                  type: string
+                  enum: [keep_server, keep_client, merged_payload]
+                merged_payload_json:
+                  type: object
+                  additionalProperties: true
+      responses:
+        '200':
+          description: Conflict resolved and new cursor issued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [conflict_id, status, new_cursor]
+                properties:
+                  conflict_id:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+                    enum: [resolved]
+                  new_cursor:
+                    type: string
+
+  /api/v1/billing/packages:
+    get:
+      tags: [Billing]
+      summary: List Cloud, AI, and discounted Cloud+AI bundle packages
+      security:
+        - PortalJwt: []
+      responses:
+        '200':
+          description: Available packages (UGX and multi-currency)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [packages]
+                properties:
+                  packages:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CommercialPackage'
+
+  /api/v1/billing/invoices:
+    get:
+      tags: [Billing]
+      summary: List institution invoices (BIL-004)
+      security:
+        - PortalJwt: []
+      responses:
+        '200':
+          description: Invoice list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invoices]
+                properties:
+                  invoices:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BillingInvoice'
+    post:
+      tags: [Billing]
+      summary: Create an invoice and initiate payment gateway checkout session (BIL-001)
+      security:
+        - PortalJwt: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBillingInvoiceRequest'
+      responses:
+        '201':
+          description: Invoice issued with checkout metadata (does NOT activate entitlement yet)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingInvoice'
+
+  /api/v1/billing/subscriptions:
+    get:
+      tags: [Billing]
+      summary: View active/grace/expired Cloud and AI subscriptions
+      security:
+        - PortalJwt: []
+      responses:
+        '200':
+          description: Subscription list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [subscriptions]
+                properties:
+                  subscriptions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SubscriptionSummary'
+
+  /api/v1/billing/webhooks/{provider}:
+    post:
+      tags: [Billing]
+      summary: Provider-verified idempotent payment webhook (BIL-002)
+      security:
+        - WebhookHmac: []
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Webhook verified and processed idempotently
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted]
+                properties:
+                  accepted:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/ai/estimate:
+    post:
+      tags: [AIGateway]
+      summary: Estimate AI credit cost before user confirms cloud transit (AI-005)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiQueryRequest'
+      responses:
+        '200':
+          description: Credit estimate and agent validation
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [estimated_credits, balance_sufficient]
+                properties:
+                  estimated_credits:
+                    type: integer
+                  balance_sufficient:
+                    type: boolean
+
+  /api/v1/ai/query:
+    post:
+      tags: [AIGateway]
+      summary: Execute pseudonymised, consent-confirmed AI agent request (AI-001..006)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiQueryRequest'
+      responses:
+        '200':
+          description: Advisory AI response with usage accounting
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiQueryResponse'
+        '402':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/ai/credits/balance:
+    get:
+      tags: [AIGateway]
+      summary: Get current institution AI credit balance and spend cap status
+      responses:
+        '200':
+          description: Credit balance summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [credits_remaining, monthly_cap]
+                properties:
+                  credits_remaining:
+                    type: integer
+                  monthly_cap:
+                    type: integer
+                    nullable: true
+
+  /api/v1/ai/usage:
+    get:
+      tags: [AIGateway]
+      summary: Retrieve metadata-only AI usage ledger entries (AI-001)
+      responses:
+        '200':
+          description: Usage ledger rows
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entries]
+                properties:
+                  entries:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AiUsageEntry'
+
+  /api/v1/mobile/devices/register:
+    post:
+      tags: [Mobile]
+      summary: Bind a Teacher/Staff or Admin mobile device under Cloud Pro/Ent bundle (MOB-001..005)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [institution_id, device_fingerprint, platform, role, user_identifier]
+              properties:
+                institution_id:
+                  type: string
+                  format: uuid
+                device_fingerprint:
+                  type: string
+                platform:
+                  type: string
+                  enum: [mobile-android, mobile-ios]
+                role:
+                  type: string
+                  enum: [teacher_lecturer, caregiver, admin_registrar, owner_director, bursar]
+                user_identifier:
+                  type: string
+                device_label:
+                  type: string
+      responses:
+        '201':
+          description: Bound mobile device and scoped JWT
+        '402':
+          $ref: '#/components/responses/ErrorResponse'
+
+  /api/v1/mobile/devices:
+    get:
+      tags: [Mobile]
+      summary: List bound mobile devices and child-data access audit status
+      responses:
+        '200':
+          description: Registered devices
+
+  /api/v1/mobile/devices/{deviceId}/revoke:
+    post:
+      tags: [Mobile]
+      summary: Remotely revoke and mandate wipe of a lost or stolen mobile device (MOB-006)
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: Device marked revoked with wipe_required=true
+
+  /api/v1/mobile/devices/{deviceId}/wipe-ack:
+    post:
+      tags: [Mobile]
+      summary: Confirm local encrypted cache wipe on revoked device
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Wipe acknowledged
+
+  /api/v1/mobile/notifications/register-push:
+    post:
+      tags: [Mobile]
+      summary: Register FCM or APNs push token for privacy-safe generic alerts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [push_provider, push_token]
+              properties:
+                push_provider:
+                  type: string
+                  enum: [fcm, apns]
+                push_token:
+                  type: string
+      responses:
+        '200':
+          description: Push token recorded
+
+components:
+  securitySchemes:
+    InstallationJwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    PortalJwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    WebhookHmac:
+      type: apiKey
+      in: header
+      name: X-Webhook-Signature
+
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+    AppPlatform:
+      name: X-App-Platform
+      in: header
+      required: false
+      schema:
+        type: string
+        enum: [desktop-windows, mobile-android, mobile-ios]
+    AppVersion:
+      name: X-App-Version
+      in: header
+      required: false
+      schema:
+        type: string
+
+  headers:
+    MinAppVersion:
+      description: Minimum supported client version enforced by server (MOB-009)
+      schema:
+        type: string
+
+  responses:
+    ErrorResponse:
+      description: Standard EMP error envelope
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+
+  schemas:
+    ApiError:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        request_id:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+
+    OnlineActivationRequest:
+      type: object
+      required: [licence_key, institution_name, installation_id, device_fingerprint_hash]
+      properties:
+        licence_key:
+          type: string
+        institution_name:
+          type: string
+        installation_id:
+          type: string
+          format: uuid
+        device_fingerprint_hash:
+          type: string
+        machine_label:
+          type: string
+
+    OfflineActivationRequest:
+      type: object
+      required: [request_payload_json]
+      properties:
+        request_payload_json:
+          type: string
+
+    SignedLicenceEnvelope:
+      type: object
+      required: [certificate, signature]
+      properties:
+        certificate:
+          type: object
+          required:
+            - schema_version
+            - licence_id
+            - institution_id
+            - installation_id
+            - device_fingerprint_hash
+            - edition
+            - enabled_editions
+            - licence_type
+            - student_capacity
+            - max_installations
+            - updates
+            - modules
+            - issued_at
+            - key_id
+          properties:
+            schema_version:
+              type: integer
+            licence_id:
+              type: string
+            institution_id:
+              type: string
+              format: uuid
+            installation_id:
+              type: string
+              format: uuid
+            device_fingerprint_hash:
+              type: string
+            edition:
+              type: string
+              enum: [early_childhood, primary, secondary, higher_ed, institution_suite]
+            enabled_editions:
+              type: array
+              items:
+                type: string
+                enum: [early_childhood, primary, secondary, higher_ed]
+            licence_type:
+              type: string
+              enum: [perpetual]
+            student_capacity:
+              type: integer
+            max_installations:
+              type: integer
+            updates:
+              type: string
+              enum: [lifetime]
+            modules:
+              type: array
+              items:
+                type: string
+            issued_at:
+              type: string
+              format: date-time
+            key_id:
+              type: string
+        signature:
+          type: string
+
+    ActivationResponse:
+      type: object
+      required: [licence_envelope, installation_token]
+      properties:
+        licence_envelope:
+          $ref: '#/components/schemas/SignedLicenceEnvelope'
+        installation_token:
+          type: string
+
+    TransferRequest:
+      type: object
+      required: [licence_id, from_installation_id, transfer_type, reason]
+      properties:
+        licence_id:
+          type: string
+        from_installation_id:
+          type: string
+          format: uuid
+        transfer_type:
+          type: string
+          enum: [voluntary_release, damaged_pc_recovery]
+        reason:
+          type: string
+
+    TransferStatus:
+      type: object
+      required: [transfer_id, status]
+      properties:
+        transfer_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [released, pending_vendor_approval, approved, rejected]
+
+    EntitlementSnapshotResponse:
+      type: object
+      required: [licence, cloud, ai]
+      properties:
+        licence:
+          type: object
+          required: [licence_id, edition, student_capacity, max_installations, updates]
+          properties:
+            licence_id:
+              type: string
+            edition:
+              type: string
+            student_capacity:
+              type: integer
+            max_installations:
+              type: integer
+            updates:
+              type: string
+        cloud:
+          type: object
+          required: [status, package_code, sync_enabled, mobile_access_included, storage_limit_bytes]
+          properties:
+            status:
+              type: string
+              enum: [none, active, grace_period, expired]
+            package_code:
+              type: string
+            sync_enabled:
+              type: boolean
+            mobile_access_included:
+              type: boolean
+            storage_limit_bytes:
+              type: integer
+            grace_ends_at:
+              type: string
+              format: date-time
+              nullable: true
+        ai:
+          type: object
+          required: [status, package_code, enabled_agents, credits_remaining]
+          properties:
+            status:
+              type: string
+              enum: [none, active, suspended, expired]
+            package_code:
+              type: string
+            enabled_agents:
+              type: array
+              items:
+                type: string
+            credits_remaining:
+              type: integer
+
+    ReleaseManifest:
+      type: object
+      required: [version, channel, platform, min_os, min_schema_version, download_url, sha256, size_bytes, published_at, key_id, signature]
+      properties:
+        version:
+          type: string
+        channel:
+          type: string
+          enum: [stable, beta]
+        platform:
+          type: string
+        min_os:
+          type: string
+        min_schema_version:
+          type: integer
+        download_url:
+          type: string
+          format: uri
+        sha256:
+          type: string
+        size_bytes:
+          type: integer
+        release_notes_md:
+          type: string
+        published_at:
+          type: string
+          format: date-time
+        key_id:
+          type: string
+        signature:
+          type: string
+        update_available:
+          type: boolean
+
+    PublishReleaseRequest:
+      type: object
+      required: [version, channel, platform, min_os, min_schema_version, artifact_r2_key, sha256, size_bytes, published_at, key_id, signature]
+      properties:
+        version:
+          type: string
+        channel:
+          type: string
+          enum: [stable, beta]
+        platform:
+          type: string
+          enum: [windows-x86_64]
+        min_os:
+          type: string
+        min_schema_version:
+          type: integer
+        artifact_r2_key:
+          type: string
+        download_url:
+          type: string
+          format: uri
+        sha256:
+          type: string
+        size_bytes:
+          type: integer
+        release_notes_md:
+          type: string
+        published_at:
+          type: string
+          format: date-time
+        key_id:
+          type: string
+        signature:
+          type: string
+
+    BackupInitiateRequest:
+      type: object
+      required: [tier, ciphertext_size_bytes, ciphertext_sha256, encryption_algorithm]
+      properties:
+        tier:
+          type: string
+          enum: [daily, weekly, monthly, manual]
+        ciphertext_size_bytes:
+          type: integer
+        ciphertext_sha256:
+          type: string
+        encryption_algorithm:
+          type: string
+          enum: [xchacha20-poly1305, aes-256-gcm]
+
+    BackupInitiateResponse:
+      type: object
+      required: [backup_id, upload_url, expires_at]
+      properties:
+        backup_id:
+          type: string
+          format: uuid
+        upload_url:
+          type: string
+          format: uri
+        expires_at:
+          type: string
+          format: date-time
+
+    BackupCompleteRequest:
+      type: object
+      required: [backup_id, ciphertext_sha256]
+      properties:
+        backup_id:
+          type: string
+          format: uuid
+        ciphertext_sha256:
+          type: string
+
+    BackupRecordSummary:
+      type: object
+      required: [backup_id, tier, ciphertext_size_bytes, ciphertext_sha256, created_at]
+      properties:
+        backup_id:
+          type: string
+          format: uuid
+        tier:
+          type: string
+        ciphertext_size_bytes:
+          type: integer
+        ciphertext_sha256:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    StorageUsageResponse:
+      type: object
+      required: [backup_bytes_used, document_bytes_used, quota_bytes, percent_used]
+      properties:
+        backup_bytes_used:
+          type: integer
+        document_bytes_used:
+          type: integer
+        quota_bytes:
+          type: integer
+        percent_used:
+          type: number
+
+    SyncMutation:
+      type: object
+      required: [change_id, entity_table, entity_id, operation, expected_version, payload_json, payload_sha256, occurred_at]
+      properties:
+        change_id:
+          type: string
+          format: uuid
+        entity_table:
+          type: string
+        entity_id:
+          type: string
+          format: uuid
+        operation:
+          type: string
+          enum: [INSERT, UPDATE, DELETE]
+        expected_version:
+          type: integer
+        payload_json:
+          type: object
+          additionalProperties: true
+        payload_sha256:
+          type: string
+        occurred_at:
+          type: string
+          format: date-time
+
+    SyncPushRequest:
+      type: object
+      required: [installation_id, mutations]
+      properties:
+        installation_id:
+          type: string
+          format: uuid
+        mutations:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncMutation'
+
+    SyncPushResponse:
+      type: object
+      required: [acked_change_ids, conflicts, new_cursor]
+      properties:
+        acked_change_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        conflicts:
+          type: array
+          items:
+            type: object
+            required: [conflict_id, change_id, entity_table, entity_id, server_version]
+            properties:
+              conflict_id:
+                type: string
+                format: uuid
+              change_id:
+                type: string
+                format: uuid
+              entity_table:
+                type: string
+              entity_id:
+                type: string
+                format: uuid
+              server_version:
+                type: integer
+        new_cursor:
+          type: string
+
+    SyncPullResponse:
+      type: object
+      required: [changes, next_cursor, has_more]
+      properties:
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncMutation'
+        next_cursor:
+          type: string
+        has_more:
+          type: boolean
+
+    CommercialPackage:
+      type: object
+      required: [code, category, name, billing_period, price_minor, currency_code]
+      properties:
+        code:
+          type: string
+        category:
+          type: string
+          enum: [cloud, ai, bundle]
+        name:
+          type: string
+        billing_period:
+          type: string
+          enum: [monthly, annual, prepaid]
+        price_minor:
+          type: integer
+          nullable: true
+        currency_code:
+          type: string
+
+    CreateBillingInvoiceRequest:
+      type: object
+      required: [package_code, billing_period, payment_channel]
+      properties:
+        package_code:
+          type: string
+        billing_period:
+          type: string
+          enum: [monthly, annual, prepaid]
+        payment_channel:
+          type: string
+          enum: [mobile_money, bank_transfer, card, manual]
+
+    BillingInvoice:
+      type: object
+      required: [invoice_no, package_code, amount_minor, currency_code, status, created_at]
+      properties:
+        invoice_no:
+          type: string
+        package_code:
+          type: string
+        amount_minor:
+          type: integer
+        currency_code:
+          type: string
+        status:
+          type: string
+          enum: [draft, pending_payment, paid, failed, refunded]
+        checkout_url:
+          type: string
+          format: uri
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+
+    SubscriptionSummary:
+      type: object
+      required: [category, package_code, status, expires_at]
+      properties:
+        category:
+          type: string
+          enum: [cloud, ai]
+        package_code:
+          type: string
+        status:
+          type: string
+          enum: [active, grace_period, expired]
+        expires_at:
+          type: string
+          format: date-time
+
+    AiQueryRequest:
+      type: object
+      required: [agent_code, edition_domain, prompt, user_consented]
+      properties:
+        agent_code:
+          type: string
+          enum: [academic, finance, admin, communication, teaching, reporting]
+        edition_domain:
+          type: string
+          enum: [early_childhood, primary, secondary, higher_ed]
+        prompt:
+          type: string
+        structured_context_json:
+          type: object
+          additionalProperties: true
+        user_consented:
+          type: boolean
+
+    AiQueryResponse:
+      type: object
+      required: [response_text, ai_generated_advisory, credits_charged, model_tier]
+      properties:
+        response_text:
+          type: string
+        ai_generated_advisory:
+          type: boolean
+          enum: [true]
+        credits_charged:
+          type: integer
+        model_tier:
+          type: string
+
+    AiUsageEntry:
+      type: object
+      required: [id, agent_code, credits_charged, occurred_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        agent_code:
+          type: string
+        credits_charged:
+          type: integer
+        occurred_at:
+          type: string
+          format: date-time
