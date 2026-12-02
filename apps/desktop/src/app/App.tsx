@@ -304,7 +304,15 @@ export function App() {
             onCalendarUpdated={() => void loadBootstrap()}
           />
         )}
-        {activeSection === "users" && <UsersRolesView />}
+        {activeSection === "users" && (
+          <UsersRolesView
+            onRefreshSession={() => {
+              void empApi.getSession().then((s) => {
+                if (s) setSession(s);
+              });
+            }}
+          />
+        )}
         {activeSection === "licensing" && (
           <LicensingView status={status} session={session} />
         )}

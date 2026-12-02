@@ -119,6 +119,14 @@ export interface RoleView {
   name: string;
   description: string | null;
   is_system_role: boolean;
+  permissions: string[];
+}
+
+export interface PermissionView {
+  id: string;
+  code: string;
+  module: string;
+  description: string;
 }
 
 export interface BackupRecordView {
@@ -912,6 +920,17 @@ export const empApi = {
     }),
   listUsers: () => invoke<UserListItem[]>("users_list"),
   listRoles: () => invoke<RoleView[]>("roles_list"),
+  listPermissions: () => invoke<PermissionView[]>("permissions_list"),
+  createRole: (input: {
+    name: string;
+    code?: string | null;
+    description?: string | null;
+    permissions: string[];
+  }) => invoke<RoleView>("roles_create", { input }),
+  updateRolePermissions: (role_id: string, permissions: string[]) =>
+    invoke<RoleView>("roles_update_permissions", {
+      input: { role_id, permissions },
+    }),
   createUser: (input: {
     username: string;
     full_name: string;
@@ -920,6 +939,10 @@ export const empApi = {
     password: string;
     role_code: string;
   }) => invoke<UserListItem>("users_create", { input }),
+  updateUserRoles: (target_user_id: string, role_codes: string[]) =>
+    invoke<void>("users_update_roles", {
+      input: { target_user_id, role_codes },
+    }),
   resetUserPassword: (target_user_id: string, new_password: string) =>
     invoke<void>("users_reset_password", {
       input: { target_user_id, new_password },

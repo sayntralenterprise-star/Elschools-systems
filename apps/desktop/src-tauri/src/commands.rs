@@ -74,7 +74,11 @@ use emp_core::people::{
     CreateAdmissionInput, CreateAndLinkGuardianInput, CreateStaffInput, CreateStudentInput,
     CsvPreviewResult, GlobalSearchHit, GuardianView, StaffView, StudentTransitionInput, StudentView,
 };
-use emp_core::rbac::{list_roles, require_permission, RoleView};
+use emp_core::rbac::{
+    create_custom_role, get_user_permissions, get_user_role_codes, list_permissions, list_roles,
+    require_permission, update_role_permissions, update_user_roles, CreateRoleInput,
+    PermissionView, RoleView, UpdateRolePermissionsInput, UpdateUserRolesInput,
+};
 use emp_core::state::AppState;
 use emp_core::updates::{
     check_for_updates, download_and_stage_update, get_update_status, prepare_safe_update_install,
@@ -448,6 +452,21 @@ pub fn calendar_set_active_period(
     )
 }
 
+fn refresh_active_session(
+    state: &AppState,
+    conn: &rusqlite::Connection,
+) -> EmpResult<()> {
+    let mut session = state.current_session()?;
+    let roles = get_user_role_codes(conn, &session.user_id)?;
+    let mut permissions: Vec<String> = get_user_permissions(conn, &session.user_id)?
+        .into_iter()
+        .collect();
+    permissions.sort();
+    session.roles = roles;
+    session.permissions = permissions;
+    state.set_session(Some(session))
+}
+
 #[tauri::command]
 pub fn users_list(state: State<'_, AppState>) -> EmpResult<Vec<UserListItem>> {
     let session = state.current_session()?;
@@ -462,6 +481,74 @@ pub fn roles_list(state: State<'_, AppState>) -> EmpResult<Vec<RoleView>> {
     let conn = state.open_db()?;
     require_permission(&conn, &session.user_id, "users.manage")?;
     list_roles(&conn)
+}
+
+#[tauri::command]
+pub fn permissions_list(state: State<'_, AppState>) -> EmpResult<Vec<PermissionView>> {
+    let session = state.current_session()?;
+    let conn = state.open_db()?;
+    require_permission(&conn, &session.user_id, "users.manage")?;
+    list_permissions(&conn)
+}
+
+#[tauri::command]
+pub fn roles_create(
+    state: State<'_, AppState>,
+    input: CreateRoleInput,
+) -> EmpResult<RoleView> {
+    let session = state.current_session()?;
+    let conn = state.open_db()?;
+    require_permission(&conn, &session.user_id, "users.manage")?;
+    create_custom_role(
+        &conn,
+        &session.institution_id,
+        &session.user_id,
+        &session.username,
+        &state.installation_id,
+        &input,
+    )
+}
+
+#[tauri::command]
+pub fn roles_update_permissions(
+    state: State<'_, AppState>,
+    input: UpdateRolePermissionsInput,
+) -> EmpResult<RoleView> {
+    let session = state.current_session()?;
+    let conn = state.open_db()?;
+    require_permission(&conn, &session.user_id, "users.manage")?;
+    let updated = update_role_permissions(
+        &conn,
+        &session.institution_id,
+        &session.user_id,
+        &session.username,
+        &state.installation_id,
+        &input,
+    )?;
+    refresh_active_session(&state, &conn)?;
+    Ok(updated)
+}
+
+#[tauri::command]
+pub fn users_update_roles(
+    state: State<'_, AppState>,
+    input: UpdateUserRolesInput,
+) -> EmpResult<()> {
+    let session = state.current_session()?;
+    let conn = state.open_db()?;
+    require_permission(&conn, &session.user_id, "users.manage")?;
+    update_user_roles(
+        &conn,
+        &session.institution_id,
+        &session.user_id,
+        &session.username,
+        &state.installation_id,
+        &input,
+    )?;
+    if input.target_user_id == session.user_id {
+        refresh_active_session(&state, &conn)?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
