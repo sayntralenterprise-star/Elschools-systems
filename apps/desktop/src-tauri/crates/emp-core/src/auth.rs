@@ -520,7 +520,7 @@ pub fn generate_admin_recovery_code(
         &session.institution_id,
         Some(&session.user_id),
         &session.username,
-        "security",
+        "update",
         "institution",
         Some(&session.institution_id),
         &json!({ "action": "generate_admin_recovery_code" }),
@@ -592,7 +592,7 @@ pub fn recover_password_offline(
         &institution_id,
         Some(&user_id),
         &stored_username,
-        "security",
+        "update",
         "user",
         Some(&user_id),
         &json!({

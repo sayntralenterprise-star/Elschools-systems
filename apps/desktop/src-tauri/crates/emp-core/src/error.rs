@@ -93,6 +93,19 @@ impl EmpError {
         }
     }
 
+    pub fn not_found(entity: impl Into<String>, id: impl Into<String>) -> Self {
+        Self::NotFound {
+            message: format!("{} '{}' was not found.", entity.into(), id.into()),
+        }
+    }
+
+    pub fn conflict(message: impl Into<String>) -> Self {
+        Self::Conflict {
+            message: message.into(),
+            user_action: "Choose a different value or review the existing record.".into(),
+        }
+    }
+
     pub fn to_payload(&self) -> EmpErrorPayload {
         match self {
             Self::Validation {
