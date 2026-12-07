@@ -6,7 +6,6 @@ import {
   Download,
   FileSpreadsheet,
   Lock,
-  Pencil,
   Plus,
   Printer,
   Save,
@@ -33,14 +32,12 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
-import { TableRowActions, type RowActionItem } from '@/components/ui/row-actions'
+import { TableRowActions } from '@/components/ui/row-actions'
 import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useSchoolConfig } from '@/context/SchoolConfigContext'
 import {
-  INITIAL_EXAMS,
   INITIAL_MARKS,
-  type ExamScheduleItem,
   type ManagedStudent,
   type StudentMarkRow,
 } from '@/data/mockSchoolCore'
@@ -115,7 +112,6 @@ export function ExamsModule({
   const schema = school.assessmentSchema
   const passMark = school.passMark
 
-  const [exams, setExams] = useState<ExamScheduleItem[]>(INITIAL_EXAMS)
   const [marks, setMarks] = useState<StudentMarkRow[]>(INITIAL_MARKS)
   const [selectedSubject, setSelectedSubject] = useState<string>('ALL')
   const [markSearch, setMarkSearch] = useState('')
@@ -129,15 +125,6 @@ export function ExamsModule({
   const [promoClassFilter, setPromoClassFilter] = useState<string>('ALL')
   const [promoSearch, setPromoSearch] = useState('')
   const [selectedPromoIds, setSelectedPromoIds] = useState<string[]>([])
-
-  // Schedule Exam Create / Edit Modal
-  const [scheduleModalOpen, setScheduleModalOpen] = useState(false)
-  const [editingExamId, setEditingExamId] = useState<string | null>(null)
-  const [newTitle, setNewTitle] = useState('Term 2 Final')
-  const [newClassLevel, setNewClassLevel] = useState(school.classLevels[0] ?? 'Grade 11')
-  const [newSubject, setNewSubject] = useState('Biology')
-  const [newDate, setNewDate] = useState('2025-07-02')
-  const [newStatus, setNewStatus] = useState<ExamScheduleItem['status']>('Scheduled')
 
   // Upload Marks CSV Modal
   const [uploadOpen, setUploadOpen] = useState(false)
@@ -390,65 +377,6 @@ export function ExamsModule({
     setAddEntryOpen(false)
     setHasUnsavedChanges(true)
     onNotice(`Added ${newRow.subject} mark entry for ${newRow.studentName}.`)
-  }
-
-  const openCreateExamModal = () => {
-    setEditingExamId(null)
-    setNewTitle('Term 2 Final')
-    setNewClassLevel(school.classLevels[0] ?? 'Grade 11')
-    setNewSubject('Biology')
-    setNewDate('2025-07-02')
-    setNewStatus('Scheduled')
-    setScheduleModalOpen(true)
-  }
-
-  const openEditExamModal = (ex: ExamScheduleItem) => {
-    setEditingExamId(ex.id)
-    setNewTitle(ex.title)
-    setNewClassLevel(ex.classLevel)
-    setNewSubject(ex.subject)
-    setNewDate(ex.date)
-    setNewStatus(ex.status)
-    setScheduleModalOpen(true)
-  }
-
-  const handleSaveExam = (e: FormEvent) => {
-    e.preventDefault()
-    if (editingExamId) {
-      setExams((prev) =>
-        prev.map((ex) =>
-          ex.id === editingExamId
-            ? {
-                ...ex,
-                title: newTitle.trim() || ex.title,
-                classLevel: newClassLevel.trim() || ex.classLevel,
-                subject: newSubject.trim() || ex.subject,
-                date: newDate,
-                status: newStatus,
-              }
-            : ex
-        )
-      )
-      onNotice(`Updated exam schedule ${editingExamId}.`)
-    } else {
-      const id = `EX-${exams.length + 1}`
-      setExams((prev) => [
-        ...prev,
-        {
-          id,
-          title: newTitle.trim() || 'Term Exam',
-          term: school.currentSession,
-          classLevel: newClassLevel.trim() || (school.classLevels[0] ?? 'Grade 11'),
-          subject: newSubject.trim() || 'Biology',
-          date: newDate,
-          maxMarks: 100,
-          status: newStatus,
-        },
-      ])
-      onNotice(`Scheduled ${newSubject} exam (${id}).`)
-    }
-    setEditingExamId(null)
-    setScheduleModalOpen(false)
   }
 
   const updateComponentScore = (
@@ -838,22 +766,12 @@ export function ExamsModule({
             <Button
               type="button"
               size="sm"
-              variant="outline"
-              className="h-9"
+              variant="primary"
+              className="h-9 rounded-[var(--radius-md)] px-4"
               onClick={() => setUploadOpen(true)}
             >
               <Upload className="h-3.5 w-3.5" />
               Upload Marks
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="primary"
-              className="h-9 rounded-[var(--radius-md)] px-4"
-              onClick={openCreateExamModal}
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Schedule Exam
             </Button>
           </>
         }
@@ -886,7 +804,6 @@ export function ExamsModule({
           <TabsTrigger value="marks">Marks Upload &amp; Entry</TabsTrigger>
           <TabsTrigger value="report-cards">Report Generation</TabsTrigger>
           <TabsTrigger value="promotion">{terms.learnerSingular} Promotion</TabsTrigger>
-          <TabsTrigger value="schedule">Exam Schedule</TabsTrigger>
           <TabsTrigger value="grading">Grading Scale ({gradingPlugin.name})</TabsTrigger>
         </TabsList>
 
@@ -1408,67 +1325,6 @@ export function ExamsModule({
           </SurfaceCard>
         </TabsContent>
 
-        <TabsContent value="schedule" className="mt-4">
-          <SurfaceCard as="section">
-            <DataTableShell>
-              <DataTable>
-                <DataTableHead>
-                  <DataTableTh>Exam</DataTableTh>
-                  <DataTableTh>{terms.cohortSingular}</DataTableTh>
-                  <DataTableTh>{terms.unitSingular}</DataTableTh>
-                  <DataTableTh>Date</DataTableTh>
-                  <DataTableTh>Status</DataTableTh>
-                  <DataTableTh align="right">Actions</DataTableTh>
-                </DataTableHead>
-                <tbody>
-                  {exams.map((ex) => {
-                    const rowActions: RowActionItem[] = [
-                      {
-                        id: 'edit-exam',
-                        label: 'Edit Exam',
-                        icon: Pencil,
-                        tone: 'primary',
-                        onClick: () => openEditExamModal(ex),
-                      },
-                      {
-                        id: 'delete-exam',
-                        label: 'Delete Exam',
-                        icon: Trash2,
-                        tone: 'danger',
-                        inMenu: true,
-                        onClick: () => {
-                          setExams((prev) => prev.filter((item) => item.id !== ex.id))
-                          onNotice(`Removed scheduled exam "${ex.title}".`)
-                        },
-                      },
-                    ]
-
-                    return (
-                      <DataTableRow key={ex.id}>
-                        <td className="px-3 py-3 font-semibold text-[var(--color-ink)]">{ex.title}</td>
-                        <td className="px-3 py-3 text-[var(--color-body)]">{ex.classLevel}</td>
-                        <td className="px-3 py-3 text-[var(--color-body)]">{ex.subject}</td>
-                        <td className="px-3 py-3 text-[var(--color-muted)]">{ex.date}</td>
-                        <td className="px-3 py-3">
-                          <span className="rounded-full bg-[var(--color-accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--color-accent)]">
-                            {ex.status}
-                          </span>
-                        </td>
-                        <td className="px-3 py-3 text-right">
-                          <TableRowActions menuLabel={`Actions for ${ex.title}`} actions={rowActions} />
-                        </td>
-                      </DataTableRow>
-                    )
-                  })}
-                  {exams.length === 0 && (
-                    <DataTableEmpty colSpan={6} message="No examinations scheduled yet." />
-                  )}
-                </tbody>
-              </DataTable>
-            </DataTableShell>
-          </SurfaceCard>
-        </TabsContent>
-
         <TabsContent value="grading" className="mt-4">
           <SurfaceCard as="section">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -1735,76 +1591,6 @@ export function ExamsModule({
               </Button>
               <Button type="submit" size="sm" variant="primary">
                 Commit Audited Amendment
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Create / Edit Exam Schedule Dialog */}
-      <Dialog open={scheduleModalOpen} onOpenChange={setScheduleModalOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{editingExamId ? 'Edit Scheduled Exam' : 'Schedule Examination'}</DialogTitle>
-            <DialogDescription>Add or update an examination paper in {school.currentSession}.</DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleSaveExam} className="space-y-3">
-            <div>
-              <label className="mb-1 block text-xs font-medium">Exam Title *</label>
-              <input
-                required
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium">{terms.cohortSingular}</label>
-                <input
-                  value={newClassLevel}
-                  onChange={(e) => setNewClassLevel(e.target.value)}
-                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium">{terms.unitSingular}</label>
-                <input
-                  value={newSubject}
-                  onChange={(e) => setNewSubject(e.target.value)}
-                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium">Date</label>
-                <input
-                  type="date"
-                  value={newDate}
-                  onChange={(e) => setNewDate(e.target.value)}
-                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium">Status</label>
-                <select
-                  value={newStatus}
-                  onChange={(e) => setNewStatus(e.target.value as ExamScheduleItem['status'])}
-                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
-                >
-                  <option value="Scheduled">Scheduled</option>
-                  <option value="Grading">Grading</option>
-                  <option value="Published">Published</option>
-                </select>
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" size="sm" variant="outline" onClick={() => setScheduleModalOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" size="sm" variant="primary">
-                {editingExamId ? 'Save Changes' : 'Save Schedule'}
               </Button>
             </div>
           </form>

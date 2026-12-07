@@ -250,7 +250,7 @@ export function DesktopChrome({
       {
         kind: 'action',
         id: 'acad-homework',
-        label: 'Homework',
+        label: 'Assignments',
         disabled: !isNavEnabled('homework'),
         onSelect: closeAnd(() => onNavigate('homework')),
       },
@@ -598,7 +598,7 @@ export function DesktopChrome({
                 {
                   kind: 'action' as const,
                   id: 'tea-homework',
-                  label: 'Homework',
+                  label: 'Assignments',
                   disabled: !isNavEnabled('homework'),
                   onSelect: closeAnd(() => onNavigate('homework')),
                 },

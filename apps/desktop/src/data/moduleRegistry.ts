@@ -82,8 +82,8 @@ export const SCHOOL_MODULES: SchoolModuleDefinition[] = [
   },
   {
     id: 'homework',
-    name: 'Homework & Assignments',
-    description: 'Create class assignments, track student submissions, and grade homework.',
+    name: 'Assignments (Homework & Exams)',
+    description: 'Manage homework tasks, examination schedules & papers, and student submissions in one place.',
     category: 'Core Academic',
     sidebarIds: ['homework'],
     defaultEnabled: true,
@@ -107,7 +107,7 @@ export const SCHOOL_MODULES: SchoolModuleDefinition[] = [
   {
     id: 'exams',
     name: 'Grading & Assessments',
-    description: 'Marks upload & entry, report card generation, pupil/student promotion, exam schedules, and grading scales.',
+    description: 'Marks upload & entry, report card generation, pupil/student promotion, and grading scales.',
     category: 'Core Academic',
     sidebarIds: ['exam'],
     defaultEnabled: true,

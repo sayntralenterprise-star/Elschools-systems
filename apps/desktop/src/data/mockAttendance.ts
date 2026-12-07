@@ -82,7 +82,7 @@ export const SIDEBAR_ITEMS = [
   { id: 'academics', label: 'Academics', group: 'Academics' as SidebarGroup },
   { id: 'higher-ed', label: 'Higher Education', group: 'Academics' as SidebarGroup },
   { id: 'timetable', label: 'Timetable', group: 'Academics' as SidebarGroup },
-  { id: 'homework', label: 'Homework', group: 'Academics' as SidebarGroup },
+  { id: 'homework', label: 'Assignments', group: 'Academics' as SidebarGroup },
   { id: 'exam', label: 'Grading', group: 'Academics' as SidebarGroup },
   { id: 'attendance', label: 'Attendance', group: 'Operations' as SidebarGroup },
   { id: 'health-sickbay', label: 'Health & Sickbay', group: 'Operations' as SidebarGroup },
