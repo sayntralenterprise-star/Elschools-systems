@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  AppWindow,
   Check,
   Clock,
   Columns2,
@@ -52,6 +53,13 @@ export interface DesktopCapacitySummary {
   capacityStatus: CapacityStatus
 }
 
+export interface DesktopFloatingWindowSummary {
+  id: string
+  title: string
+  minimized: boolean
+  isActive: boolean
+}
+
 interface DesktopChromeProps {
   activeNav: SidebarItemId
   openWindows: SidebarItemId[]
@@ -61,6 +69,7 @@ interface DesktopChromeProps {
   students: ManagedStudent[]
   reminders: DesktopReminderItem[]
   capacity: DesktopCapacitySummary
+  floatingWindows?: DesktopFloatingWindowSummary[]
   showOpenWindowsBar: boolean
   canTileSplit: boolean
   allMinimized: boolean
@@ -70,6 +79,10 @@ interface DesktopChromeProps {
   onRestoreAllMinimized: () => void
   onCloseWindow: (id: SidebarItemId) => void
   onCloseOtherWindows: () => void
+  onOpenFloatingModuleWindow?: (id: SidebarItemId) => void
+  onFocusFloatingWindow?: (id: string) => void
+  onCloseFloatingWindow?: (id: string) => void
+  onCloseAllFloatingWindows?: () => void
   onToggleOpenWindowsBar: () => void
   onFocusSearch: () => void
   onLogout: () => void
@@ -164,6 +177,7 @@ export function DesktopChrome({
   students,
   reminders,
   capacity,
+  floatingWindows = [],
   showOpenWindowsBar,
   canTileSplit,
   allMinimized,
@@ -173,6 +187,10 @@ export function DesktopChrome({
   onRestoreAllMinimized,
   onCloseWindow,
   onCloseOtherWindows,
+  onOpenFloatingModuleWindow,
+  onFocusFloatingWindow,
+  onCloseFloatingWindow,
+  onCloseAllFloatingWindows,
   onToggleOpenWindowsBar,
   onFocusSearch,
   onLogout,
@@ -552,6 +570,12 @@ export function DesktopChrome({
             label: 'Users & Roles',
             onSelect: closeAnd(() => onNavigate('website-setting', { settingsTab: 'roles' })),
           },
+          {
+            kind: 'action',
+            id: 'inst-ai-settings',
+            label: 'elshad.ai Settings',
+            onSelect: closeAnd(() => onNavigate('website-setting', { settingsTab: 'ai' })),
+          },
           { kind: 'separator', id: 'sep-inst-2' },
           {
             kind: 'action',
@@ -795,7 +819,7 @@ export function DesktopChrome({
           {
             kind: 'action',
             id: 'rep-ai',
-            label: 'AI Intelligence Assistant',
+            label: 'elshad.ai',
             checked: activeNav === 'ai-assistant',
             disabled: !isNavEnabled('ai-assistant'),
             onSelect: closeAnd(() => onNavigate('ai-assistant')),
@@ -865,6 +889,21 @@ export function DesktopChrome({
             disabled: openWindows.length <= 1,
             onSelect: closeAnd(onCloseOtherWindows),
           },
+          { kind: 'separator', id: 'sep-win-float' },
+          {
+            kind: 'action',
+            id: 'win-popout-current',
+            label: 'Pop Out Active View to Floating Window',
+            disabled: activeNav === 'dashboard' || visibleCount === 0 || !onOpenFloatingModuleWindow,
+            onSelect: closeAnd(() => onOpenFloatingModuleWindow?.(activeNav)),
+          },
+          {
+            kind: 'action',
+            id: 'win-close-all-floating',
+            label: 'Close All Floating Windows',
+            disabled: floatingWindows.length === 0 || !onCloseAllFloatingWindows,
+            onSelect: closeAnd(() => onCloseAllFloatingWindows?.()),
+          },
           { kind: 'separator', id: 'sep-win-1' },
           ...openWindows.map((winId, idx) => {
             const isMinimized = minimizedWindows.includes(winId)
@@ -878,6 +917,18 @@ export function DesktopChrome({
               onSelect: closeAnd(() => onNavigate(winId)),
             }
           }),
+          ...(floatingWindows.length > 0
+            ? [
+                { kind: 'separator', id: 'sep-win-2' } as const,
+                ...floatingWindows.map((fw) => ({
+                  kind: 'action' as const,
+                  id: `fwin-${fw.id}`,
+                  label: `${fw.title}${fw.minimized ? ' (Minimized)' : ''}`,
+                  checked: fw.isActive && !fw.minimized,
+                  onSelect: closeAnd(() => onFocusFloatingWindow?.(fw.id)),
+                })),
+              ]
+            : []),
         ],
       },
       {
@@ -920,14 +971,18 @@ export function DesktopChrome({
     ecMode,
     editionTitle,
     enabledModules,
+    floatingWindows,
     minimizedWindows,
+    onCloseAllFloatingWindows,
     onCloseOtherWindows,
     onCloseWindow,
+    onFocusFloatingWindow,
     onFocusSearch,
     onLogout,
     onMinimizeWindow,
     onNavigate,
     onNotice,
+    onOpenFloatingModuleWindow,
     onRestoreAllMinimized,
     onSetWindowMode,
     onToggleOpenWindowsBar,
@@ -1139,8 +1194,8 @@ export function DesktopChrome({
                 setRemindersOpen(false)
                 onNavigate('ai-assistant')
               }}
-              title="AI Intelligence Assistant"
-              aria-label="Open AI Intelligence Assistant"
+              title="elshad.ai"
+              aria-label="Open elshad.ai"
               aria-current={activeNav === 'ai-assistant' ? 'page' : undefined}
               className={cn(
                 'inline-flex items-center gap-1 rounded-[4px] px-2 py-1 text-[12px] leading-none transition-colors',
@@ -1150,7 +1205,7 @@ export function DesktopChrome({
               )}
             >
               <Sparkles className="h-3 w-3 shrink-0 text-[var(--color-accent)]" aria-hidden="true" />
-              <span>AI</span>
+              <span>elshad.ai</span>
             </button>
           )}
           </nav>
@@ -1364,23 +1419,23 @@ export function DesktopChrome({
       </div>
 
       {/* Row 3: QuickBooks-style Open Windows Tab Strip */}
-      {showOpenWindowsBar && openWindows.length > 1 && (
+      {showOpenWindowsBar && (openWindows.length > 1 || floatingWindows.length > 0) && (
         <div
           aria-label="Open windows"
           className="flex h-8 items-center justify-between gap-2 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface)] px-3"
         >
-          <div className="flex min-w-0 items-center gap-1 overflow-hidden">
+          <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
             <span className="hidden shrink-0 pr-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-muted)] sm:inline">
               Open Windows:
             </span>
             {openWindows.map((winId) => {
-              const isActive = winId === activeNav
+              const isActive = winId === activeNav && !floatingWindows.some((fw) => fw.isActive && !fw.minimized)
               const label = getDynamicNavLabel(winId, terms, ecMode)
               return (
                 <div
                   key={winId}
                   className={cn(
-                    'group inline-flex h-6 max-w-[170px] items-center gap-1 rounded-[var(--radius-sm)] border px-2 text-[11px] transition-colors',
+                    'group inline-flex h-6 max-w-[170px] shrink-0 items-center gap-1 rounded-[var(--radius-sm)] border px-2 text-[11px] transition-colors',
                     isActive
                       ? 'border-[var(--color-accent)]/35 bg-[var(--color-accent-soft)] font-semibold text-[var(--color-accent)]'
                       : 'border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] text-[var(--color-body)] hover:bg-[var(--color-surface-muted)]'
@@ -1406,6 +1461,35 @@ export function DesktopChrome({
                 </div>
               )
             })}
+
+            {floatingWindows.map((fw) => (
+              <div
+                key={fw.id}
+                className={cn(
+                  'group inline-flex h-6 max-w-[190px] shrink-0 items-center gap-1 rounded-[var(--radius-sm)] border px-2 text-[11px] transition-colors',
+                  fw.isActive && !fw.minimized
+                    ? 'border-[#1B365D]/40 bg-[#E5EDF8] font-semibold text-[#0F2744]'
+                    : 'border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] text-[var(--color-body)] hover:bg-[var(--color-surface-muted)]'
+                )}
+              >
+                <AppWindow className="h-3 w-3 shrink-0 text-[#1B365D]" aria-hidden="true" />
+                <button
+                  type="button"
+                  onClick={() => onFocusFloatingWindow?.(fw.id)}
+                  className="truncate text-left"
+                >
+                  {fw.title}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onCloseFloatingWindow?.(fw.id)}
+                  aria-label={`Close ${fw.title}`}
+                  className="rounded p-0.5 text-[var(--color-muted)] hover:bg-black/10 hover:text-[var(--color-ink)]"
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                </button>
+              </div>
+            ))}
           </div>
         </div>
       )}

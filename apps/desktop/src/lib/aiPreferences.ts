@@ -36,6 +36,9 @@ export function loadAiPreferences(schoolId: string, editionScope: string): AiPre
 export function saveAiPreferences(schoolId: string, prefs: AiPreferences): void {
   try {
     localStorage.setItem(`emp_ai_prefs_v1_${schoolId}`, JSON.stringify(prefs))
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('emp:ai-prefs-changed'))
+    }
   } catch {
     // ignore storage quota errors
   }

@@ -87,8 +87,22 @@ export type SettingsTabId =
   | 'ai'
   | 'security'
 
+export const SETTINGS_SECTION_TITLES: Record<SettingsTabId, string> = {
+  branding: 'Branding & Theme Settings',
+  terminology: 'Terminology Settings',
+  academic: 'Academic, Grading & ID Policy',
+  fields: 'Custom Fields Settings',
+  finance: 'Currency & Finance Settings',
+  modules: 'School Modules Settings',
+  embed: 'Multi-School & Embed Settings',
+  roles: 'Users & Roles Settings',
+  ai: 'elshad.ai Settings',
+  security: 'Account & Security Settings',
+}
+
 interface SettingsModuleProps {
   initialTab?: SettingsTabId
+  singleSection?: SettingsTabId
   onToggleModule: (id: ModuleId) => void
   onApplyPreset: (preset: 'all' | 'core' | 'reset') => void
   onNotice: (message: string) => void
@@ -98,6 +112,7 @@ const CATEGORIES = ['Core Academic', 'Operations', 'Finance & HR', 'Insights'] a
 
 export function SettingsModule({
   initialTab = 'branding',
+  singleSection,
   onToggleModule,
   onApplyPreset,
   onNotice,
@@ -118,7 +133,7 @@ export function SettingsModule({
     sessionOptions,
   } = useSchoolConfig()
 
-  const [tab, setTab] = useState<SettingsTabId>(initialTab)
+  const [tab, setTab] = useState<SettingsTabId>(singleSection ?? initialTab)
   const [classLevelsText, setClassLevelsText] = useState(school.classLevels.join(', '))
   const [customPeriodsText, setCustomPeriodsText] = useState(
     school.enrollmentPolicy.customPeriods.join(', ')
@@ -218,12 +233,12 @@ export function SettingsModule({
     const next = { ...aiPrefs, ...patch }
     setAiPrefs(next)
     saveAiPreferences(school.id, next)
-    onNotice('AI Assistant settings saved.')
+    onNotice('elshad.ai settings saved.')
   }
 
   useEffect(() => {
-    setTab(initialTab)
-  }, [initialTab])
+    setTab(singleSection ?? initialTab)
+  }, [singleSection, initialTab])
 
   useEffect(() => {
     setClassLevelsText(school.classLevels.join(', '))
@@ -424,70 +439,76 @@ export function SettingsModule({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-[var(--color-ink)]">
-            Institution Configuration & ERP Studio
-          </h1>
-          <p className="mt-1 text-xs text-[var(--color-muted)]">
-            Configuring <strong>{school.schoolName}</strong> · {gradingPlugin.name} ·{' '}
-            {enabledCount}/{SCHOOL_MODULES.length} modules · {school.currencyCode}
-          </p>
-        </div>
+      {!singleSection && (
+        <>
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div>
+              <h1 className="text-xl font-bold tracking-tight text-[var(--color-ink)]">
+                Institution Configuration & ERP Studio
+              </h1>
+              <p className="mt-1 text-xs text-[var(--color-muted)]">
+                Configuring <strong>{school.schoolName}</strong> · {gradingPlugin.name} ·{' '}
+                {enabledCount}/{SCHOOL_MODULES.length} modules · {school.currencyCode}
+              </p>
+            </div>
 
-        <Button type="button" size="sm" variant="primary" onClick={() => setNewSchoolOpen(true)}>
-          <Plus className="h-3.5 w-3.5" />
-          Register New Institution
-        </Button>
-      </div>
+            <Button type="button" size="sm" variant="primary" onClick={() => setNewSchoolOpen(true)}>
+              <Plus className="h-3.5 w-3.5" />
+              Register New Institution
+            </Button>
+          </div>
 
-      {/* 1-Click Institution Archetype Blueprints (Moodle-style Starter Presets) */}
-      <section className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-4">
-        <p className="mb-2.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
-          <Layers className="h-3.5 w-3.5 text-[var(--color-accent)]" />
-          Institution Blueprint (Adapts Terminology, Grading, Workflow & Modules in 1 Click)
-        </p>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
-          {INSTITUTION_BLUEPRINTS.map((bp) => {
-            const active = school.institutionType === bp.id
-            return (
-              <button
-                key={bp.id}
-                type="button"
-                onClick={() => {
-                  applyBlueprint(bp.id)
-                  onNotice(`Applied "${bp.name}" blueprint to ${school.schoolName}.`)
-                }}
-                className={cn(
-                  'rounded-[var(--radius-md)] border p-3 text-left transition-colors',
-                  active
-                    ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)]/60'
-                    : 'border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] hover:bg-[var(--color-surface-muted)]'
-                )}
-              >
-                <p className="text-xs font-bold text-[var(--color-ink)]">{bp.name}</p>
-                <p className="mt-0.5 text-[10px] leading-snug text-[var(--color-muted)]">
-                  {bp.tagline}
-                </p>
-              </button>
-            )
-          })}
-        </div>
-      </section>
+          {/* 1-Click Institution Archetype Blueprints (Moodle-style Starter Presets) */}
+          <section className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-4">
+            <p className="mb-2.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
+              <Layers className="h-3.5 w-3.5 text-[var(--color-accent)]" />
+              Institution Blueprint (Adapts Terminology, Grading, Workflow & Modules in 1 Click)
+            </p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+              {INSTITUTION_BLUEPRINTS.map((bp) => {
+                const active = school.institutionType === bp.id
+                return (
+                  <button
+                    key={bp.id}
+                    type="button"
+                    onClick={() => {
+                      applyBlueprint(bp.id)
+                      onNotice(`Applied "${bp.name}" blueprint to ${school.schoolName}.`)
+                    }}
+                    className={cn(
+                      'rounded-[var(--radius-md)] border p-3 text-left transition-colors',
+                      active
+                        ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)]/60'
+                        : 'border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] hover:bg-[var(--color-surface-muted)]'
+                    )}
+                  >
+                    <p className="text-xs font-bold text-[var(--color-ink)]">{bp.name}</p>
+                    <p className="mt-0.5 text-[10px] leading-snug text-[var(--color-muted)]">
+                      {bp.tagline}
+                    </p>
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+        </>
+      )}
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as SettingsTabId)}>
-        <TabsList aria-label="Settings sections">
-          <TabsTrigger value="branding">Branding</TabsTrigger>
-          <TabsTrigger value="terminology">Terminology</TabsTrigger>
-          <TabsTrigger value="academic">Academic & Grading</TabsTrigger>
-          <TabsTrigger value="fields">Custom Fields</TabsTrigger>
-          <TabsTrigger value="finance">Currency</TabsTrigger>
-          <TabsTrigger value="modules">Modules ({enabledCount})</TabsTrigger>
-          <TabsTrigger value="roles">Roles</TabsTrigger>
-          <TabsTrigger value="embed">Multi-School & Embed</TabsTrigger>
-          <TabsTrigger value="ai">AI Assistant</TabsTrigger>
-          <TabsTrigger value="security">Security</TabsTrigger>
-        </TabsList>
+      <Tabs value={singleSection ?? tab} onValueChange={(v) => setTab(v as SettingsTabId)}>
+        {!singleSection && (
+          <TabsList aria-label="Settings sections">
+            <TabsTrigger value="branding">Branding</TabsTrigger>
+            <TabsTrigger value="terminology">Terminology</TabsTrigger>
+            <TabsTrigger value="academic">Academic & Grading</TabsTrigger>
+            <TabsTrigger value="fields">Custom Fields</TabsTrigger>
+            <TabsTrigger value="finance">Currency</TabsTrigger>
+            <TabsTrigger value="modules">Modules ({enabledCount})</TabsTrigger>
+            <TabsTrigger value="roles">Roles</TabsTrigger>
+            <TabsTrigger value="embed">Multi-School & Embed</TabsTrigger>
+            <TabsTrigger value="ai">elshad.ai</TabsTrigger>
+            <TabsTrigger value="security">Security</TabsTrigger>
+          </TabsList>
+        )}
 
         {/* 1. Branding & Theme */}
         <TabsContent value="branding" className="mt-4">
@@ -2449,7 +2470,7 @@ export function SettingsModule({
               <div className="flex items-center justify-between gap-2">
                 <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--color-ink)]">
                   <Sparkles className="h-4 w-4 text-[var(--color-accent)]" />
-                  AI Behavior &amp; Privacy Guardrails
+                  elshad.ai Behavior &amp; Privacy Guardrails
                 </h2>
                 <span className="rounded-full bg-[var(--color-accent-soft)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--color-accent)]">
                   Optional Add-On
@@ -2457,7 +2478,7 @@ export function SettingsModule({
               </div>
 
               <p className="text-xs text-[var(--color-muted)]">
-                Configure defaults and privacy guardrails for the AI Assistant. Student names, phone numbers, and emails are automatically pseudonymised locally before any query is dispatched.
+                Configure defaults and privacy guardrails for elshad.ai. Student names, phone numbers, and emails are automatically pseudonymised locally before any query is dispatched.
               </p>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -2543,7 +2564,7 @@ export function SettingsModule({
               <div className="flex items-center justify-between gap-2">
                 <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--color-ink)]">
                   <Coins className="h-4 w-4 text-[var(--color-accent)]" />
-                  AI Credit Ledger &amp; Audit
+                  elshad.ai Credit Ledger &amp; Audit
                 </h2>
                 <button
                   type="button"

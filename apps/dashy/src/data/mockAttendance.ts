@@ -90,7 +90,7 @@ export const SIDEBAR_ITEMS = [
   { id: 'fees-collection', label: 'Fees & Finance', group: 'Finance & HR' as SidebarGroup },
   { id: 'staff-hr', label: 'Staff & HR', group: 'Finance & HR' as SidebarGroup },
   { id: 'reports', label: 'Reports', group: 'Insights & System' as SidebarGroup },
-  { id: 'ai-assistant', label: 'AI Assistant', group: 'Insights & System' as SidebarGroup },
+  { id: 'ai-assistant', label: 'elshad.ai', group: 'Insights & System' as SidebarGroup },
   { id: 'platform-ops', label: 'Platform & Offline', group: 'Insights & System' as SidebarGroup },
   { id: 'website-setting', label: 'Settings', group: 'Insights & System' as SidebarGroup },
 ] as const

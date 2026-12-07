@@ -4,6 +4,7 @@ import { CreateAttendanceModal } from '@/components/CreateAttendanceModal'
 import { DesktopChrome, type DesktopReminderItem } from '@/components/DesktopChrome'
 import { EarlyChildhoodDashboardView } from '@/components/EarlyChildhoodDashboardView'
 import {
+  FloatingWindowFrame,
   MdiWindowFrame,
   MinimizedWindowsDock,
   type MdiWindowMode,
@@ -28,7 +29,11 @@ import {
   type StudentRegistrationPayload,
 } from '@/components/modules/RegistrationModule'
 import { ReportsModule } from '@/components/modules/ReportsModule'
-import { SettingsModule, type SettingsTabId } from '@/components/modules/SettingsModule'
+import {
+  SETTINGS_SECTION_TITLES,
+  SettingsModule,
+  type SettingsTabId,
+} from '@/components/modules/SettingsModule'
 import { StaffHrModule } from '@/components/modules/StaffHrModule'
 import {
   StudentsModule,
@@ -93,6 +98,21 @@ import { empBridge, isTauriRuntime } from '@/services/empBridge'
 import type { AuthSession, BootstrapStatus, EntitlementSnapshot } from '@/services/ipc'
 import type { AttendanceByYear, AttendanceCode, MonthName } from '@/types/attendance'
 
+interface FloatingWindowItem {
+  id: string
+  kind: 'settings-section' | 'module'
+  title: string
+  settingsSection?: SettingsTabId
+  moduleNav?: SidebarItemId
+  x: number
+  y: number
+  width: number
+  height: number
+  zIndex: number
+  minimized: boolean
+  maximized: boolean
+}
+
 export function App() {
   const { school, terms, updateSchool, setLockedEdition } = useSchoolConfig()
   const enabledModules = school.enabledModules
@@ -107,6 +127,9 @@ export function App() {
   const [minimizedWindows, setMinimizedWindows] = useState<SidebarItemId[]>([])
   const [windowMode, setWindowMode] = useState<MdiWindowMode>('maximized')
   const [showOpenWindowsBar, setShowOpenWindowsBar] = useState(true)
+  const [floatingWindows, setFloatingWindows] = useState<FloatingWindowItem[]>([])
+  const [focusedFloatingId, setFocusedFloatingId] = useState<string | null>(null)
+  const zCounterRef = useRef(30)
   const [selectedPeriodLabel, setSelectedPeriodLabel] = useState<string>(
     PERIOD_OPTIONS[0]?.label ?? 'April 2025'
   )
@@ -409,7 +432,114 @@ export function App() {
     setStatusMessage(msg)
   }
 
+  const focusFloatingWindow = (id: string) => {
+    zCounterRef.current += 1
+    const nextZ = zCounterRef.current
+    setFloatingWindows((prev) =>
+      prev.map((w) => (w.id === id ? { ...w, minimized: false, zIndex: nextZ } : w))
+    )
+    setFocusedFloatingId(id)
+  }
+
+  const moveFloatingWindow = (id: string, x: number, y: number) => {
+    setFloatingWindows((prev) => prev.map((w) => (w.id === id ? { ...w, x, y } : w)))
+  }
+
+  const minimizeFloatingWindow = (id: string) => {
+    setFloatingWindows((prev) =>
+      prev.map((w) => (w.id === id ? { ...w, minimized: true } : w))
+    )
+    setFocusedFloatingId((prev) => (prev === id ? null : prev))
+  }
+
+  const toggleMaximizeFloatingWindow = (id: string) => {
+    zCounterRef.current += 1
+    const nextZ = zCounterRef.current
+    setFloatingWindows((prev) =>
+      prev.map((w) =>
+        w.id === id ? { ...w, maximized: !w.maximized, zIndex: nextZ } : w
+      )
+    )
+    setFocusedFloatingId(id)
+  }
+
+  const closeFloatingWindow = (id: string) => {
+    setFloatingWindows((prev) => prev.filter((w) => w.id !== id))
+    setFocusedFloatingId((prev) => (prev === id ? null : prev))
+  }
+
+  const closeAllFloatingWindows = () => {
+    setFloatingWindows([])
+    setFocusedFloatingId(null)
+  }
+
+  const openFloatingSettingsWindow = (section: SettingsTabId) => {
+    const id = `settings:${section}`
+    zCounterRef.current += 1
+    const nextZ = zCounterRef.current
+    setFloatingWindows((prev) => {
+      const existing = prev.find((w) => w.id === id)
+      if (existing) {
+        return prev.map((w) => (w.id === id ? { ...w, minimized: false, zIndex: nextZ } : w))
+      }
+      const offset = prev.length % 6
+      const width = section === 'ai' || section === 'security' ? 780 : 840
+      const height = section === 'ai' || section === 'security' ? 540 : 580
+      return [
+        ...prev,
+        {
+          id,
+          kind: 'settings-section',
+          title: SETTINGS_SECTION_TITLES[section],
+          settingsSection: section,
+          x: 72 + offset * 28,
+          y: 36 + offset * 28,
+          width,
+          height,
+          zIndex: nextZ,
+          minimized: false,
+          maximized: false,
+        },
+      ]
+    })
+    setFocusedFloatingId(id)
+  }
+
+  const openFloatingModuleWindow = (navId: SidebarItemId) => {
+    const id = `module:${navId}`
+    zCounterRef.current += 1
+    const nextZ = zCounterRef.current
+    setFloatingWindows((prev) => {
+      const existing = prev.find((w) => w.id === id)
+      if (existing) {
+        return prev.map((w) => (w.id === id ? { ...w, minimized: false, zIndex: nextZ } : w))
+      }
+      const offset = prev.length % 6
+      return [
+        ...prev,
+        {
+          id,
+          kind: 'module',
+          title: getWindowLabel(navId),
+          moduleNav: navId,
+          x: 56 + offset * 28,
+          y: 28 + offset * 28,
+          width: 960,
+          height: 620,
+          zIndex: nextZ,
+          minimized: false,
+          maximized: false,
+        },
+      ]
+    })
+    setFocusedFloatingId(id)
+  }
+
   const navigateTo = (navId: SidebarItemId, options?: NavigationOptions) => {
+    if (navId === 'website-setting' && options?.settingsTab) {
+      openFloatingSettingsWindow(options.settingsTab)
+      return
+    }
     if (options?.studentId) {
       setSelectedStudentId(options.studentId)
       if (navId === 'students') {
@@ -423,6 +553,7 @@ export function App() {
     if (options?.settingsTab) setSettingsTab(options.settingsTab)
     if (options?.platformTab) setPlatformTab(options.platformTab)
     if (options?.gradingSubject) setGradingSubject(options.gradingSubject)
+    setFocusedFloatingId(null)
     setMinimizedWindows((prev) => prev.filter((id) => id !== navId))
     setOpenWindows((prev) => {
       if (prev.includes(navId)) return prev
@@ -1304,10 +1435,36 @@ export function App() {
   const secondaryTileId =
     visibleWindows.filter((id) => id !== primaryTileId).slice(-1)[0] ?? null
 
-  const minimizedDockItems = minimizedWindows.map((id) => ({
-    id,
-    label: getWindowLabel(id),
-  }))
+  const minimizedDockItems = [
+    ...minimizedWindows.map((id) => ({
+      id,
+      label: getWindowLabel(id),
+      canClose: id !== 'dashboard',
+    })),
+    ...floatingWindows
+      .filter((w) => w.minimized)
+      .map((w) => ({
+        id: w.id,
+        label: w.title,
+        canClose: true,
+      })),
+  ]
+
+  const handleRestoreFromDock = (id: string) => {
+    if (floatingWindows.some((w) => w.id === id)) {
+      focusFloatingWindow(id)
+    } else {
+      handleRestoreWindow(id as SidebarItemId)
+    }
+  }
+
+  const handleCloseFromDock = (id: string) => {
+    if (floatingWindows.some((w) => w.id === id)) {
+      closeFloatingWindow(id)
+    } else {
+      handleCloseWindow(id as SidebarItemId)
+    }
+  }
 
   return (
     <div className="flex h-screen w-full flex-col overflow-hidden bg-[var(--color-canvas)] text-[var(--color-ink)]">
@@ -1327,15 +1484,28 @@ export function App() {
         students={students}
         reminders={desktopReminders}
         capacity={desktopCapacity}
+        floatingWindows={floatingWindows.map((w) => ({
+          id: w.id,
+          title: w.title,
+          minimized: w.minimized,
+          isActive: focusedFloatingId === w.id,
+        }))}
         showOpenWindowsBar={showOpenWindowsBar}
         canTileSplit={canTileSplit}
         allMinimized={allMinimized}
         onNavigate={navigateTo}
         onSetWindowMode={handleSetWindowMode}
         onMinimizeWindow={handleMinimizeWindow}
-        onRestoreAllMinimized={handleRestoreAllMinimized}
+        onRestoreAllMinimized={() => {
+          handleRestoreAllMinimized()
+          setFloatingWindows((prev) => prev.map((w) => ({ ...w, minimized: false })))
+        }}
         onCloseWindow={handleCloseWindow}
         onCloseOtherWindows={handleCloseOtherWindows}
+        onOpenFloatingModuleWindow={openFloatingModuleWindow}
+        onFocusFloatingWindow={focusFloatingWindow}
+        onCloseFloatingWindow={closeFloatingWindow}
+        onCloseAllFloatingWindows={closeAllFloatingWindows}
         onToggleOpenWindowsBar={() => setShowOpenWindowsBar((prev) => !prev)}
         onFocusSearch={() => window.dispatchEvent(new Event('emp:focus-search'))}
         onLogout={() => {
@@ -1345,7 +1515,7 @@ export function App() {
       />
 
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           {allMinimized ? (
             <main
               id="main-content"
@@ -1486,10 +1656,46 @@ export function App() {
             </main>
           )}
 
+          {floatingWindows.some((w) => !w.minimized) && (
+            <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+              {floatingWindows
+                .filter((w) => !w.minimized)
+                .map((win) => (
+                  <FloatingWindowFrame
+                    key={win.id}
+                    title={win.title}
+                    x={win.x}
+                    y={win.y}
+                    width={win.width}
+                    height={win.height}
+                    zIndex={win.zIndex}
+                    isActive={focusedFloatingId === win.id}
+                    isMaximized={win.maximized}
+                    onFocus={() => focusFloatingWindow(win.id)}
+                    onMove={(nx, ny) => moveFloatingWindow(win.id, nx, ny)}
+                    onMinimize={() => minimizeFloatingWindow(win.id)}
+                    onToggleMaximize={() => toggleMaximizeFloatingWindow(win.id)}
+                    onClose={() => closeFloatingWindow(win.id)}
+                  >
+                    {win.kind === 'settings-section' && win.settingsSection ? (
+                      <SettingsModule
+                        singleSection={win.settingsSection}
+                        onToggleModule={handleToggleModule}
+                        onApplyPreset={handleApplyPreset}
+                        onNotice={showNotice}
+                      />
+                    ) : win.moduleNav ? (
+                      renderViewForNav(win.moduleNav)
+                    ) : null}
+                  </FloatingWindowFrame>
+                ))}
+            </div>
+          )}
+
           <MinimizedWindowsDock
             windows={minimizedDockItems}
-            onRestore={handleRestoreWindow}
-            onClose={handleCloseWindow}
+            onRestore={handleRestoreFromDock}
+            onClose={handleCloseFromDock}
           />
         </div>
       </div>
