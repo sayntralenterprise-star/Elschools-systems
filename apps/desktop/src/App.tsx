@@ -987,7 +987,6 @@ export function App() {
               setCourses((prev) => prev.map((c) => (c.code === code ? updater(c) : c)))
             }
             onDeleteCourse={(code) => setCourses((prev) => prev.filter((c) => c.code !== code))}
-            onPromoteStudent={(id, nextClass) => handlePromoteStudent(id, nextClass)}
             onNavigateHome={() => setActiveNav('dashboard')}
             onNotice={showNotice}
           />
@@ -1010,6 +1009,8 @@ export function App() {
       case 'exam':
         return (
           <ExamsModule
+            students={students}
+            onPromoteStudent={(id, nextClass) => handlePromoteStudent(id, nextClass)}
             onOpenGradeSettings={() => navigateTo('website-setting', { settingsTab: 'academic' })}
             onNavigateHome={() => setActiveNav('dashboard')}
             onNotice={showNotice}

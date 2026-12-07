@@ -66,7 +66,7 @@ export const SCHOOL_MODULES: SchoolModuleDefinition[] = [
   {
     id: 'academics',
     name: 'Academic Management',
-    description: 'Academic years, terms, classes, streams, subjects, curriculum, and student promotions.',
+    description: 'Academic years, terms, classes, streams, subjects, curriculum, and academic calendar.',
     category: 'Core Academic',
     sidebarIds: ['academics'],
     defaultEnabled: true,
@@ -106,8 +106,8 @@ export const SCHOOL_MODULES: SchoolModuleDefinition[] = [
   },
   {
     id: 'exams',
-    name: 'Examinations & Assessment',
-    description: 'Composable gradebook, 4-stage marks lock, audited amendments, Uganda rule packs, and report cards.',
+    name: 'Grading & Assessments',
+    description: 'Marks upload & entry, report card generation, pupil/student promotion, exam schedules, and grading scales.',
     category: 'Core Academic',
     sidebarIds: ['exam'],
     defaultEnabled: true,

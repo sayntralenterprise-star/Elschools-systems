@@ -236,7 +236,7 @@ export function DesktopChrome({
       {
         kind: 'action',
         id: 'acad-exams',
-        label: 'Examinations',
+        label: 'Grading',
         disabled: !isNavEnabled('exam'),
         onSelect: closeAnd(() => onNavigate('exam')),
       },
@@ -605,7 +605,7 @@ export function DesktopChrome({
                 {
                   kind: 'action' as const,
                   id: 'tea-exams',
-                  label: 'Examinations',
+                  label: 'Grading',
                   disabled: !isNavEnabled('exam'),
                   onSelect: closeAnd(() => onNavigate('exam')),
                 },

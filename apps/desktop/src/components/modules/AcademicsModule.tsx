@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { ArrowUpRight, BookOpen, Calendar, Layers, Pencil, Plus, Trash2, Users } from 'lucide-react'
+import { BookOpen, Calendar, Layers, Pencil, Plus, Trash2, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DataTable,
@@ -29,7 +29,6 @@ import {
   type ManagedStudent,
   type SubjectCourse,
 } from '@/data/mockSchoolCore'
-import { getNextProgressionLevel } from '@/lib/erpTaxonomy'
 
 interface AcademicsModuleProps {
   students: ManagedStudent[]
@@ -37,7 +36,6 @@ interface AcademicsModuleProps {
   onAddCourse: (course: SubjectCourse) => void
   onUpdateCourse?: (code: string, updater: (prev: SubjectCourse) => SubjectCourse) => void
   onDeleteCourse?: (code: string) => void
-  onPromoteStudent: (id: string, nextClass: string) => void
   onNavigateHome?: () => void
   onNotice: (message: string) => void
 }
@@ -48,7 +46,6 @@ export function AcademicsModule({
   onAddCourse,
   onUpdateCourse,
   onDeleteCourse,
-  onPromoteStudent,
   onNavigateHome,
   onNotice,
 }: AcademicsModuleProps) {
@@ -286,7 +283,6 @@ export function AcademicsModule({
         <TabsList className="border-b-0 pb-0" aria-label="Academics sections">
           <TabsTrigger value="classes">{terms.cohortPlural}</TabsTrigger>
           <TabsTrigger value="subjects">{terms.unitPlural} &amp; Curriculum</TabsTrigger>
-          <TabsTrigger value="promotion">{terms.learnerSingular} Promotion</TabsTrigger>
           <TabsTrigger value="calendar">Academic Calendar</TabsTrigger>
         </TabsList>
 
@@ -469,70 +465,6 @@ export function AcademicsModule({
                     <DataTableEmpty
                       colSpan={7}
                       message={`No ${terms.unitPlural.toLowerCase()} configured yet.`}
-                    />
-                  )}
-                </tbody>
-              </DataTable>
-            </DataTableShell>
-          </SurfaceCard>
-        </TabsContent>
-
-        <TabsContent value="promotion" className="mt-4">
-          <SurfaceCard as="section">
-            <DataTableShell>
-              <DataTable>
-                <DataTableHead>
-                  <DataTableTh>{terms.learnerSingular}</DataTableTh>
-                  <DataTableTh>Current {terms.cohortSingular}</DataTableTh>
-                  <DataTableTh>Score / Index</DataTableTh>
-                  <DataTableTh>Status</DataTableTh>
-                  <DataTableTh align="right">Actions</DataTableTh>
-                </DataTableHead>
-                <tbody>
-                  {students
-                    .filter((s) => s.status === 'Active')
-                    .map((st) => {
-                      const nextClass = getNextProgressionLevel(
-                        st.classLevel,
-                        school.classLevels
-                      )
-                      return (
-                        <DataTableRow key={st.id}>
-                          <td className="px-4 py-3 font-semibold text-[var(--color-ink)]">
-                            {st.name}
-                            <span className="ml-2 font-mono text-[11px] font-normal text-[var(--color-muted)]">
-                              ({st.studentNumber})
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 text-[var(--color-body)]">
-                            {st.classLevel} · {st.stream}
-                          </td>
-                          <td className="px-4 py-3 font-medium text-[var(--color-accent)]">{st.gpa}</td>
-                          <td className="px-4 py-3 text-[var(--color-body)]">{st.status}</td>
-                          <td className="px-4 py-3 text-right">
-                            <TableRowActions
-                              menuLabel={`Progression for ${st.name}`}
-                              actions={[
-                                {
-                                  id: 'promote',
-                                  label: `Promote to ${nextClass}`,
-                                  icon: ArrowUpRight,
-                                  tone: 'primary',
-                                  onClick: () => {
-                                    onPromoteStudent(st.id, nextClass)
-                                    onNotice(`Promoted ${st.name} to ${nextClass}.`)
-                                  },
-                                },
-                              ]}
-                            />
-                          </td>
-                        </DataTableRow>
-                      )
-                    })}
-                  {students.filter((s) => s.status === 'Active').length === 0 && (
-                    <DataTableEmpty
-                      colSpan={5}
-                      message={`No active ${terms.learnerPlural.toLowerCase()} eligible for progression.`}
                     />
                   )}
                 </tbody>
