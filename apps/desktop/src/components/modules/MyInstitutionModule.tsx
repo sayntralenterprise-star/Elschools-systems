@@ -12,8 +12,9 @@ import { useSchoolConfig } from '@/context/SchoolConfigContext'
 import type { SidebarItemId } from '@/data/mockAttendance'
 import {
   SCHOOL_MODULES,
-  isEarlyChildhoodMode,
-  type EditionScope,
+  WORKSPACE_DISPLAY_NAMES,
+  isSidebarItemVisibleForEdition,
+  resolveActiveWorkspace,
   type EnabledModulesMap,
   type ModuleId,
 } from '@/data/moduleRegistry'
@@ -28,14 +29,6 @@ interface MyInstitutionModuleProps {
   enabledModules: EnabledModulesMap
   onNavigate: (id: SidebarItemId, options?: NavigationOptions) => void
   onNavigateHome: () => void
-}
-
-const EDITION_LABELS: Record<EditionScope, string> = {
-  early_childhood: 'Early Childhood Edition',
-  primary: 'Primary Edition',
-  secondary: 'Secondary Edition',
-  higher_ed: 'Higher Education Edition',
-  institution_suite: 'Institution Suite',
 }
 
 const KEY_MODULE_IDS: readonly ModuleId[] = [
@@ -60,8 +53,8 @@ export function MyInstitutionModule({
   onNavigateHome,
 }: MyInstitutionModuleProps) {
   const { school, terms, gradingPlugin } = useSchoolConfig()
-  const ecMode = isEarlyChildhoodMode(school.editionScope, school.activeLevelFilter)
-  const editionTitle = ecMode ? EDITION_LABELS.early_childhood : EDITION_LABELS[school.editionScope]
+  const activeWorkspace = resolveActiveWorkspace(school.editionScope, school.activeLevelFilter)
+  const workspaceTitle = `${WORKSPACE_DISPLAY_NAMES[activeWorkspace]} Workspace`
 
   const featuredModules = SCHOOL_MODULES.filter((m) => KEY_MODULE_IDS.includes(m.id))
 
@@ -69,7 +62,7 @@ export function MyInstitutionModule({
     <div className="space-y-4">
       <ModuleHeader
         title={school.schoolName}
-        badge={editionTitle}
+        badge={workspaceTitle}
         breadcrumb={{ current: 'My Institution', onHome: onNavigateHome }}
         actions={
           <Button
@@ -150,10 +143,10 @@ export function MyInstitutionModule({
               <dl className="space-y-2.5 text-xs">
                 <div className="grid grid-cols-5 gap-2">
                   <dt className="col-span-2 text-right text-[var(--color-muted)]">
-                    Active Edition
+                    Active Workspace
                   </dt>
                   <dd className="col-span-3 font-semibold text-[var(--color-ink)]">
-                    {editionTitle}
+                    {workspaceTitle}
                   </dd>
                 </div>
                 <div className="grid grid-cols-5 gap-2">
@@ -212,20 +205,28 @@ export function MyInstitutionModule({
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {featuredModules.map((mod) => {
                 const enabled = enabledModules[mod.id] ?? true
+                const inWorkspace = mod.sidebarIds.some((sid) =>
+                  isSidebarItemVisibleForEdition(
+                    sid,
+                    school.editionScope,
+                    school.activeLevelFilter
+                  )
+                )
+                const available = enabled && inWorkspace
                 const targetNav = mod.sidebarIds[0]
                 return (
                   <button
                     key={mod.id}
                     type="button"
-                    disabled={!enabled || !targetNav}
+                    disabled={!available || !targetNav}
                     onClick={() => {
-                      if (enabled && targetNav) {
+                      if (available && targetNav) {
                         onNavigate(targetNav)
                       }
                     }}
                     className={cn(
                       'flex flex-col justify-between rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] p-3 text-left transition-colors',
-                      enabled && targetNav
+                      available && targetNav
                         ? 'bg-[var(--color-surface-stripe)]/60 hover:border-[var(--color-border)] hover:bg-[var(--color-surface-muted)]/60'
                         : 'cursor-not-allowed bg-[var(--color-surface-muted)]/40 opacity-65'
                     )}
@@ -237,12 +238,12 @@ export function MyInstitutionModule({
                       <span
                         className={cn(
                           'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold',
-                          enabled
+                          available
                             ? 'bg-[#DCFCE7] text-[#15803D]'
                             : 'bg-[var(--color-surface-muted)] text-[var(--color-muted)]'
                         )}
                       >
-                        {enabled ? 'Active' : 'Disabled'}
+                        {!enabled ? 'Disabled' : inWorkspace ? 'Active' : 'Other Workspace'}
                       </span>
                     </div>
                     <p className="mt-1 line-clamp-2 text-[11px] text-[var(--color-muted)]">
@@ -314,8 +315,8 @@ export function MyInstitutionModule({
                 </dd>
               </div>
               <div className="flex items-start justify-between gap-3">
-                <dt className="text-[var(--color-muted)]">Edition</dt>
-                <dd className="text-right font-medium text-[var(--color-body)]">{editionTitle}</dd>
+                <dt className="text-[var(--color-muted)]">Workspace</dt>
+                <dd className="text-right font-medium text-[var(--color-body)]">{workspaceTitle}</dd>
               </div>
               <div className="flex items-start justify-between gap-3">
                 <dt className="text-[var(--color-muted)]">Licence #</dt>

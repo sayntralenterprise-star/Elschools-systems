@@ -395,7 +395,7 @@ export const INITIAL_SCHOOL_TENANTS: SchoolTenantConfig[] = [
     id: 'lmstick-academy',
     institutionType: 'international-k12',
     editionScope: 'institution_suite',
-    activeLevelFilter: 'all',
+    activeLevelFilter: 'secondary',
     schoolName: 'LMSTICK Academy',
     shortCode: 'LM',
     motto: 'Excellence Through Knowledge & Discipline',

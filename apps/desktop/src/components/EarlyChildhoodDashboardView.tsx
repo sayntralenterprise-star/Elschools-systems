@@ -91,7 +91,7 @@ export function EarlyChildhoodDashboardView({
   onNavigate,
   onNotice,
 }: EarlyChildhoodDashboardViewProps) {
-  const { school, terms, setActiveLevelFilter } = useSchoolConfig()
+  const { school, terms } = useSchoolConfig()
   const [ecData, setEcData] = useState<BrowserEcState | null>(null)
 
   useEffect(() => {
@@ -167,21 +167,10 @@ export function EarlyChildhoodDashboardView({
     <div className="space-y-4">
       <ModuleHeader
         title={`${school.schoolName} · Early Childhood`}
-        badge="Early Childhood Edition"
+        badge="Early Childhood Workspace"
         breadcrumb={{ current: 'Dashboard' }}
         actions={
           <>
-            {school.editionScope === 'institution_suite' && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setActiveLevelFilter('all')}
-                className="h-9 rounded-[var(--radius-md)]"
-              >
-                All Editions
-              </Button>
-            )}
             <Button
               type="button"
               variant="outline"

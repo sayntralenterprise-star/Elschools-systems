@@ -185,44 +185,66 @@ export const EARLY_CHILDHOOD_SIDEBAR_IDS: readonly SidebarItemId[] = [
   'ec-allergies',
 ]
 
+export type ActiveWorkspaceId = 'early_childhood' | 'primary' | 'secondary' | 'higher_ed'
+
+export const WORKSPACE_DISPLAY_NAMES: Record<ActiveWorkspaceId, string> = {
+  early_childhood: 'Early Childhood',
+  primary: 'Primary',
+  secondary: 'Secondary',
+  higher_ed: 'Higher Education',
+}
+
+export function resolveActiveWorkspace(
+  editionScope: EditionScope,
+  activeLevelFilter: LevelFilter = 'secondary'
+): ActiveWorkspaceId {
+  if (editionScope !== 'institution_suite') {
+    return editionScope
+  }
+  return activeLevelFilter === 'all' ? 'secondary' : activeLevelFilter
+}
+
 export function isEarlyChildhoodMode(
   editionScope: EditionScope,
-  activeLevelFilter: LevelFilter = 'all'
+  activeLevelFilter: LevelFilter = 'secondary'
 ): boolean {
-  return (
-    editionScope === 'early_childhood' ||
-    (editionScope === 'institution_suite' && activeLevelFilter === 'early_childhood')
-  )
+  return resolveActiveWorkspace(editionScope, activeLevelFilter) === 'early_childhood'
 }
 
 export function isSidebarItemVisibleForEdition(
   sidebarId: SidebarItemId,
   editionScope: EditionScope,
-  activeLevelFilter: LevelFilter = 'all'
+  activeLevelFilter: LevelFilter = 'secondary'
 ): boolean {
-  const ecMode = isEarlyChildhoodMode(editionScope, activeLevelFilter)
+  const workspace = resolveActiveWorkspace(editionScope, activeLevelFilter)
 
   if (EARLY_CHILDHOOD_SIDEBAR_IDS.includes(sidebarId)) {
-    return ecMode
+    return workspace === 'early_childhood'
   }
 
-  if (ecMode) {
+  if (sidebarId === 'higher-ed') {
+    return workspace === 'higher_ed'
+  }
+
+  if (workspace === 'early_childhood') {
     if (
       sidebarId === 'exam' ||
       sidebarId === 'homework' ||
-      sidebarId === 'timetable' ||
-      sidebarId === 'higher-ed'
+      sidebarId === 'timetable'
     ) {
       return false
     }
   }
 
-  if (sidebarId === 'higher-ed') {
-    return (
-      editionScope === 'higher_ed' ||
-      (editionScope === 'institution_suite' &&
-        (activeLevelFilter === 'all' || activeLevelFilter === 'higher_ed'))
-    )
+  if (workspace === 'primary' && sidebarId === 'timetable') {
+    return false
+  }
+
+  if (
+    workspace === 'higher_ed' &&
+    (sidebarId === 'homework' || sidebarId === 'health-sickbay')
+  ) {
+    return false
   }
 
   return true
@@ -232,7 +254,7 @@ export function isSidebarItemEnabled(
   sidebarId: SidebarItemId,
   enabledModules: EnabledModulesMap,
   editionScope: EditionScope = 'institution_suite',
-  activeLevelFilter: LevelFilter = 'all'
+  activeLevelFilter: LevelFilter = 'secondary'
 ): boolean {
   if (!isSidebarItemVisibleForEdition(sidebarId, editionScope, activeLevelFilter)) {
     return false

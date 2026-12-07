@@ -5,7 +5,6 @@ import {
   MessageSquare,
   Minus,
   Square,
-  Star,
   X,
 } from 'lucide-react'
 import type { MdiWindowMode } from '@/components/MdiWindowFrame'
@@ -20,16 +19,14 @@ import {
 import { useSchoolConfig } from '@/context/SchoolConfigContext'
 import { SIDEBAR_ITEMS, type SidebarItemId } from '@/data/mockAttendance'
 import {
+  WORKSPACE_DISPLAY_NAMES,
   isEarlyChildhoodMode,
   isSidebarItemEnabled,
-  type EditionScope,
+  resolveActiveWorkspace,
+  type ActiveWorkspaceId,
   type EnabledModulesMap,
-  type LevelFilter,
 } from '@/data/moduleRegistry'
 import { cn } from '@/lib/utils'
-
-const FAVORITES_STORAGE_KEY = 'emp_desktop_favorites_v1'
-const DEFAULT_FAVORITES: SidebarItemId[] = ['dashboard', 'admission', 'students']
 
 export interface DesktopReminderItem {
   id: string
@@ -70,7 +67,6 @@ type MenuActionItem =
       shortcut?: string
       checked?: boolean
       disabled?: boolean
-      icon?: 'star'
       onSelect: () => void
     }
 
@@ -79,14 +75,6 @@ interface MenuDefinition {
   label: string
   hideBelowMd?: boolean
   items: MenuActionItem[]
-}
-
-const EDITION_TITLES: Record<EditionScope, string> = {
-  early_childhood: 'Early Childhood Edition',
-  primary: 'Primary Edition',
-  secondary: 'Secondary Edition',
-  higher_ed: 'Higher Education Edition',
-  institution_suite: 'Institution Suite',
 }
 
 const REMINDER_DOT_CLASS: Record<DesktopReminderItem['tone'], string> = {
@@ -138,28 +126,8 @@ export function DesktopChrome({
   const [remindersOpen, setRemindersOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
-  const [favorites, setFavorites] = useState<SidebarItemId[]>(() => {
-    try {
-      const saved = localStorage.getItem(FAVORITES_STORAGE_KEY)
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        if (Array.isArray(parsed)) return parsed as SidebarItemId[]
-      }
-    } catch {
-      // ignore storage errors
-    }
-    return DEFAULT_FAVORITES
-  })
 
   const chromeRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(favorites))
-    } catch {
-      // ignore storage errors
-    }
-  }, [favorites])
 
   useEffect(() => {
     const handlePointerDown = (e: MouseEvent) => {
@@ -185,19 +153,6 @@ export function DesktopChrome({
   const isNavEnabled = (id: SidebarItemId) =>
     isSidebarItemEnabled(id, enabledModules, school.editionScope, school.activeLevelFilter)
 
-  const activeNavLabel = getDynamicNavLabel(activeNav, terms, ecMode)
-  const isCurrentFavorited = favorites.includes(activeNav)
-
-  const toggleFavorite = (id: SidebarItemId) => {
-    const label = getDynamicNavLabel(id, terms, ecMode)
-    setFavorites((prev) => {
-      const exists = prev.includes(id)
-      const next = exists ? prev.filter((item) => item !== id) : [...prev, id]
-      onNotice(exists ? `Removed "${label}" from Favorites.` : `Pinned "${label}" to Favorites.`)
-      return next
-    })
-  }
-
   const handleToggleFullscreen = () => {
     try {
       if (document.fullscreenElement) {
@@ -211,7 +166,8 @@ export function DesktopChrome({
   }
 
   const activeRemindersCount = reminders.reduce((sum, r) => sum + r.count, 0)
-  const editionTitle = ecMode ? EDITION_TITLES.early_childhood : EDITION_TITLES[school.editionScope]
+  const activeWorkspace = resolveActiveWorkspace(school.editionScope, school.activeLevelFilter)
+  const workspaceTitle = `${WORKSPACE_DISPLAY_NAMES[activeWorkspace]} Workspace`
 
   const menus = useMemo<MenuDefinition[]>(() => {
     const closeAnd = (fn: () => void) => () => {
@@ -221,95 +177,47 @@ export function DesktopChrome({
 
     const visibleCount = openWindows.filter((id) => !minimizedWindows.includes(id)).length
 
-    const enabledFavorites = favorites.filter((id) => isNavEnabled(id))
-
-    const academicsOrEcItems: MenuActionItem[] = ecMode
-      ? [
-          {
-            kind: 'action',
-            id: 'ec-home',
-            label: 'Early Childhood Dashboard',
-            checked: activeNav === 'dashboard',
-            onSelect: closeAnd(() => onNavigate('dashboard')),
-          },
-          {
-            kind: 'action',
-            id: 'ec-pickup',
-            label: 'Pickup Gate',
-            disabled: !isNavEnabled('ec-pickup'),
-            onSelect: closeAnd(() => onNavigate('ec-pickup')),
-          },
-          {
-            kind: 'action',
-            id: 'ec-milestones',
-            label: 'Milestones',
-            disabled: !isNavEnabled('ec-milestones'),
-            onSelect: closeAnd(() => onNavigate('ec-milestones')),
-          },
-          {
-            kind: 'action',
-            id: 'ec-care',
-            label: 'Daily Care',
-            disabled: !isNavEnabled('ec-care'),
-            onSelect: closeAnd(() => onNavigate('ec-care')),
-          },
-          {
-            kind: 'action',
-            id: 'ec-allergies',
-            label: 'Allergies & Safety',
-            disabled: !isNavEnabled('ec-allergies'),
-            onSelect: closeAnd(() => onNavigate('ec-allergies')),
-          },
-          { kind: 'separator', id: 'sep-ec-1' },
-          {
-            kind: 'action',
-            id: 'ec-playgroups',
-            label: terms.cohortPlural,
-            disabled: !isNavEnabled('academics'),
-            onSelect: closeAnd(() => onNavigate('academics')),
-          },
-        ]
-      : [
-          {
-            kind: 'action',
-            id: 'acad-classes',
-            label: terms.cohortPlural,
-            disabled: !isNavEnabled('academics'),
-            onSelect: closeAnd(() => onNavigate('academics')),
-          },
-          {
-            kind: 'action',
-            id: 'acad-exams',
-            label: 'Examinations',
-            disabled: !isNavEnabled('exam'),
-            onSelect: closeAnd(() => onNavigate('exam')),
-          },
-          {
-            kind: 'action',
-            id: 'acad-timetable',
-            label: 'Timetable',
-            disabled: !isNavEnabled('timetable'),
-            onSelect: closeAnd(() => onNavigate('timetable')),
-          },
-          {
-            kind: 'action',
-            id: 'acad-homework',
-            label: 'Homework',
-            disabled: !isNavEnabled('homework'),
-            onSelect: closeAnd(() => onNavigate('homework')),
-          },
-          ...(isNavEnabled('higher-ed')
-            ? [
-                { kind: 'separator', id: 'sep-he' } as const,
-                {
-                  kind: 'action',
-                  id: 'acad-he',
-                  label: 'Higher Education',
-                  onSelect: closeAnd(() => onNavigate('higher-ed')),
-                } as const,
-              ]
-            : []),
-        ]
+    const academicsItems: MenuActionItem[] = [
+      {
+        kind: 'action',
+        id: 'acad-classes',
+        label: terms.cohortPlural,
+        disabled: !isNavEnabled('academics'),
+        onSelect: closeAnd(() => onNavigate('academics')),
+      },
+      {
+        kind: 'action',
+        id: 'acad-exams',
+        label: 'Examinations',
+        disabled: !isNavEnabled('exam'),
+        onSelect: closeAnd(() => onNavigate('exam')),
+      },
+      {
+        kind: 'action',
+        id: 'acad-timetable',
+        label: 'Timetable',
+        disabled: !isNavEnabled('timetable'),
+        onSelect: closeAnd(() => onNavigate('timetable')),
+      },
+      {
+        kind: 'action',
+        id: 'acad-homework',
+        label: 'Homework',
+        disabled: !isNavEnabled('homework'),
+        onSelect: closeAnd(() => onNavigate('homework')),
+      },
+      ...(isNavEnabled('higher-ed')
+        ? [
+            { kind: 'separator', id: 'sep-he' } as const,
+            {
+              kind: 'action',
+              id: 'acad-he',
+              label: 'Higher Education',
+              onSelect: closeAnd(() => onNavigate('higher-ed')),
+            } as const,
+          ]
+        : []),
+    ]
 
     const viewLevelItems: MenuActionItem[] =
       school.editionScope === 'institution_suite'
@@ -317,17 +225,16 @@ export function DesktopChrome({
             { kind: 'separator', id: 'sep-view-levels' },
             ...(
               [
-                ['all', 'Workspace: All Editions'],
                 ['early_childhood', 'Workspace: Early Childhood'],
                 ['primary', 'Workspace: Primary'],
                 ['secondary', 'Workspace: Secondary'],
                 ['higher_ed', 'Workspace: Higher Education'],
-              ] as Array<[LevelFilter, string]>
+              ] as Array<[ActiveWorkspaceId, string]>
             ).map(([levelId, label]) => ({
               kind: 'action' as const,
               id: `lvl-${levelId}`,
               label,
-              checked: school.activeLevelFilter === levelId,
+              checked: activeWorkspace === levelId,
               onSelect: closeAnd(() => {
                 setActiveLevelFilter(levelId)
                 onNavigate('dashboard')
@@ -403,7 +310,7 @@ export function DesktopChrome({
             id: 'edit-copy',
             label: 'Copy Active School Summary',
             onSelect: closeAnd(() => {
-              const summary = `${school.schoolName} (${school.shortCode}) · ${editionTitle} · ${school.currentSession}`
+              const summary = `${school.schoolName} (${school.shortCode}) · ${workspaceTitle} · ${school.currentSession}`
               try {
                 void navigator.clipboard?.writeText(summary)
               } catch {
@@ -491,39 +398,6 @@ export function DesktopChrome({
         ],
       },
       {
-        id: 'favorites',
-        label: 'Favorites',
-        items: [
-          {
-            kind: 'action',
-            id: 'fav-toggle-current',
-            label: isCurrentFavorited
-              ? `Remove "${activeNavLabel}" from Favorites`
-              : `Pin "${activeNavLabel}" to Favorites`,
-            icon: 'star',
-            onSelect: closeAnd(() => toggleFavorite(activeNav)),
-          },
-          { kind: 'separator', id: 'sep-fav-1' },
-          ...(enabledFavorites.length > 0
-            ? enabledFavorites.map((favId) => ({
-                kind: 'action' as const,
-                id: `fav-${favId}`,
-                label: getDynamicNavLabel(favId, terms, ecMode),
-                checked: activeNav === favId,
-                onSelect: closeAnd(() => onNavigate(favId)),
-              }))
-            : [
-                {
-                  kind: 'action' as const,
-                  id: 'fav-empty',
-                  label: 'No pinned shortcuts yet',
-                  disabled: true,
-                  onSelect: () => {},
-                },
-              ]),
-        ],
-      },
-      {
         id: 'institution',
         label: 'Institution',
         items: [
@@ -562,39 +436,143 @@ export function DesktopChrome({
         ],
       },
       {
-        id: 'admissions',
-        label: 'Admissions',
-        hideBelowMd: true,
+        id: 'students',
+        label: 'Students',
         items: [
           {
             kind: 'action',
-            id: 'adm-pipeline',
-            label: 'Applications Pipeline',
+            id: 'stu-directory',
+            label: `${terms.learnerPlural} Directory`,
+            disabled: !isNavEnabled('students'),
+            onSelect: closeAnd(() => onNavigate('students')),
+          },
+          {
+            kind: 'action',
+            id: 'stu-admissions',
+            label: 'Admissions Pipeline',
             disabled: !isNavEnabled('admission'),
             onSelect: closeAnd(() => onNavigate('admission')),
           },
           {
             kind: 'action',
-            id: 'adm-register',
-            label: `${terms.learnerSingular} Registration Queue`,
+            id: 'stu-registration',
+            label: `${terms.learnerSingular} Registration`,
             disabled: !isNavEnabled('registration'),
             onSelect: closeAnd(() => onNavigate('registration')),
           },
-          { kind: 'separator', id: 'sep-adm-1' },
+          { kind: 'separator', id: 'sep-stu-1' },
           {
             kind: 'action',
-            id: 'adm-rules',
-            label: 'ID Pattern & Enrolment Rules',
-            onSelect: closeAnd(() => onNavigate('website-setting', { settingsTab: 'academic' })),
+            id: 'stu-attendance',
+            label: 'Attendance Register',
+            disabled: !isNavEnabled('attendance'),
+            onSelect: closeAnd(() => onNavigate('attendance')),
           },
+          {
+            kind: 'action',
+            id: 'stu-health',
+            label: 'Health & Sickbay',
+            disabled: !isNavEnabled('health-sickbay'),
+            onSelect: closeAnd(() => onNavigate('health-sickbay')),
+          },
+          ...(ecMode
+            ? [
+                { kind: 'separator', id: 'sep-stu-ec' } as const,
+                {
+                  kind: 'action' as const,
+                  id: 'stu-ec-pickup',
+                  label: 'Pickup Gate',
+                  disabled: !isNavEnabled('ec-pickup'),
+                  onSelect: closeAnd(() => onNavigate('ec-pickup')),
+                },
+                {
+                  kind: 'action' as const,
+                  id: 'stu-ec-milestones',
+                  label: 'Milestones',
+                  disabled: !isNavEnabled('ec-milestones'),
+                  onSelect: closeAnd(() => onNavigate('ec-milestones')),
+                },
+                {
+                  kind: 'action' as const,
+                  id: 'stu-ec-care',
+                  label: 'Daily Care',
+                  disabled: !isNavEnabled('ec-care'),
+                  onSelect: closeAnd(() => onNavigate('ec-care')),
+                },
+                {
+                  kind: 'action' as const,
+                  id: 'stu-ec-allergies',
+                  label: 'Allergies & Safety',
+                  disabled: !isNavEnabled('ec-allergies'),
+                  onSelect: closeAnd(() => onNavigate('ec-allergies')),
+                },
+                {
+                  kind: 'action' as const,
+                  id: 'stu-ec-playgroups',
+                  label: terms.cohortPlural,
+                  disabled: !isNavEnabled('academics'),
+                  onSelect: closeAnd(() => onNavigate('academics')),
+                },
+              ]
+            : []),
         ],
       },
       {
-        id: 'academics',
-        label: ecMode ? 'Early Childhood' : 'Academics',
-        hideBelowMd: true,
-        items: academicsOrEcItems,
+        id: 'teachers',
+        label: 'Teachers',
+        items: [
+          {
+            kind: 'action',
+            id: 'tea-roster',
+            label: 'Teachers & Staff Roster',
+            disabled: !isNavEnabled('staff-hr'),
+            onSelect: closeAnd(() => onNavigate('staff-hr')),
+          },
+          {
+            kind: 'action',
+            id: 'tea-attendance',
+            label: 'Staff Roll Call & Leave',
+            disabled: !isNavEnabled('attendance'),
+            onSelect: closeAnd(() => onNavigate('attendance')),
+          },
+          ...(!ecMode
+            ? [
+                { kind: 'separator', id: 'sep-tea-1' } as const,
+                {
+                  kind: 'action' as const,
+                  id: 'tea-timetable',
+                  label: 'Timetable',
+                  disabled: !isNavEnabled('timetable'),
+                  onSelect: closeAnd(() => onNavigate('timetable')),
+                },
+                {
+                  kind: 'action' as const,
+                  id: 'tea-homework',
+                  label: 'Homework',
+                  disabled: !isNavEnabled('homework'),
+                  onSelect: closeAnd(() => onNavigate('homework')),
+                },
+                {
+                  kind: 'action' as const,
+                  id: 'tea-exams',
+                  label: 'Examinations',
+                  disabled: !isNavEnabled('exam'),
+                  onSelect: closeAnd(() => onNavigate('exam')),
+                },
+              ]
+            : []),
+        ],
       },
+      ...(!ecMode
+        ? [
+            {
+              id: 'academics',
+              label: 'Academics',
+              hideBelowMd: true,
+              items: academicsItems,
+            },
+          ]
+        : []),
       {
         id: 'operations',
         label: 'Operations',
@@ -785,12 +763,9 @@ export function DesktopChrome({
     ]
   }, [
     activeNav,
-    activeNavLabel,
+    activeWorkspace,
     ecMode,
-    editionTitle,
     enabledModules,
-    favorites,
-    isCurrentFavorited,
     minimizedWindows,
     onCloseOtherWindows,
     onCloseWindow,
@@ -812,6 +787,7 @@ export function DesktopChrome({
     tenants,
     terms,
     windowMode,
+    workspaceTitle,
   ])
 
   return (
@@ -828,7 +804,7 @@ export function DesktopChrome({
         </div>
 
         <p className="min-w-0 truncate px-3 text-center text-[12px] font-medium tracking-tight text-white/95">
-          {school.schoolName} - EduManage Pro: {editionTitle} ({school.currentSession})
+          {school.schoolName} - EduManage Pro: {workspaceTitle} ({school.currentSession})
         </p>
 
         <div className="flex shrink-0 items-center gap-0.5">
@@ -926,8 +902,6 @@ export function DesktopChrome({
                             <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center">
                               {item.checked ? (
                                 <Check className="h-3.5 w-3.5 text-[var(--color-accent)]" />
-                              ) : item.icon === 'star' ? (
-                                <Star className="h-3.5 w-3.5 text-[#D97706]" />
                               ) : null}
                             </span>
                             <span className="truncate">{item.label}</span>
@@ -1068,28 +1042,6 @@ export function DesktopChrome({
               )
             })}
           </div>
-
-          <button
-            type="button"
-            onClick={() => toggleFavorite(activeNav)}
-            title={
-              isCurrentFavorited
-                ? `Remove "${activeNavLabel}" from Favorites`
-                : `Pin "${activeNavLabel}" to Favorites`
-            }
-            className="inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-sm)] px-2 py-0.5 text-[11px] font-medium text-[var(--color-muted)] transition-colors hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)]"
-          >
-            <Star
-              className={cn(
-                'h-3.5 w-3.5',
-                isCurrentFavorited ? 'fill-[#F59E0B] text-[#F59E0B]' : 'text-[var(--color-muted)]'
-              )}
-              aria-hidden="true"
-            />
-            <span className="hidden md:inline">
-              {isCurrentFavorited ? 'Pinned' : 'Pin Favorite'}
-            </span>
-          </button>
         </div>
       )}
 
@@ -1127,9 +1079,9 @@ export function DesktopChrome({
       <Dialog open={aboutOpen} onOpenChange={setAboutOpen}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>EduManage Pro · Desktop Edition</DialogTitle>
+            <DialogTitle>EduManage Pro · Desktop Suite</DialogTitle>
             <DialogDescription>
-              Offline-first multi-edition school management suite.
+              Offline-first multi-workspace school management suite.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2 text-xs text-[var(--color-body)]">
@@ -1138,8 +1090,8 @@ export function DesktopChrome({
               <span className="font-semibold text-[var(--color-ink)]">{school.schoolName}</span>
             </div>
             <div className="flex justify-between border-b border-[var(--color-border-subtle)] pb-1.5">
-              <span className="text-[var(--color-muted)]">Active Edition</span>
-              <span className="font-semibold text-[var(--color-ink)]">{editionTitle}</span>
+              <span className="text-[var(--color-muted)]">Active Workspace</span>
+              <span className="font-semibold text-[var(--color-ink)]">{workspaceTitle}</span>
             </div>
             <div className="flex justify-between border-b border-[var(--color-border-subtle)] pb-1.5">
               <span className="text-[var(--color-muted)]">Session &amp; Currency</span>

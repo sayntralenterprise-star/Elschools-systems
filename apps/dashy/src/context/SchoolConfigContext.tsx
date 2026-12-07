@@ -92,7 +92,11 @@ function inferEditionScope(type: InstitutionType | undefined): EditionScope {
 function normalizeTenant(raw: Partial<SchoolTenantConfig>): SchoolTenantConfig {
   const scope = raw.editionScope ?? inferEditionScope(raw.institutionType)
   const levelFilter: LevelFilter =
-    raw.activeLevelFilter ?? (scope === 'institution_suite' ? 'all' : scope)
+    scope === 'institution_suite'
+      ? !raw.activeLevelFilter || raw.activeLevelFilter === 'all'
+        ? 'secondary'
+        : raw.activeLevelFilter
+      : scope
   const policyDefaults = getDefaultPoliciesForInstitution(
     raw.institutionType ?? DEFAULT_TENANT.institutionType
   )
@@ -307,7 +311,7 @@ export function SchoolConfigProvider({ children }: { children: ReactNode }) {
     if (lockedEdition) return
     updateSchool({
       editionScope: scope,
-      activeLevelFilter: scope === 'institution_suite' ? 'all' : scope,
+      activeLevelFilter: scope === 'institution_suite' ? 'secondary' : scope,
     })
   }
 
@@ -326,7 +330,7 @@ export function SchoolConfigProvider({ children }: { children: ReactNode }) {
     updateSchool({
       institutionType: bp.id,
       editionScope: nextScope,
-      activeLevelFilter: nextScope === 'institution_suite' ? 'all' : nextScope,
+      activeLevelFilter: nextScope === 'institution_suite' ? 'secondary' : nextScope,
       sessionType: bp.sessionType,
       currentSession: nextSessions[0] ?? '2025 - Term 1',
       classLevels: [...bp.classLevels],
@@ -407,12 +411,17 @@ export function SchoolConfigProvider({ children }: { children: ReactNode }) {
   )
 
   const effectiveTerms = useMemo(() => {
-    if (
-      school.editionScope === 'institution_suite' &&
-      school.activeLevelFilter === 'early_childhood'
-    ) {
-      const ecBlueprint = INSTITUTION_BLUEPRINTS.find((b) => b.id === 'early-childhood')
-      if (ecBlueprint) return ecBlueprint.terminology
+    if (school.editionScope === 'institution_suite') {
+      const workspaceBlueprintMap: Partial<Record<LevelFilter, InstitutionType>> = {
+        early_childhood: 'early-childhood',
+        primary: 'primary-school',
+        higher_ed: 'university-college',
+      }
+      const targetId = workspaceBlueprintMap[school.activeLevelFilter]
+      if (targetId) {
+        const bp = INSTITUTION_BLUEPRINTS.find((b) => b.id === targetId)
+        if (bp) return bp.terminology
+      }
     }
     return school.terminology
   }, [school.editionScope, school.activeLevelFilter, school.terminology])

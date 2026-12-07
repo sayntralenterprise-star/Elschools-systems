@@ -33,11 +33,11 @@ import type { NavigationOptions } from '@/components/Topbar'
 import { useSchoolConfig } from '@/context/SchoolConfigContext'
 import { SIDEBAR_ITEMS, type SidebarGroup, type SidebarItemId } from '@/data/mockAttendance'
 import {
-  isEarlyChildhoodMode,
+  WORKSPACE_DISPLAY_NAMES,
   isSidebarItemEnabled,
-  type EditionScope,
+  resolveActiveWorkspace,
+  type ActiveWorkspaceId,
   type EnabledModulesMap,
-  type LevelFilter,
 } from '@/data/moduleRegistry'
 import { cn } from '@/lib/utils'
 import type { CapacityStatus } from '@/services/ipc'
@@ -68,16 +68,7 @@ const ICON_MAP: Record<SidebarItemId, typeof LayoutGrid> = {
   'website-setting': Settings,
 }
 
-const EDITION_BADGE_LABELS: Record<EditionScope, string> = {
-  early_childhood: 'Early Childhood Edition',
-  primary: 'Primary Edition',
-  secondary: 'Secondary Edition',
-  higher_ed: 'Higher Education Edition',
-  institution_suite: 'Institution Suite',
-}
-
-const LEVEL_FILTER_OPTIONS: Array<{ id: LevelFilter; label: string }> = [
-  { id: 'all', label: 'Workspace: All Editions' },
+const WORKSPACE_OPTIONS: Array<{ id: ActiveWorkspaceId; label: string }> = [
   { id: 'early_childhood', label: 'Workspace: Early Childhood' },
   { id: 'primary', label: 'Workspace: Primary' },
   { id: 'secondary', label: 'Workspace: Secondary' },
@@ -157,10 +148,8 @@ export function Sidebar({
     return fallback
   }
 
-  const ecMode = isEarlyChildhoodMode(school.editionScope, school.activeLevelFilter)
-  const editionSubtitle = ecMode
-    ? EDITION_BADGE_LABELS.early_childhood
-    : EDITION_BADGE_LABELS[school.editionScope]
+  const activeWorkspace = resolveActiveWorkspace(school.editionScope, school.activeLevelFilter)
+  const workspaceSubtitle = `${WORKSPACE_DISPLAY_NAMES[activeWorkspace]} Workspace`
 
   const isCapBlocked = balances.capacityStatus === 'blocked_over_110'
   const isCapWarn = balances.capacityStatus !== 'ok'
@@ -235,23 +224,23 @@ export function Sidebar({
             <div className="px-3 pb-2.5">
               {school.editionScope === 'institution_suite' ? (
                 <select
-                  aria-label="Switch edition workspace"
-                  value={school.activeLevelFilter}
+                  aria-label="Switch workspace"
+                  value={activeWorkspace}
                   onChange={(e) => {
-                    setActiveLevelFilter(e.target.value as LevelFilter)
+                    setActiveLevelFilter(e.target.value as ActiveWorkspaceId)
                     onSelectItem('dashboard')
                   }}
                   className="h-8 w-full rounded-[6px] border border-[#294970] bg-[#163152] px-2.5 text-xs font-medium text-[#7DD3FC] focus:border-[#38BDF8] focus:outline-none"
                 >
-                  {LEVEL_FILTER_OPTIONS.map((lvl) => (
-                    <option key={lvl.id} value={lvl.id} className="bg-[#0F2744] text-white">
-                      {lvl.label}
+                  {WORKSPACE_OPTIONS.map((ws) => (
+                    <option key={ws.id} value={ws.id} className="bg-[#0F2744] text-white">
+                      {ws.label}
                     </option>
                   ))}
                 </select>
               ) : (
                 <p className="truncate px-0.5 text-[11px] font-medium text-[#7DD3FC]">
-                  {editionSubtitle}
+                  {workspaceSubtitle}
                 </p>
               )}
             </div>

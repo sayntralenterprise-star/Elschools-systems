@@ -37,7 +37,7 @@ describe('5-Edition Dashy Unification & EMP Domain Rules', () => {
       expect(isSidebarItemEnabled(page, enabled, 'primary', 'primary')).toBe(false)
       expect(isSidebarItemEnabled(page, enabled, 'secondary', 'secondary')).toBe(false)
       expect(isSidebarItemEnabled(page, enabled, 'higher_ed', 'higher_ed')).toBe(false)
-      expect(isSidebarItemEnabled(page, enabled, 'institution_suite', 'all')).toBe(false)
+      expect(isSidebarItemEnabled(page, enabled, 'institution_suite', 'secondary')).toBe(false)
     }
 
     for (const nonEcPage of ['exam', 'homework', 'timetable', 'higher-ed'] as const) {
@@ -45,9 +45,25 @@ describe('5-Edition Dashy Unification & EMP Domain Rules', () => {
       expect(isSidebarItemEnabled(nonEcPage, enabled, 'institution_suite', 'early_childhood')).toBe(false)
     }
 
+    // Primary workspace: exam & homework enabled; timetable & higher-ed hidden
+    expect(isSidebarItemEnabled('exam', enabled, 'institution_suite', 'primary')).toBe(true)
+    expect(isSidebarItemEnabled('homework', enabled, 'institution_suite', 'primary')).toBe(true)
+    expect(isSidebarItemEnabled('timetable', enabled, 'institution_suite', 'primary')).toBe(false)
+    expect(isSidebarItemEnabled('higher-ed', enabled, 'institution_suite', 'primary')).toBe(false)
+
+    // Secondary workspace: exam, homework & timetable enabled; higher-ed & EC hidden
+    expect(isSidebarItemEnabled('exam', enabled, 'institution_suite', 'secondary')).toBe(true)
+    expect(isSidebarItemEnabled('homework', enabled, 'institution_suite', 'secondary')).toBe(true)
+    expect(isSidebarItemEnabled('timetable', enabled, 'institution_suite', 'secondary')).toBe(true)
+    expect(isSidebarItemEnabled('higher-ed', enabled, 'institution_suite', 'secondary')).toBe(false)
+
+    // Higher Ed workspace: higher-ed, exam & timetable enabled; homework & health-sickbay hidden
     expect(isSidebarItemEnabled('higher-ed', enabled, 'higher_ed', 'higher_ed')).toBe(true)
-    expect(isSidebarItemEnabled('higher-ed', enabled, 'secondary', 'secondary')).toBe(false)
-    expect(isSidebarItemEnabled('higher-ed', enabled, 'institution_suite', 'all')).toBe(true)
+    expect(isSidebarItemEnabled('higher-ed', enabled, 'institution_suite', 'higher_ed')).toBe(true)
+    expect(isSidebarItemEnabled('exam', enabled, 'institution_suite', 'higher_ed')).toBe(true)
+    expect(isSidebarItemEnabled('timetable', enabled, 'institution_suite', 'higher_ed')).toBe(true)
+    expect(isSidebarItemEnabled('homework', enabled, 'institution_suite', 'higher_ed')).toBe(false)
+    expect(isSidebarItemEnabled('health-sickbay', enabled, 'institution_suite', 'higher_ed')).toBe(false)
   })
 
   it('enforces LIC-005 soft capacity bands cleanly', () => {
