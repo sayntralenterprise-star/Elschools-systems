@@ -992,6 +992,7 @@ name = "emp-desktop"
 version = "0.1.0"
 dependencies = [
  "emp-core",
+ "rusqlite",
  "serde",
  "serde_json",
  "tauri",
