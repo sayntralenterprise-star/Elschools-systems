@@ -32,7 +32,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
-import { TableRowActions } from '@/components/ui/row-actions'
+import { ExportFormatMenu } from '@/components/ui/export-menu'
+import { IconActionTooltipButton, TableRowActions } from '@/components/ui/row-actions'
 import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useSchoolConfig } from '@/context/SchoolConfigContext'
@@ -47,6 +48,11 @@ import {
   computeRowTotal,
   resolveComponentScore,
 } from '@/lib/gradingEngine'
+import {
+  exportDocument,
+  type ExportFormat,
+  type ExportSection,
+} from '@/lib/exportEngine'
 import { cn } from '@/lib/utils'
 import { empBridge } from '@/services/empBridge'
 
@@ -56,15 +62,6 @@ interface ExamsModuleProps {
   onOpenGradeSettings?: () => void
   onNavigateHome?: () => void
   onNotice: (message: string) => void
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
 }
 
 function triggerDownload(content: string, filename: string, mimeType: string) {
@@ -518,8 +515,8 @@ export function ExamsModule({
     onNotice(`Saved ${filteredMarks.length} marksheet entries.`)
   }
 
-  const handleExportMarksheetCsv = () => {
-    const header = [
+  const handleExportMarksheet = (format: ExportFormat) => {
+    const headers = [
       `${terms.learnerSingular} ID`,
       `${terms.learnerSingular} Name`,
       terms.unitSingular,
@@ -529,7 +526,7 @@ export function ExamsModule({
       gradingPlugin.pointsLabel,
       'Moderated',
       'Remark',
-    ].join(',')
+    ]
 
     const rows = filteredMarks.map(({ row }) => {
       const { total } = computeRowTotal(row.scores, row, schema, row.absent)
@@ -541,23 +538,38 @@ export function ExamsModule({
       )
       return [
         row.studentId,
-        `"${row.studentName}"`,
-        `"${row.subject}"`,
+        row.studentName,
+        row.subject,
         ...colVals,
         row.absent ? 'ABS' : total,
         evalRes.grade,
         evalRes.points,
         row.moderated ? 'Yes' : 'No',
-        `"${row.remark}"`,
-      ].join(',')
+        row.remark,
+      ]
     })
-    const csv = [header, ...rows].join('\n')
-    triggerDownload(
-      csv,
-      `${school.id}-marksheet-${selectedSubject.toLowerCase().replace(/\s+/g, '-')}.csv`,
-      'text/csv;charset=utf-8;'
+
+    const res = exportDocument(
+      {
+        filenameBase: `${school.id}-marksheet-${selectedSubject.toLowerCase().replace(/\s+/g, '-')}`,
+        title: `${school.schoolName} — Marks Sheet`,
+        subtitle: `${school.currentSession} · ${
+          selectedSubject === 'ALL' ? `All ${terms.unitPlural}` : selectedSubject
+        } · Pass Mark: ${passMark}%`,
+        sheetName: 'Marks Sheet',
+        orientation: 'landscape',
+        sections: [
+          {
+            heading: selectedSubject === 'ALL' ? `All ${terms.unitPlural}` : selectedSubject,
+            headers,
+            rows,
+            footerNote: `Average: ${sheetStats.avg}% | Highest: ${sheetStats.highest}% | Pass Rate: ${sheetStats.passRate}%`,
+          },
+        ],
+      },
+      format
     )
-    onNotice('Exported marksheet CSV.')
+    onNotice(`Exported marksheet (${res.formatLabel}).`)
   }
 
   // Helpers for per-learner average computation
@@ -589,7 +601,11 @@ export function ExamsModule({
         )
       : 0
 
-  const renderHtmlCardBlock = (learner: { id: string; name: string; classLevel: string }) => {
+  const buildReportSectionForLearner = (learner: {
+    id: string
+    name: string
+    classLevel: string
+  }): ExportSection => {
     const learnerRows = marks.filter((m) => m.studentId === learner.id)
     const present = learnerRows.filter((m) => !m.absent)
     const avg =
@@ -602,80 +618,63 @@ export function ExamsModule({
           )
         : 0
     const decision = avg >= passMark ? 'Promoted' : 'Academic Review'
-    const rowsHtml = learnerRows
-      .map((m) => {
-        const { total } = computeRowTotal(m.scores, m, schema, m.absent)
-        const evalRes = gradingPlugin.evaluate(total, m.absent, passMark)
-        const breakdown = schema
-          .map((col, cIdx) =>
-            m.absent && col.isExam
-              ? `${col.label}: ABS`
-              : `${col.label}: ${resolveComponentScore(m.scores, m, col, cIdx, schema.length)}`
-          )
-          .join(' · ')
-        return `<tr>
-          <td><strong>${escapeHtml(m.subject)}</strong></td>
-          <td>${escapeHtml(breakdown)}</td>
-          <td><strong>${m.absent ? 'ABS' : `${total}%`}</strong></td>
-          <td>${escapeHtml(evalRes.grade)} (${escapeHtml(String(evalRes.points))})</td>
-          <td>${escapeHtml(m.remark || evalRes.remark)}</td>
-        </tr>`
-      })
-      .join('')
 
-    return `<section class="card">
-      <header>
-        <div>
-          <h1>${escapeHtml(school.schoolName)}</h1>
-          <p class="sub">Official Academic Report Card · ${escapeHtml(school.currentSession)}</p>
-        </div>
-        <span class="badge">${escapeHtml(decision)}</span>
-      </header>
-      <div class="meta">
-        <span><strong>${escapeHtml(terms.learnerSingular)}:</strong> ${escapeHtml(learner.name)} (ID: ${escapeHtml(learner.id)})</span>
-        <span><strong>${escapeHtml(terms.cohortSingular)}:</strong> ${escapeHtml(learner.classLevel)}</span>
-        <span><strong>Average:</strong> ${avg}%</span>
-      </div>
-      <table>
-        <thead>
-          <tr><th>${escapeHtml(terms.unitSingular)}</th><th>Components</th><th>Total</th><th>Grade</th><th>Remark</th></tr>
-        </thead>
-        <tbody>${rowsHtml || '<tr><td colspan="5">No assessment marks recorded for this term.</td></tr>'}</tbody>
-      </table>
-    </section>`
+    return {
+      heading: `${learner.name} (ID: ${learner.id})`,
+      meta: [
+        { label: terms.cohortSingular, value: learner.classLevel },
+        { label: 'Session', value: school.currentSession },
+        { label: 'Average', value: `${avg}%` },
+        { label: 'Decision', value: decision },
+      ],
+      headers: [
+        terms.unitSingular,
+        ...schema.map((c) => `${c.label} (${c.maxMarks})`),
+        'Total',
+        'Grade',
+        gradingPlugin.pointsLabel,
+        'Remark',
+      ],
+      rows:
+        learnerRows.length > 0
+          ? learnerRows.map((m) => {
+              const { total } = computeRowTotal(m.scores, m, schema, m.absent)
+              const evalRes = gradingPlugin.evaluate(total, m.absent, passMark)
+              const cols = schema.map((col, cIdx) =>
+                m.absent && col.isExam
+                  ? 'ABS'
+                  : resolveComponentScore(m.scores, m, col, cIdx, schema.length)
+              )
+              return [
+                m.subject,
+                ...cols,
+                m.absent ? 'ABS' : `${total}%`,
+                evalRes.grade,
+                evalRes.points,
+                m.remark || evalRes.remark,
+              ]
+            })
+          : [['No graded marks recorded for this session', ...schema.map(() => '-'), '-', '-', '-', '-']],
+      footerNote: `Promotion Decision: ${decision} (Pass Mark >= ${passMark}%)`,
+    }
   }
 
-  const wrapHtmlDocument = (bodyHtml: string, docTitle: string) => `<!doctype html>
-<html lang="en"><head><meta charset="utf-8" /><title>${escapeHtml(docTitle)}</title>
-<style>
-  body { font-family: Arial, sans-serif; color: #0f172a; margin: 24px; }
-  .card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 20px; margin-bottom: 24px; page-break-after: always; }
-  .card:last-child { page-break-after: auto; }
-  header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 12px; margin-bottom: 12px; }
-  h1 { margin: 0; font-size: 18px; }
-  .sub { margin: 2px 0 0; font-size: 12px; color: #64748b; }
-  .badge { background: #dcfce7; color: #15803d; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
-  .meta { display: flex; gap: 20px; flex-wrap: wrap; font-size: 12px; margin-bottom: 14px; color: #334155; }
-  table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  th, td { border: 1px solid #e2e8f0; padding: 8px 10px; text-align: left; }
-  th { background: #f8fafc; font-weight: 600; }
-</style></head><body>${bodyHtml}</body></html>`
-
-  const handleDownloadSingleReport = () => {
+  const handleExportSingleReport = (format: ExportFormat) => {
     if (!selectedReportLearner) return
-    const html = wrapHtmlDocument(
-      renderHtmlCardBlock(selectedReportLearner),
-      `${selectedReportLearner.name} Report Card`
+    const res = exportDocument(
+      {
+        filenameBase: `report-card-${selectedReportLearner.id.toLowerCase()}`,
+        title: `${school.schoolName} — Official Academic Transcript`,
+        subtitle: `${school.currentSession} · ${gradingPlugin.name}`,
+        sheetName: selectedReportLearner.name,
+        sections: [buildReportSectionForLearner(selectedReportLearner)],
+      },
+      format
     )
-    triggerDownload(
-      html,
-      `report-card-${selectedReportLearner.id.toLowerCase()}.html`,
-      'text/html;charset=utf-8;'
-    )
-    onNotice(`Generated report card for ${selectedReportLearner.name}.`)
+    onNotice(`Exported report card for ${selectedReportLearner.name} (${res.formatLabel}).`)
   }
 
-  const handleDownloadBatchReports = () => {
+  const handleExportBatchReports = (format: ExportFormat) => {
     const targets = reportLearnerOptions.filter(
       (l) => reportClassFilter === 'ALL' || l.classLevel === reportClassFilter
     )
@@ -683,16 +682,20 @@ export function ExamsModule({
       onNotice('No learners match the selected class filter.')
       return
     }
-    const html = wrapHtmlDocument(
-      targets.map((l) => renderHtmlCardBlock(l)).join('\n'),
-      `${school.schoolName} Batch Report Cards`
+    const res = exportDocument(
+      {
+        filenameBase: `batch-report-cards-${reportClassFilter.toLowerCase().replace(/\s+/g, '-')}`,
+        title: `${school.schoolName} — Academic Report Cards`,
+        subtitle: `${school.currentSession} · ${
+          reportClassFilter === 'ALL' ? `All ${terms.cohortPlural}` : reportClassFilter
+        }`,
+        sheetName: 'Batch Reports',
+        pageBreakBetweenSections: true,
+        sections: targets.map((l) => buildReportSectionForLearner(l)),
+      },
+      format
     )
-    triggerDownload(
-      html,
-      `batch-report-cards-${reportClassFilter.toLowerCase().replace(/\s+/g, '-')}.html`,
-      'text/html;charset=utf-8;'
-    )
-    onNotice(`Generated ${targets.length} printable report card(s).`)
+    onNotice(`Exported ${targets.length} report card(s) (${res.formatLabel}).`)
   }
 
   // Promotion tab filtering & batch actions
@@ -841,32 +844,57 @@ export function ExamsModule({
                 </select>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <Button type="button" size="sm" variant="outline" onClick={openAddEntryModal}>
-                  <Plus className="h-3.5 w-3.5" />
-                  Add Entry
-                </Button>
-                <Button type="button" size="sm" variant="outline" onClick={() => setUploadOpen(true)}>
-                  <Upload className="h-3.5 w-3.5" />
-                  Upload CSV
-                </Button>
-                <Button type="button" size="sm" variant="outline" onClick={handleExportMarksheetCsv}>
-                  <Download className="h-3.5 w-3.5" />
-                  Export Sheet
-                </Button>
-                <Button type="button" size="sm" variant="outline" onClick={handleModerateAllVisible}>
-                  <ShieldCheck className="h-3.5 w-3.5 text-[var(--color-success)]" />
-                  Moderate All
-                </Button>
-                <Button type="button" size="sm" variant="outline" onClick={handleLockAllModerated}>
-                  <Lock className="h-3.5 w-3.5 text-[var(--color-accent)]" />
-                  Lock Marks
-                </Button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <IconActionTooltipButton
+                  label="Add Mark Entry"
+                  icon={Plus}
+                  tone="secondary"
+                  onClick={openAddEntryModal}
+                />
+                <IconActionTooltipButton
+                  label="Upload Marks (CSV)"
+                  icon={Upload}
+                  tone="secondary"
+                  onClick={() => setUploadOpen(true)}
+                />
+                <ExportFormatMenu
+                  variant="icon"
+                  tooltip="Export Sheet (PDF, Word, Excel, CSV)"
+                  onExport={handleExportMarksheet}
+                />
+                <TableRowActions
+                  menuLabel="Moderation & Lock Actions"
+                  actions={[
+                    {
+                      id: 'moderate-all',
+                      label: 'Moderate All Visible',
+                      icon: ShieldCheck,
+                      tone: 'success',
+                      inMenu: true,
+                      onClick: handleModerateAllVisible,
+                    },
+                    {
+                      id: 'lock-all',
+                      label: 'Lock Visible Marks',
+                      icon: Lock,
+                      tone: 'primary',
+                      inMenu: true,
+                      dividerBefore: true,
+                      onClick: handleLockAllModerated,
+                    },
+                  ]}
+                />
+
+                <span
+                  className="mx-1 h-5 w-px bg-[var(--color-border-subtle)]"
+                  aria-hidden="true"
+                />
+
                 <Button
                   type="button"
                   size="sm"
                   variant="primary"
-                  className="h-8 px-3 text-xs"
+                  className="h-8 px-3.5 text-xs"
                   onClick={handleSaveSheet}
                 >
                   <Save className="h-3.5 w-3.5" />
@@ -1067,16 +1095,31 @@ export function ExamsModule({
                   </select>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button type="button" size="sm" variant="outline" onClick={handleDownloadSingleReport}>
-                    <Download className="h-3.5 w-3.5" />
-                    Download Report Card (.html)
-                  </Button>
-                  <Button type="button" size="sm" variant="outline" onClick={handleDownloadBatchReports}>
-                    <FileSpreadsheet className="h-3.5 w-3.5" />
-                    Generate Batch Reports (.html)
-                  </Button>
-                  <Button type="button" size="sm" variant="primary" onClick={() => window.print()}>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <ExportFormatMenu
+                    variant="icon"
+                    tooltip="Export Report Card (PDF, Word, Excel, CSV)"
+                    onExport={handleExportSingleReport}
+                  />
+                  <ExportFormatMenu
+                    variant="icon"
+                    icon={FileSpreadsheet}
+                    tooltip="Export Batch Reports (PDF, Word, Excel, CSV)"
+                    onExport={handleExportBatchReports}
+                  />
+
+                  <span
+                    className="mx-1 h-5 w-px bg-[var(--color-border-subtle)]"
+                    aria-hidden="true"
+                  />
+
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    className="h-8 px-3.5 text-xs"
+                    onClick={() => window.print()}
+                  >
                     <Printer className="h-3.5 w-3.5" />
                     Print Report Card
                   </Button>

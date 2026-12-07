@@ -4,7 +4,6 @@ import {
   Banknote,
   Copy,
   Database,
-  Download,
   FileText,
   HardDrive,
   Printer,
@@ -14,6 +13,7 @@ import {
   Users,
   UsersRound,
 } from 'lucide-react'
+import { ExportFormatMenu } from '@/components/ui/export-menu'
 import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
 import {
   BarComparisonCard,
@@ -33,6 +33,7 @@ import {
 import { ModuleHeader, SurfaceCard, SurfaceCardHeader } from '@/components/ui/surface-card'
 import type { NavigationOptions } from '@/components/Topbar'
 import { useSchoolConfig } from '@/context/SchoolConfigContext'
+import { exportDocument, type ExportFormat } from '@/lib/exportEngine'
 import type { SidebarItemId } from '@/data/mockAttendance'
 import {
   EARNINGS_BY_PERIOD,
@@ -76,22 +77,37 @@ export function OverviewDashboard({
 
   const currentEarnings = EARNINGS_BY_PERIOD[earningsPeriod]
 
-  const handleExportOverviewCsv = () => {
-    const lines = [
-      'Metric,Value',
-      'Students,150000',
-      'Teachers,2250',
-      'Parents,5690',
-      'Earnings,$193000',
-    ].join('\n')
-    const blob = new Blob([lines], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'lmstick-overview-summary.csv'
-    link.click()
-    URL.revokeObjectURL(url)
-    onNotice('Downloaded Overview summary CSV.')
+  const handleExportOverview = (format: ExportFormat) => {
+    const res = exportDocument(
+      {
+        filenameBase: `${school.id}-overview-summary`,
+        title: `${school.schoolName} — Institution Overview`,
+        subtitle: school.currentSession,
+        sheetName: 'Overview',
+        sections: [
+          {
+            heading: 'Key Performance Indicators',
+            headers: ['Metric', 'Value'],
+            rows: [
+              [terms.learnerPlural, '150,000'],
+              [terms.instructorPlural, '2,250'],
+              ['Parents / Guardians', '5,690'],
+              ['Earnings', formatCurrency(193000)],
+            ],
+          },
+          {
+            heading: 'Expense Breakdown',
+            headers: ['Category', 'Amount'],
+            rows: EXPENSES_BARS.map((bar) => [
+              bar.label,
+              formatCurrency(Number(bar.amountLabel.replace(/[^0-9]/g, ''))),
+            ]),
+          },
+        ],
+      },
+      format
+    )
+    onNotice(`Exported Overview summary (${res.formatLabel}).`)
   }
 
   const earningsSeries = currentEarnings.series.map((pt) => ({
@@ -136,9 +152,21 @@ export function OverviewDashboard({
         }
         actions={
           <div className="no-print flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              aria-label="Print overview"
+              title="Print overview"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] text-[var(--color-body)] transition-colors hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)]"
+            >
+              <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <ExportFormatMenu
+              variant="icon"
+              tooltip="Export Overview (PDF, Word, Excel, CSV)"
+              onExport={handleExportOverview}
+            />
             {[
-              { icon: Printer, label: 'Print overview', action: () => window.print() },
-              { icon: Download, label: 'Download overview CSV', action: handleExportOverviewCsv },
               {
                 icon: Share2,
                 label: 'Share overview',

@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import { Award, CheckCircle2, Download, GraduationCap, Printer, Users } from 'lucide-react'
+import { Award, CheckCircle2, GraduationCap, Printer, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ExportFormatMenu } from '@/components/ui/export-menu'
 import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
 import { SegmentedBreakdownCard } from '@/components/ui/overview-charts'
 import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useSchoolConfig } from '@/context/SchoolConfigContext'
+import { exportDocument, type ExportFormat } from '@/lib/exportEngine'
 
 type ReportTab = 'institutional' | 'academic' | 'financial' | 'attendance' | 'staff'
 
@@ -54,28 +56,55 @@ export function ReportsModule({ onNavigateHome, onNotice }: ReportsModuleProps) 
   const [term, setTerm] = useState(school.currentSession)
   const [activeTab, setActiveTab] = useState<ReportTab>('institutional')
 
-  const handleExportCsv = () => {
-    let csv = ''
+  const handleExportReport = (format: ExportFormat) => {
+    let heading = 'Institutional Summary'
+    let headers: string[] = []
+    let rows: Array<Array<string | number>> = []
+
     if (activeTab === 'institutional') {
-      csv = ['Metric,Value,Trend', ...INSTITUTIONAL_METRICS.map((m) => `"${m.label}","${m.value}","${m.delta}"`)].join('\n')
+      heading = 'Institutional Metrics'
+      headers = ['Metric', 'Value', 'Trend']
+      rows = INSTITUTIONAL_METRICS.map((m) => [m.label, m.value, m.delta])
     } else if (activeTab === 'academic') {
-      csv = ['Subject,Average Score,Pass Rate,Distinctions', ...ACADEMIC_REPORT_ROWS.map((r) => `"${r.subject}",${r.avgScore}%,${r.passRate}%,${r.distinctions}`)].join('\n')
+      heading = 'Academic Subject Performance'
+      headers = ['Subject', 'Average Score', 'Pass Rate', 'Distinctions (A)']
+      rows = ACADEMIC_REPORT_ROWS.map((r) => [
+        r.subject,
+        `${r.avgScore}%`,
+        `${r.passRate}%`,
+        r.distinctions,
+      ])
     } else if (activeTab === 'financial') {
-      csv = ['Category,Amount,Share', ...FINANCIAL_REPORT_ROWS.map((r) => `"${r.category}","${formatCurrency(r.baseUsd)}",${r.share}`)].join('\n')
+      heading = 'Financial Summary'
+      headers = ['Financial Line Item', `Amount (${term})`, 'Share']
+      rows = FINANCIAL_REPORT_ROWS.map((r) => [r.category, formatCurrency(r.baseUsd), r.share])
     } else if (activeTab === 'attendance') {
-      csv = ['Grade,Present,Late,Absent,Parent Alerts', ...ATTENDANCE_REPORT_ROWS.map((r) => `${r.group},${r.present},${r.late},${r.absent},${r.alerts}`)].join('\n')
+      heading = 'Attendance Summary'
+      headers = ['Grade Level', 'Present', 'Late', 'Absent', 'Parent Alerts Sent']
+      rows = ATTENDANCE_REPORT_ROWS.map((r) => [r.group, r.present, r.late, r.absent, r.alerts])
     } else {
-      csv = ['Department,Headcount,Avg Workload,Monthly Payroll,Rating', ...STAFF_REPORT_ROWS.map((r) => `"${r.department}",${r.headcount},"${r.avgLoad}","${formatCurrency(r.basePayrollUsd)}","${r.rating}"`)].join('\n')
+      heading = 'Staff & HR Summary'
+      headers = ['Department', 'Staff Headcount', 'Avg Workload', 'Monthly Payroll', 'Avg Rating']
+      rows = STAFF_REPORT_ROWS.map((r) => [
+        r.department,
+        r.headcount,
+        r.avgLoad,
+        formatCurrency(r.basePayrollUsd),
+        r.rating,
+      ])
     }
 
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `${school.id}-${activeTab}-report-${term.toLowerCase().replace(/\s+/g, '-')}.csv`
-    link.click()
-    URL.revokeObjectURL(url)
-    onNotice(`Exported ${activeTab} report (${term}) as CSV.`)
+    const res = exportDocument(
+      {
+        filenameBase: `${school.id}-${activeTab}-report-${term.toLowerCase().replace(/\s+/g, '-')}`,
+        title: `${school.schoolName} — ${heading}`,
+        subtitle: `Period: ${term}`,
+        sheetName: activeTab.toUpperCase(),
+        sections: [{ heading, headers, rows }],
+      },
+      format
+    )
+    onNotice(`Exported ${activeTab} report (${term}) as ${res.formatLabel}.`)
   }
 
   return (
@@ -103,16 +132,13 @@ export function ReportsModule({ onNavigateHome, onNotice }: ReportsModuleProps) 
               <Printer className="h-3.5 w-3.5" />
               Print
             </Button>
-            <Button
-              type="button"
-              variant="primary"
-              size="sm"
-              className="h-9 rounded-[var(--radius-md)] px-4"
-              onClick={handleExportCsv}
-            >
-              <Download className="h-3.5 w-3.5" />
-              Export CSV
-            </Button>
+            <ExportFormatMenu
+              variant="button"
+              buttonTone="primary"
+              label="Export Report"
+              tooltip="Export Report (PDF, Word, Excel, CSV)"
+              onExport={handleExportReport}
+            />
           </div>
         }
       />

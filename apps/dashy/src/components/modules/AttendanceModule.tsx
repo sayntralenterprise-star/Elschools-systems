@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
-import { BarChart3, Download, Plus, Printer, Search, X } from 'lucide-react'
+import { BarChart3, Plus, Printer, Search, X } from 'lucide-react'
 import { AttendanceKpiRow } from '@/components/AttendanceKpiRow'
 import { AttendanceMatrix } from '@/components/AttendanceMatrix'
 import { StudentAvatar } from '@/components/Avatars'
 import { AttendanceSubViews } from '@/components/modules/AttendanceSubViews'
 import { Button } from '@/components/ui/button'
+import { ExportFormatMenu } from '@/components/ui/export-menu'
 import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
@@ -13,6 +14,7 @@ import {
   computeAttendanceSummary,
 } from '@/data/mockAttendance'
 import type { ManagedStudent, PermissionRequestItem, StaffMember } from '@/data/mockSchoolCore'
+import { exportDocument, type ExportFormat } from '@/lib/exportEngine'
 import {
   MONTHS,
   type AttendanceByYear,
@@ -70,22 +72,37 @@ export function AttendanceModule({
     stream: STUDENT_PROFILE.section,
   }
 
-  const handleDownloadCsv = () => {
-    const header = ['Date', ...MONTHS].join(',')
+  const handleExportAttendance = (format: ExportFormat) => {
+    const headers = ['Day', ...MONTHS]
     const rows = Array.from({ length: 31 }, (_, idx) => {
       const day = idx + 1
       const cells = MONTHS.map((month) => activeMatrix[month]?.[day] ?? '')
-      return [day, ...cells].join(',')
+      return [day, ...cells]
     })
-    const csv = [header, ...rows].join('\n')
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `attendance-${activeStudent.id}-${activePeriod.year}.csv`
-    link.click()
-    URL.revokeObjectURL(url)
-    onNotice(`Downloaded attendance CSV for ${activeStudent.name} (${activePeriod.year}).`)
+    const res = exportDocument(
+      {
+        filenameBase: `attendance-${activeStudent.id}-${activePeriod.year}`,
+        title: `Attendance Register — ${activeStudent.name}`,
+        subtitle: `Year ${activePeriod.year} · ${activeStudent.classLevel} ${activeStudent.stream}`,
+        sheetName: `Attendance ${activePeriod.year}`,
+        orientation: 'landscape',
+        sections: [
+          {
+            heading: `Annual Matrix (${activePeriod.year})`,
+            meta: [
+              { label: 'ID', value: activeStudent.id },
+              { label: 'Department', value: activeStudent.department },
+            ],
+            headers,
+            rows,
+          },
+        ],
+      },
+      format
+    )
+    onNotice(
+      `Exported attendance for ${activeStudent.name} (${activePeriod.year}) as ${res.formatLabel}.`
+    )
   }
 
   return (
@@ -200,15 +217,11 @@ export function AttendanceModule({
                 >
                   <Printer className="h-4 w-4" aria-hidden="true" />
                 </button>
-                <button
-                  type="button"
-                  onClick={handleDownloadCsv}
-                  aria-label="Download attendance CSV"
-                  title="Download attendance CSV"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-surface-muted)] text-[var(--color-body)] transition-colors hover:bg-[var(--color-border)] hover:text-[var(--color-ink)]"
-                >
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                </button>
+                <ExportFormatMenu
+                  variant="icon"
+                  tooltip="Export Attendance (PDF, Word, Excel, CSV)"
+                  onExport={handleExportAttendance}
+                />
               </div>
             </div>
 
