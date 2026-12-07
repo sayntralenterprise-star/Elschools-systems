@@ -850,6 +850,9 @@ export function App() {
             onUpdateApplicant={(id, updater) =>
               setApplicants((prev) => prev.map((a) => (a.id === id ? updater(a) : a)))
             }
+            onDeleteApplicant={(id) =>
+              setApplicants((prev) => prev.filter((a) => a.id !== id))
+            }
             onViewStudent={(id) => navigateTo('students', { studentId: id })}
             onNotice={showNotice}
           />
@@ -915,6 +918,16 @@ export function App() {
             onAddBehaviourNote={handleAddBehaviourNote}
             onPromoteStudent={handlePromoteStudent}
             onBulkUpdateStudents={handleBulkUpdateStudents}
+            onDeleteStudent={(id) => {
+              setStudents((prev) => prev.filter((s) => s.id !== id))
+              setEnrollments((prev) => prev.filter((e) => e.studentId !== id))
+              setAcademicRecords((prev) => prev.filter((r) => r.studentId !== id))
+              setBehaviourRecords((prev) => prev.filter((b) => b.studentId !== id))
+              setActivityLog((prev) => prev.filter((a) => a.studentId !== id))
+              if (selectedStudentId === id) {
+                setSelectedStudentId(students.find((s) => s.id !== id)?.id ?? '')
+              }
+            }}
             onOpenPolicySettings={() => navigateTo('website-setting', { settingsTab: 'academic' })}
             onOpenAttendance={() => setActiveNav('attendance')}
             onOpenFees={() => setActiveNav('fees-collection')}
@@ -970,6 +983,10 @@ export function App() {
             students={students}
             courses={courses}
             onAddCourse={(course) => setCourses((prev) => [course, ...prev])}
+            onUpdateCourse={(code, updater) =>
+              setCourses((prev) => prev.map((c) => (c.code === code ? updater(c) : c)))
+            }
+            onDeleteCourse={(code) => setCourses((prev) => prev.filter((c) => c.code !== code))}
             onPromoteStudent={(id, nextClass) => handlePromoteStudent(id, nextClass)}
             onNavigateHome={() => setActiveNav('dashboard')}
             onNotice={showNotice}
@@ -983,7 +1000,12 @@ export function App() {
         return <TimetableModule onNotice={showNotice} />
 
       case 'homework':
-        return <HomeworkModule onNotice={showNotice} />
+        return (
+          <HomeworkModule
+            onNavigateHome={() => setActiveNav('dashboard')}
+            onNotice={showNotice}
+          />
+        )
 
       case 'exam':
         return (
@@ -1021,7 +1043,13 @@ export function App() {
         )
 
       case 'health-sickbay':
-        return <HealthSickbayModule students={students} onNotice={showNotice} />
+        return (
+          <HealthSickbayModule
+            students={students}
+            onNavigateHome={() => setActiveNav('dashboard')}
+            onNotice={showNotice}
+          />
+        )
 
       case 'messaging':
         return (
@@ -1040,6 +1068,10 @@ export function App() {
           <StaffHrModule
             staff={staff}
             onAddStaff={(member) => setStaff((prev) => [...prev, member])}
+            onUpdateStaff={(id, updater) =>
+              setStaff((prev) => prev.map((m) => (m.id === id ? updater(m) : m)))
+            }
+            onDeleteStaff={(id) => setStaff((prev) => prev.filter((m) => m.id !== id))}
             onNavigateHome={() => setActiveNav('dashboard')}
             onNotice={showNotice}
           />

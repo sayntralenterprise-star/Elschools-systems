@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { ArrowUpRight, BookOpen, Calendar, Layers, Plus, Users } from 'lucide-react'
+import { ArrowUpRight, BookOpen, Calendar, Layers, Pencil, Plus, Trash2, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DataTable,
@@ -9,14 +9,22 @@ import {
   DataTableShell,
   DataTableTh,
 } from '@/components/ui/data-table'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
-import { TableRowActions } from '@/components/ui/row-actions'
+import { TableRowActions, type RowActionItem } from '@/components/ui/row-actions'
 import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useSchoolConfig } from '@/context/SchoolConfigContext'
 import {
   ACADEMIC_CALENDAR_EVENTS,
   INITIAL_CLASSES,
+  type AcademicCalendarEvent,
   type AcademicClass,
   type ManagedStudent,
   type SubjectCourse,
@@ -27,6 +35,8 @@ interface AcademicsModuleProps {
   students: ManagedStudent[]
   courses: SubjectCourse[]
   onAddCourse: (course: SubjectCourse) => void
+  onUpdateCourse?: (code: string, updater: (prev: SubjectCourse) => SubjectCourse) => void
+  onDeleteCourse?: (code: string) => void
   onPromoteStudent: (id: string, nextClass: string) => void
   onNavigateHome?: () => void
   onNotice: (message: string) => void
@@ -36,12 +46,17 @@ export function AcademicsModule({
   students,
   courses,
   onAddCourse,
+  onUpdateCourse,
+  onDeleteCourse,
   onPromoteStudent,
   onNavigateHome,
   onNotice,
 }: AcademicsModuleProps) {
   const { school, terms, sessionOptions, updateSchool } = useSchoolConfig()
   const [classes, setClasses] = useState<AcademicClass[]>(INITIAL_CLASSES)
+  const [calendarEvents, setCalendarEvents] = useState<AcademicCalendarEvent[]>(ACADEMIC_CALENDAR_EVENTS)
+
+  // Quick-add course form state
   const [newCode, setNewCode] = useState('')
   const [newCourseName, setNewCourseName] = useState('')
   const [newCourseDept, setNewCourseDept] = useState(
@@ -49,6 +64,34 @@ export function AcademicsModule({
   )
   const [newCourseCredits, setNewCourseCredits] = useState(3)
   const [newCourseTeacher, setNewCourseTeacher] = useState('')
+
+  // Class / Stream Create & Edit Dialog
+  const [classDialogOpen, setClassDialogOpen] = useState(false)
+  const [editingClassId, setEditingClassId] = useState<string | null>(null)
+  const [clsLevel, setClsLevel] = useState(school.classLevels[0] ?? 'Grade 10')
+  const [clsStream, setClsStream] = useState(school.erpTaxonomy.streams[0] ?? 'Section A')
+  const [clsDept, setClsDept] = useState(school.erpTaxonomy.departments[0] ?? 'General')
+  const [clsTeacher, setClsTeacher] = useState(school.adminName)
+  const [clsCount, setClsCount] = useState(0)
+  const [clsCapacity, setClsCapacity] = useState(40)
+
+  // Course Edit Dialog
+  const [courseDialogOpen, setCourseDialogOpen] = useState(false)
+  const [editingCourseCode, setEditingCourseCode] = useState<string | null>(null)
+  const [editCourseCode, setEditCourseCode] = useState('')
+  const [editCourseName, setEditCourseName] = useState('')
+  const [editCourseDept, setEditCourseDept] = useState('General')
+  const [editCourseCredits, setEditCourseCredits] = useState(3)
+  const [editCourseTeacher, setEditCourseTeacher] = useState('')
+  const [editCourseClasses, setEditCourseClasses] = useState('')
+
+  // Calendar Event Create / Edit Dialog
+  const [eventDialogOpen, setEventDialogOpen] = useState(false)
+  const [editingEventId, setEditingEventId] = useState<string | null>(null)
+  const [evTitle, setEvTitle] = useState('')
+  const [evDate, setEvDate] = useState('2025-05-15')
+  const [evTerm, setEvTerm] = useState(school.currentSession)
+  const [evType, setEvType] = useState<AcademicCalendarEvent['type']>('Event')
 
   const handleAddCourseSubmit = (e: FormEvent) => {
     e.preventDefault()
@@ -67,25 +110,120 @@ export function AcademicsModule({
     setNewCourseTeacher('')
   }
 
-  const handleAddStream = () => {
-    const idx = classes.length + 1
-    const fallbackStream =
-      school.erpTaxonomy.streams[(idx - 1) % Math.max(1, school.erpTaxonomy.streams.length)] ??
-      `Cohort ${idx}`
-    const fallbackDept = school.erpTaxonomy.departments[0] ?? 'General'
-    setClasses((prev) => [
+  const openCreateClass = () => {
+    setEditingClassId(null)
+    setClsLevel(school.classLevels[0] ?? 'Grade 10')
+    setClsStream(school.erpTaxonomy.streams[0] ?? 'Section A')
+    setClsDept(school.erpTaxonomy.departments[0] ?? 'General')
+    setClsTeacher(school.adminName)
+    setClsCount(0)
+    setClsCapacity(40)
+    setClassDialogOpen(true)
+  }
+
+  const openEditClass = (cls: AcademicClass) => {
+    setEditingClassId(cls.id)
+    setClsLevel(cls.name)
+    setClsStream(cls.stream)
+    setClsDept(cls.department)
+    setClsTeacher(cls.classTeacher)
+    setClsCount(cls.studentCount)
+    setClsCapacity(cls.capacity)
+    setClassDialogOpen(true)
+  }
+
+  const handleSaveClass = (e: FormEvent) => {
+    e.preventDefault()
+    if (!clsLevel.trim() || !clsStream.trim()) return
+    const payload = {
+      name: clsLevel.trim(),
+      stream: clsStream.trim(),
+      department: clsDept.trim() || 'General',
+      classTeacher: clsTeacher.trim() || school.adminName,
+      studentCount: Math.max(0, Number(clsCount) || 0),
+      capacity: Math.max(1, Number(clsCapacity) || 40),
+    }
+    if (editingClassId) {
+      setClasses((prev) => prev.map((c) => (c.id === editingClassId ? { ...c, ...payload } : c)))
+      onNotice(`Updated ${payload.name} · ${payload.stream}.`)
+    } else {
+      const nextId = `CLS-${Date.now().toString().slice(-4)}-${classes.length + 1}`
+      setClasses((prev) => [...prev, { id: nextId, ...payload }])
+      onNotice(`Added new ${terms.cohortSingular.toLowerCase()} stream ${payload.name} · ${payload.stream}.`)
+    }
+    setClassDialogOpen(false)
+  }
+
+  const openEditCourse = (course: SubjectCourse) => {
+    setEditingCourseCode(course.code)
+    setEditCourseCode(course.code)
+    setEditCourseName(course.name)
+    setEditCourseDept(course.department)
+    setEditCourseCredits(course.credits)
+    setEditCourseTeacher(course.assignedTeacher)
+    setEditCourseClasses(course.classes.join(', '))
+    setCourseDialogOpen(true)
+  }
+
+  const handleSaveEditedCourse = (e: FormEvent) => {
+    e.preventDefault()
+    if (!editingCourseCode || !editCourseName.trim()) return
+    const parsedClasses = editCourseClasses
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+
+    onUpdateCourse?.(editingCourseCode, (prev) => ({
       ...prev,
-      {
-        id: `CLS-${idx}`,
-        name: school.classLevels[0] ?? 'Grade 10',
-        stream: fallbackStream,
-        department: fallbackDept,
-        classTeacher: school.adminName,
-        studentCount: 0,
-        capacity: 40,
-      },
-    ])
-    onNotice(`Added new ${terms.cohortSingular.toLowerCase()} stream ${fallbackStream}.`)
+      code: editCourseCode.trim().toUpperCase() || prev.code,
+      name: editCourseName.trim(),
+      department: editCourseDept.trim() || prev.department,
+      credits: Math.max(1, Number(editCourseCredits) || prev.credits),
+      assignedTeacher: editCourseTeacher.trim() || school.adminName,
+      classes: parsedClasses.length > 0 ? parsedClasses : prev.classes,
+    }))
+    onNotice(`Updated ${editCourseCode.trim().toUpperCase()} · ${editCourseName.trim()}.`)
+    setCourseDialogOpen(false)
+  }
+
+  const openCreateEvent = () => {
+    setEditingEventId(null)
+    setEvTitle('')
+    setEvDate('2025-05-15')
+    setEvTerm(school.currentSession)
+    setEvType('Event')
+    setEventDialogOpen(true)
+  }
+
+  const openEditEvent = (ev: AcademicCalendarEvent) => {
+    setEditingEventId(ev.id)
+    setEvTitle(ev.title)
+    setEvDate(ev.date)
+    setEvTerm(ev.term)
+    setEvType(ev.type)
+    setEventDialogOpen(true)
+  }
+
+  const handleSaveEvent = (e: FormEvent) => {
+    e.preventDefault()
+    if (!evTitle.trim()) return
+    const payload = {
+      title: evTitle.trim(),
+      date: evDate.trim() || '2025-05-15',
+      term: evTerm.trim() || school.currentSession,
+      type: evType,
+    }
+    if (editingEventId) {
+      setCalendarEvents((prev) =>
+        prev.map((ev) => (ev.id === editingEventId ? { ...ev, ...payload } : ev))
+      )
+      onNotice(`Updated calendar event "${payload.title}".`)
+    } else {
+      const nextId = `EV-${Date.now().toString().slice(-4)}-${calendarEvents.length + 1}`
+      setCalendarEvents((prev) => [{ id: nextId, ...payload }, ...prev])
+      onNotice(`Added calendar event "${payload.title}".`)
+    }
+    setEventDialogOpen(false)
   }
 
   const activeStudentsCount = students.filter((s) => s.status === 'Active').length
@@ -118,7 +256,7 @@ export function AcademicsModule({
               variant="primary"
               size="sm"
               className="h-9 rounded-[var(--radius-md)] px-4"
-              onClick={handleAddStream}
+              onClick={openCreateClass}
             >
               <Plus className="h-3.5 w-3.5" />
               Add Stream
@@ -138,7 +276,7 @@ export function AcademicsModule({
         />
         <KpiCard
           label="Calendar Events"
-          value={ACADEMIC_CALENDAR_EVENTS.length}
+          value={calendarEvents.length}
           icon={Calendar}
           tone="amber"
         />
@@ -160,11 +298,34 @@ export function AcademicsModule({
                   key={cls.id}
                   className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] p-4"
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-start justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--color-ink)]">
-                      <Layers className="h-3.5 w-3.5 text-[var(--color-accent)]" />
+                      <Layers className="h-3.5 w-3.5 shrink-0 text-[var(--color-accent)]" />
                       {cls.name} · {cls.stream}
                     </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label={`Edit ${cls.name} ${cls.stream}`}
+                        onClick={() => openEditClass(cls)}
+                        className="rounded p-1 text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-accent)]"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${cls.name} ${cls.stream}`}
+                        onClick={() => {
+                          setClasses((prev) => prev.filter((c) => c.id !== cls.id))
+                          onNotice(`Deleted ${cls.name} · ${cls.stream}.`)
+                        }}
+                        className="rounded p-1 text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-danger)]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="mt-1.5">
                     <span className="rounded-full bg-[var(--color-accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--color-accent)]">
                       {cls.department}
                     </span>
@@ -177,6 +338,11 @@ export function AcademicsModule({
                   </p>
                 </div>
               ))}
+              {classes.length === 0 && (
+                <p className="col-span-full py-8 text-center text-xs text-[var(--color-muted)]">
+                  No {terms.cohortPlural.toLowerCase()} created yet.
+                </p>
+              )}
             </div>
           </SurfaceCard>
         </TabsContent>
@@ -242,28 +408,66 @@ export function AcademicsModule({
                   <DataTableTh>Credits</DataTableTh>
                   <DataTableTh>Allocated {terms.instructorSingular}</DataTableTh>
                   <DataTableTh>{terms.cohortPlural}</DataTableTh>
+                  <DataTableTh align="right">Actions</DataTableTh>
                 </DataTableHead>
                 <tbody>
-                  {courses.map((sub) => (
-                    <DataTableRow key={sub.code}>
-                      <td className="px-3 py-3 font-mono font-semibold text-[var(--color-accent)]">
-                        {sub.code}
-                      </td>
-                      <td className="px-3 py-3 font-semibold text-[var(--color-ink)]">
-                        <span className="inline-flex items-center gap-1.5">
-                          <BookOpen className="h-3.5 w-3.5 text-[var(--color-muted)]" />
-                          {sub.name}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 text-[var(--color-body)]">{sub.department}</td>
-                      <td className="px-3 py-3 text-[var(--color-body)]">{sub.credits}</td>
-                      <td className="px-3 py-3 text-[var(--color-body)]">{sub.assignedTeacher}</td>
-                      <td className="px-3 py-3 text-[var(--color-muted)]">{sub.classes.join(', ')}</td>
-                    </DataTableRow>
-                  ))}
+                  {courses.map((sub) => {
+                    const rowActions: RowActionItem[] = [
+                      ...(onUpdateCourse
+                        ? [
+                            {
+                              id: 'edit-course',
+                              label: `Edit ${terms.unitSingular}`,
+                              icon: Pencil,
+                              tone: 'primary' as const,
+                              onClick: () => openEditCourse(sub),
+                            },
+                          ]
+                        : []),
+                      ...(onDeleteCourse
+                        ? [
+                            {
+                              id: 'delete-course',
+                              label: `Delete ${terms.unitSingular}`,
+                              icon: Trash2,
+                              tone: 'danger' as const,
+                              inMenu: true,
+                              onClick: () => {
+                                onDeleteCourse(sub.code)
+                                onNotice(`Deleted ${sub.code} · ${sub.name}.`)
+                              },
+                            },
+                          ]
+                        : []),
+                    ]
+
+                    return (
+                      <DataTableRow key={sub.code}>
+                        <td className="px-3 py-3 font-mono font-semibold text-[var(--color-accent)]">
+                          {sub.code}
+                        </td>
+                        <td className="px-3 py-3 font-semibold text-[var(--color-ink)]">
+                          <span className="inline-flex items-center gap-1.5">
+                            <BookOpen className="h-3.5 w-3.5 text-[var(--color-muted)]" />
+                            {sub.name}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3 text-[var(--color-body)]">{sub.department}</td>
+                        <td className="px-3 py-3 text-[var(--color-body)]">{sub.credits}</td>
+                        <td className="px-3 py-3 text-[var(--color-body)]">{sub.assignedTeacher}</td>
+                        <td className="px-3 py-3 text-[var(--color-muted)]">{sub.classes.join(', ')}</td>
+                        <td className="px-3 py-3 text-right">
+                          <TableRowActions
+                            menuLabel={`Actions for ${sub.code}`}
+                            actions={rowActions}
+                          />
+                        </td>
+                      </DataTableRow>
+                    )
+                  })}
                   {courses.length === 0 && (
                     <DataTableEmpty
-                      colSpan={6}
+                      colSpan={7}
                       message={`No ${terms.unitPlural.toLowerCase()} configured yet.`}
                     />
                   )}
@@ -338,9 +542,19 @@ export function AcademicsModule({
         </TabsContent>
 
         <TabsContent value="calendar" className="mt-4">
-          <SurfaceCard as="section">
+          <SurfaceCard as="section" className="space-y-4">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-medium text-[var(--color-muted)]">
+                {calendarEvents.length} scheduled calendar event{calendarEvents.length === 1 ? '' : 's'}
+              </p>
+              <Button type="button" size="sm" variant="outline" onClick={openCreateEvent}>
+                <Plus className="h-3.5 w-3.5" />
+                Add Event
+              </Button>
+            </div>
+
             <div className="space-y-2.5">
-              {ACADEMIC_CALENDAR_EVENTS.map((ev) => (
+              {calendarEvents.map((ev) => (
                 <div
                   key={ev.id}
                   className="flex flex-col justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] px-4 py-3 sm:flex-row sm:items-center"
@@ -357,13 +571,280 @@ export function AcademicsModule({
                       {ev.type}
                     </span>
                     <time className="text-xs font-medium text-[var(--color-body)]">{ev.date}</time>
+                    <button
+                      type="button"
+                      aria-label={`Edit ${ev.title}`}
+                      onClick={() => openEditEvent(ev)}
+                      className="rounded p-1 text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-accent)]"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Delete ${ev.title}`}
+                      onClick={() => {
+                        setCalendarEvents((prev) => prev.filter((item) => item.id !== ev.id))
+                        onNotice(`Deleted calendar event "${ev.title}".`)
+                      }}
+                      className="rounded p-1 text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-danger)]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 </div>
               ))}
+              {calendarEvents.length === 0 && (
+                <p className="py-6 text-center text-xs text-[var(--color-muted)]">
+                  No academic calendar events scheduled.
+                </p>
+              )}
             </div>
           </SurfaceCard>
         </TabsContent>
       </Tabs>
+
+      {/* Class / Stream Create & Edit Dialog */}
+      <Dialog open={classDialogOpen} onOpenChange={setClassDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {editingClassId ? `Edit ${terms.cohortSingular}` : `Add ${terms.cohortSingular} Stream`}
+            </DialogTitle>
+            <DialogDescription>
+              Configure {terms.cohortSingular.toLowerCase()} placement, teacher allocation, and capacity.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSaveClass} className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium">{terms.cohortSingular} Level *</label>
+                <input
+                  required
+                  value={clsLevel}
+                  onChange={(e) => setClsLevel(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Stream / Section *</label>
+                <input
+                  required
+                  value={clsStream}
+                  onChange={(e) => setClsStream(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium">{terms.departmentLabel}</label>
+                <select
+                  value={clsDept}
+                  onChange={(e) => setClsDept(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                >
+                  {Array.from(new Set([...school.erpTaxonomy.departments, clsDept])).map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">{terms.instructorSingular}</label>
+                <input
+                  value={clsTeacher}
+                  onChange={(e) => setClsTeacher(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium">Current Enrollment</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={clsCount}
+                  onChange={(e) => setClsCount(Number(e.target.value))}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Max Capacity</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={clsCapacity}
+                  onChange={(e) => setClsCapacity(Number(e.target.value))}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => setClassDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" variant="primary">
+                {editingClassId ? 'Save Changes' : 'Create Stream'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Subject / Course Dialog */}
+      <Dialog open={courseDialogOpen} onOpenChange={setCourseDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit {terms.unitSingular}</DialogTitle>
+            <DialogDescription>Update syllabus metadata, credits, and assigned instructor.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSaveEditedCourse} className="space-y-3">
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium">Code *</label>
+                <input
+                  required
+                  value={editCourseCode}
+                  onChange={(e) => setEditCourseCode(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 font-mono text-xs"
+                />
+              </div>
+              <div className="col-span-2">
+                <label className="mb-1 block text-xs font-medium">{terms.unitSingular} Title *</label>
+                <input
+                  required
+                  value={editCourseName}
+                  onChange={(e) => setEditCourseName(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium">{terms.departmentLabel}</label>
+                <select
+                  value={editCourseDept}
+                  onChange={(e) => setEditCourseDept(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                >
+                  {Array.from(new Set([...school.erpTaxonomy.departments, editCourseDept])).map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Credits</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={12}
+                  value={editCourseCredits}
+                  onChange={(e) => setEditCourseCredits(Number(e.target.value))}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium">Allocated {terms.instructorSingular}</label>
+              <input
+                value={editCourseTeacher}
+                onChange={(e) => setEditCourseTeacher(e.target.value)}
+                className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium">{terms.cohortPlural} (comma separated)</label>
+              <input
+                value={editCourseClasses}
+                onChange={(e) => setEditCourseClasses(e.target.value)}
+                className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => setCourseDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" variant="primary">
+                Save Changes
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Academic Calendar Create / Edit Dialog */}
+      <Dialog open={eventDialogOpen} onOpenChange={setEventDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{editingEventId ? 'Edit Calendar Event' : 'Add Calendar Event'}</DialogTitle>
+            <DialogDescription>Schedule a term milestone, examination, or holiday.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSaveEvent} className="space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium">Event Title *</label>
+              <input
+                required
+                value={evTitle}
+                onChange={(e) => setEvTitle(e.target.value)}
+                placeholder="e.g. Mid-Term Examinations Begin"
+                className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium">Date *</label>
+                <input
+                  type="date"
+                  required
+                  value={evDate}
+                  onChange={(e) => setEvDate(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Type</label>
+                <select
+                  value={evType}
+                  onChange={(e) => setEvType(e.target.value as AcademicCalendarEvent['type'])}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                >
+                  <option value="Term">Term</option>
+                  <option value="Exam">Exam</option>
+                  <option value="Holiday">Holiday</option>
+                  <option value="Event">Event</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium">Academic Session / Term</label>
+              <input
+                value={evTerm}
+                onChange={(e) => setEvTerm(e.target.value)}
+                className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => setEventDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" variant="primary">
+                {editingEventId ? 'Save Changes' : 'Add Event'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

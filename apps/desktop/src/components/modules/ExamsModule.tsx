@@ -318,7 +318,6 @@ export function ExamsModule({ onOpenGradeSettings, onNavigateHome, onNotice }: E
     <div className="space-y-4">
       <ModuleHeader
         title="Examinations &amp; Assessment"
-        badge={gradingPlugin.name}
         breadcrumb={{ current: 'Examinations', onHome: onNavigateHome }}
         actions={
           <>
