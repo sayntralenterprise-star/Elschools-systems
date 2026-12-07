@@ -9,6 +9,7 @@ import {
   FormInput,
   GitBranch,
   GraduationCap,
+  KeyRound,
   Layers,
   Lock,
   Palette,
@@ -18,6 +19,7 @@ import {
   SlidersHorizontal,
   Trash2,
   Upload,
+  UserPlus,
   Wallet,
 } from 'lucide-react'
 import { SchoolBrandMark } from '@/components/Avatars'
@@ -64,6 +66,8 @@ import {
   type IdSequenceReset,
 } from '@/lib/studentLifecycle'
 import { cn } from '@/lib/utils'
+import { empBridge } from '@/services/empBridge'
+import { hasPermission, type AuthSession, type RoleView, type UserListItem } from '@/services/ipc'
 
 export type SettingsTabId =
   | 'branding'
@@ -81,6 +85,9 @@ interface SettingsModuleProps {
   onToggleModule: (id: ModuleId) => void
   onApplyPreset: (preset: 'all' | 'core' | 'reset') => void
   onNotice: (message: string) => void
+  session: AuthSession | null
+  onSessionUpdated: (session: AuthSession) => void
+  forcePasswordChange?: boolean
 }
 
 const CATEGORIES = ['Core Academic', 'Operations', 'Finance & HR', 'Insights'] as const
@@ -90,6 +97,9 @@ export function SettingsModule({
   onToggleModule,
   onApplyPreset,
   onNotice,
+  session,
+  onSessionUpdated,
+  forcePasswordChange = false,
 }: SettingsModuleProps) {
   const {
     school,
@@ -173,10 +183,54 @@ export function SettingsModule({
   const [newPw, setNewPw] = useState('')
   const [confirmPw, setConfirmPw] = useState('')
   const [pwError, setPwError] = useState('')
+  const [pwBusy, setPwBusy] = useState(false)
+
+  const [managedUsers, setManagedUsers] = useState<UserListItem[]>([])
+  const [managedRoles, setManagedRoles] = useState<RoleView[]>([])
+  const [usersError, setUsersError] = useState('')
+  const [newUsername, setNewUsername] = useState('')
+  const [newFullName, setNewFullName] = useState('')
+  const [newUserPassword, setNewUserPassword] = useState('')
+  const [newUserRoleCode, setNewUserRoleCode] = useState('teacher_lecturer')
+  const [creatingUser, setCreatingUser] = useState(false)
+  const [resettingUserId, setResettingUserId] = useState<string | null>(null)
+  const [resetPassword, setResetPassword] = useState('')
+  const [resetPasswordConfirm, setResetPasswordConfirm] = useState('')
+  const [resetError, setResetError] = useState('')
+  const [resetBusy, setResetBusy] = useState(false)
+
+  const canManageUsers = hasPermission(session, 'users.manage')
 
   useEffect(() => {
-    setTab(initialTab)
-  }, [initialTab])
+    if (tab !== 'roles' || !canManageUsers) return
+
+    let active = true
+    void empBridge
+      .listUsersAndRoles()
+      .then(({ users, roles }) => {
+        if (!active) return
+        setManagedUsers(users)
+        setManagedRoles(roles)
+        setNewUserRoleCode((current) =>
+          roles.some((role) => role.code === current)
+            ? current
+            : roles.find((role) => role.code === 'teacher_lecturer')?.code ??
+              roles.find((role) => role.code !== 'owner_director')?.code ??
+              roles[0]?.code ??
+              ''
+        )
+      })
+      .catch((err) => {
+        if (active) {
+          // eslint-disable-next-line react-hooks/set-state-in-effect
+          setUsersError(err instanceof Error ? err.message : 'Unable to load user accounts.')
+        }
+      })
+
+    return () => {
+      active = false
+    }
+  }, [tab, canManageUsers])
 
   useEffect(() => {
     setClassLevelsText(school.classLevels.join(', '))
@@ -358,7 +412,7 @@ export function SettingsModule({
     onNotice('Imported school configuration successfully.')
   }
 
-  const handlePasswordSubmit = (e: FormEvent) => {
+  const handlePasswordSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (newPw.length < 8) {
       setPwError('New password must be at least 8 characters.')
@@ -369,67 +423,158 @@ export function SettingsModule({
       return
     }
     setPwError('')
-    setCurrentPw('')
-    setNewPw('')
-    setConfirmPw('')
-    onNotice(`Updated password for ${school.adminName} (${school.adminRole}).`)
+    setPwBusy(true)
+    try {
+      const updatedSession = await empBridge.changeOwnPassword(currentPw, newPw)
+      onSessionUpdated(updatedSession)
+      setCurrentPw('')
+      setNewPw('')
+      setConfirmPw('')
+      onNotice('Your password has been updated.')
+    } catch (err) {
+      setPwError(err instanceof Error ? err.message : 'Unable to update your password.')
+    } finally {
+      setPwBusy(false)
+    }
+  }
+
+  const handleCreateUser = async (e: FormEvent) => {
+    e.preventDefault()
+    setUsersError('')
+    if (newUserPassword.length < 8) {
+      setUsersError('Password must be at least 8 characters.')
+      return
+    }
+    if (!newUserRoleCode) {
+      setUsersError('Choose a role for this account.')
+      return
+    }
+    setCreatingUser(true)
+    try {
+      const created = await empBridge.createUser({
+        username: newUsername.trim(),
+        full_name: newFullName.trim(),
+        role_code: newUserRoleCode,
+        password: newUserPassword,
+      })
+      setManagedUsers((users) => [created, ...users])
+      setNewUsername('')
+      setNewFullName('')
+      setNewUserPassword('')
+      const assignedRole = managedRoles.find((role) => role.code === newUserRoleCode)
+      onNotice(`Created ${assignedRole?.name ?? newUserRoleCode} account for ${created.full_name}.`)
+    } catch (err) {
+      setUsersError(err instanceof Error ? err.message : 'Unable to create the account.')
+    } finally {
+      setCreatingUser(false)
+    }
+  }
+
+  const handleResetPassword = async (e: FormEvent, user: UserListItem) => {
+    e.preventDefault()
+    setResetError('')
+    if (resetPassword.length < 8) {
+      setResetError('Temporary password must be at least 8 characters.')
+      return
+    }
+    if (resetPassword !== resetPasswordConfirm) {
+      setResetError('Passwords do not match.')
+      return
+    }
+    setResetBusy(true)
+    try {
+      await empBridge.resetUserPassword(user.id, resetPassword)
+      setManagedUsers((users) =>
+        users.map((item) =>
+          item.id === user.id ? { ...item, must_change_password: true } : item
+        )
+      )
+      setResettingUserId(null)
+      setResetPassword('')
+      setResetPasswordConfirm('')
+      onNotice(`Password reset for ${user.full_name}. They must change it when they next sign in.`)
+    } catch (err) {
+      setResetError(err instanceof Error ? err.message : 'Unable to reset the password.')
+    } finally {
+      setResetBusy(false)
+    }
   }
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-[var(--color-ink)]">
-            Institution Configuration & ERP Studio
-          </h1>
+      {forcePasswordChange ? (
+        <section className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5">
+          <h1 className="text-lg font-bold text-[var(--color-ink)]">Change your password to continue</h1>
           <p className="mt-1 text-xs text-[var(--color-muted)]">
-            Configuring <strong>{school.schoolName}</strong> · {gradingPlugin.name} ·{' '}
-            {enabledCount}/{SCHOOL_MODULES.length} modules · {school.currencyCode}
+            Your account administrator reset your password. Choose a new password before continuing.
           </p>
-        </div>
+        </section>
+      ) : (
+        <>
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div>
+              <h1 className="text-xl font-bold tracking-tight text-[var(--color-ink)]">
+                Institution Configuration & ERP Studio
+              </h1>
+              <p className="mt-1 text-xs text-[var(--color-muted)]">
+                Configuring <strong>{school.schoolName}</strong> · {gradingPlugin.name} ·{' '}
+                {enabledCount}/{SCHOOL_MODULES.length} modules · {school.currencyCode}
+              </p>
+            </div>
 
-        <Button type="button" size="sm" variant="primary" onClick={() => setNewSchoolOpen(true)}>
-          <Plus className="h-3.5 w-3.5" />
-          Register New Institution
-        </Button>
-      </div>
+            <Button type="button" size="sm" variant="primary" onClick={() => setNewSchoolOpen(true)}>
+              <Plus className="h-3.5 w-3.5" />
+              Register New Institution
+            </Button>
+          </div>
 
-      {/* 1-Click Institution Archetype Blueprints (Moodle-style Starter Presets) */}
-      <section className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-4">
-        <p className="mb-2.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
-          <Layers className="h-3.5 w-3.5 text-[var(--color-accent)]" />
-          Institution Blueprint (Adapts Terminology, Grading, Workflow & Modules in 1 Click)
-        </p>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
-          {INSTITUTION_BLUEPRINTS.map((bp) => {
-            const active = school.institutionType === bp.id
-            return (
-              <button
-                key={bp.id}
-                type="button"
-                onClick={() => {
-                  applyBlueprint(bp.id)
-                  onNotice(`Applied "${bp.name}" blueprint to ${school.schoolName}.`)
-                }}
-                className={cn(
-                  'rounded-[var(--radius-md)] border p-3 text-left transition-colors',
-                  active
-                    ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)]/60'
-                    : 'border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] hover:bg-[var(--color-surface-muted)]'
-                )}
-              >
-                <p className="text-xs font-bold text-[var(--color-ink)]">{bp.name}</p>
-                <p className="mt-0.5 text-[10px] leading-snug text-[var(--color-muted)]">
-                  {bp.tagline}
-                </p>
-              </button>
-            )
-          })}
-        </div>
-      </section>
+          <section className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-4">
+            <p className="mb-2.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
+              <Layers className="h-3.5 w-3.5 text-[var(--color-accent)]" />
+              Institution Blueprint (Adapts Terminology, Grading, Workflow & Modules in 1 Click)
+            </p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+              {INSTITUTION_BLUEPRINTS.map((bp) => {
+                const active = school.institutionType === bp.id
+                return (
+                  <button
+                    key={bp.id}
+                    type="button"
+                    onClick={() => {
+                      applyBlueprint(bp.id)
+                      onNotice(`Applied "${bp.name}" blueprint to ${school.schoolName}.`)
+                    }}
+                    className={cn(
+                      'rounded-[var(--radius-md)] border p-3 text-left transition-colors',
+                      active
+                        ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)]/60'
+                        : 'border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] hover:bg-[var(--color-surface-muted)]'
+                    )}
+                  >
+                    <p className="text-xs font-bold text-[var(--color-ink)]">{bp.name}</p>
+                    <p className="mt-0.5 text-[10px] leading-snug text-[var(--color-muted)]">
+                      {bp.tagline}
+                    </p>
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+        </>
+      )}
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as SettingsTabId)}>
-        <TabsList aria-label="Settings sections">
+      <Tabs
+        value={tab}
+        onValueChange={(v) => {
+          if (forcePasswordChange) return
+          const nextTab = v as SettingsTabId
+          if (nextTab === 'roles' && canManageUsers) {
+            setUsersError('')
+          }
+          setTab(nextTab)
+        }}
+      >
+        {!forcePasswordChange && <TabsList aria-label="Settings sections">
           <TabsTrigger value="branding">Branding</TabsTrigger>
           <TabsTrigger value="terminology">Terminology</TabsTrigger>
           <TabsTrigger value="academic">Academic & Grading</TabsTrigger>
@@ -439,7 +584,7 @@ export function SettingsModule({
           <TabsTrigger value="roles">Roles</TabsTrigger>
           <TabsTrigger value="embed">Multi-School & Embed</TabsTrigger>
           <TabsTrigger value="security">Security</TabsTrigger>
-        </TabsList>
+        </TabsList>}
 
         {/* 1. Branding & Theme */}
         <TabsContent value="branding" className="mt-4">
@@ -2126,6 +2271,175 @@ export function SettingsModule({
               </table>
             </div>
           </section>
+
+          <section className="mt-5 space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5">
+            <div>
+              <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--color-ink)]">
+                <UserPlus className="h-4 w-4 text-[var(--color-accent)]" />
+                Staff accounts
+              </h2>
+              <p className="mt-1 text-xs text-[var(--color-muted)]">
+                Create accounts with a role-specific password. Users can change their own password;
+                administrators can reset it.
+              </p>
+            </div>
+
+            {!canManageUsers ? (
+              <p className="rounded-[var(--radius-md)] bg-[var(--color-surface-muted)] p-3 text-xs text-[var(--color-muted)]">
+                Your account does not have permission to manage staff accounts.
+              </p>
+            ) : (
+              <>
+                {usersError && (
+                  <p role="alert" className="text-xs font-medium text-[var(--color-danger)]">
+                    {usersError}
+                  </p>
+                )}
+
+                <form onSubmit={handleCreateUser} className="grid gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] p-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="staff-account-username" className="mb-1 block text-xs font-medium">Username</label>
+                    <input
+                      id="staff-account-username"
+                      required
+                      minLength={3}
+                      autoComplete="off"
+                      value={newUsername}
+                      onChange={(e) => setNewUsername(e.target.value)}
+                      className="h-9 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] px-2.5 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="staff-account-name" className="mb-1 block text-xs font-medium">Full name</label>
+                    <input
+                      id="staff-account-name"
+                      required
+                      value={newFullName}
+                      onChange={(e) => setNewFullName(e.target.value)}
+                      className="h-9 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] px-2.5 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="staff-account-role" className="mb-1 block text-xs font-medium">Role</label>
+                    <select
+                      id="staff-account-role"
+                      required
+                      value={newUserRoleCode}
+                      onChange={(e) => setNewUserRoleCode(e.target.value)}
+                      disabled={managedRoles.length === 0}
+                      className="h-9 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 text-xs"
+                    >
+                      {managedRoles.map((role) => (
+                        <option key={role.id} value={role.code}>{role.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="staff-account-password" className="mb-1 block text-xs font-medium">Initial password</label>
+                    <input
+                      id="staff-account-password"
+                      type="password"
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                      value={newUserPassword}
+                      onChange={(e) => setNewUserPassword(e.target.value)}
+                      className="h-9 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] px-2.5 text-xs"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <Button type="submit" variant="primary" size="sm" disabled={creatingUser || managedRoles.length === 0}>
+                      <KeyRound className="h-3.5 w-3.5" />
+                      {creatingUser ? 'Creating account…' : 'Create staff account'}
+                    </Button>
+                  </div>
+                </form>
+
+                <div>
+                  <h3 className="mb-2 text-xs font-semibold text-[var(--color-ink)]">
+                    Existing accounts ({managedUsers.length})
+                  </h3>
+                  {managedRoles.length === 0 && !usersError ? (
+                    <p className="text-xs text-[var(--color-muted)]">Loading accounts…</p>
+                  ) : managedUsers.length === 0 ? (
+                    <p className="text-xs text-[var(--color-muted)]">No accounts found.</p>
+                  ) : (
+                    <div className="divide-y divide-[var(--color-border-subtle)] rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
+                      {managedUsers.map((user) => (
+                        <div key={user.id} className="space-y-2 p-3">
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                              <p className="text-xs font-semibold text-[var(--color-ink)]">{user.full_name}</p>
+                              <p className="text-[11px] text-[var(--color-muted)]">
+                                @{user.username} · {user.roles.map((code) =>
+                                  managedRoles.find((role) => role.code === code)?.name ?? code
+                                ).join(', ')}
+                              </p>
+                              {user.must_change_password && (
+                                <p className="mt-1 text-[10px] font-medium text-amber-700">
+                                  Must change password at next sign-in
+                                </p>
+                              )}
+                            </div>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              aria-expanded={resettingUserId === user.id}
+                              onClick={() => {
+                                setResettingUserId((current) => current === user.id ? null : user.id)
+                                setResetPassword('')
+                                setResetPasswordConfirm('')
+                                setResetError('')
+                              }}
+                            >
+                              Reset password
+                            </Button>
+                          </div>
+                          {resettingUserId === user.id && (
+                            <form onSubmit={(e) => void handleResetPassword(e, user)} className="grid gap-2 rounded-[var(--radius-sm)] bg-[var(--color-surface-muted)] p-3 sm:grid-cols-[1fr_1fr_auto]">
+                              <label className="text-[11px] font-medium">
+                                Temporary password
+                                <input
+                                  type="password"
+                                  required
+                                  minLength={8}
+                                  autoComplete="new-password"
+                                  value={resetPassword}
+                                  onChange={(e) => setResetPassword(e.target.value)}
+                                  className="mt-1 h-8 w-full rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-xs"
+                                />
+                              </label>
+                              <label className="text-[11px] font-medium">
+                                Confirm password
+                                <input
+                                  type="password"
+                                  required
+                                  minLength={8}
+                                  autoComplete="new-password"
+                                  value={resetPasswordConfirm}
+                                  onChange={(e) => setResetPasswordConfirm(e.target.value)}
+                                  className="mt-1 h-8 w-full rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-xs"
+                                />
+                              </label>
+                              <Button type="submit" size="sm" variant="primary" disabled={resetBusy} className="self-end">
+                                {resetBusy ? 'Resetting…' : 'Confirm reset'}
+                              </Button>
+                              {resetError && (
+                                <p role="alert" className="text-xs font-medium text-[var(--color-danger)] sm:col-span-3">
+                                  {resetError}
+                                </p>
+                              )}
+                            </form>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </section>
         </TabsContent>
 
         {/* 8. Multi-School & Embed */}
@@ -2264,10 +2578,10 @@ export function SettingsModule({
           <section className="max-w-lg rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5">
             <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--color-ink)]">
               <Lock className="h-4 w-4 text-[var(--color-accent)]" />
-              Account & Password ({school.adminName} · {school.adminRole})
+              Account & Password ({session?.full_name ?? session?.username ?? 'Current user'})
             </h2>
             <p className="mt-1 text-xs text-[var(--color-muted)]">
-              Update your administrator credentials for {school.schoolName}.
+              Change your sign-in password for {school.schoolName}.
             </p>
 
             <form onSubmit={handlePasswordSubmit} className="mt-4 space-y-3">
@@ -2312,8 +2626,8 @@ export function SettingsModule({
                   {pwError}
                 </p>
               )}
-              <Button type="submit" size="sm" variant="primary" className="h-9 px-4">
-                Update Password
+              <Button type="submit" size="sm" variant="primary" disabled={pwBusy} className="h-9 px-4">
+                {pwBusy ? 'Updating…' : 'Update Password'}
               </Button>
             </form>
           </section>

@@ -94,6 +94,7 @@ interface BrowserEngineState {
   terms: TermView[]
   session: AuthSession | null
   users: UserListItem[]
+  passwordHashes: Record<string, string>
   roles: RoleView[]
   permissions: PermissionView[]
   backups: BackupRecordView[]
@@ -111,6 +112,83 @@ interface BrowserEngineState {
 
 function nowIso(): string {
   return new Date().toISOString()
+}
+
+const PREVIEW_PASSWORD_ITERATIONS = 310_000
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+function hexToBytes(hex: string): Uint8Array<ArrayBuffer> {
+  const bytes: Uint8Array<ArrayBuffer> = new Uint8Array(new ArrayBuffer(hex.length / 2))
+  for (let i = 0; i < bytes.length; i += 1) {
+    bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16)
+  }
+  return bytes
+}
+
+async function hashPreviewPassword(password: string): Promise<string> {
+  if (!globalThis.crypto?.subtle) {
+    throw new Error('Secure password handling is unavailable in this browser context.')
+  }
+  const salt = new Uint8Array(new ArrayBuffer(16))
+  crypto.getRandomValues(salt)
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  )
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt, iterations: PREVIEW_PASSWORD_ITERATIONS },
+    key,
+    256
+  )
+  return `pbkdf2$${PREVIEW_PASSWORD_ITERATIONS}$${bytesToHex(salt)}$${bytesToHex(new Uint8Array(bits))}`
+}
+
+async function verifyPreviewPassword(password: string, encoded: string): Promise<boolean> {
+  const [algorithm, iterationsText, saltHex, expectedHex] = encoded.split('$')
+  const iterations = Number(iterationsText)
+  if (
+    algorithm !== 'pbkdf2' ||
+    iterations !== PREVIEW_PASSWORD_ITERATIONS ||
+    !saltHex ||
+    !expectedHex ||
+    !/^[0-9a-f]{32}$/i.test(saltHex) ||
+    !/^[0-9a-f]{64}$/i.test(expectedHex) ||
+    !globalThis.crypto?.subtle
+  ) {
+    return false
+  }
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  )
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: hexToBytes(saltHex), iterations },
+    key,
+    256
+  )
+  const actual = new Uint8Array(bits)
+  const expected = hexToBytes(expectedHex)
+  if (actual.length !== expected.length) return false
+  let mismatch = 0
+  for (let i = 0; i < actual.length; i += 1) {
+    mismatch |= actual[i]! ^ expected[i]!
+  }
+  return mismatch === 0
+}
+
+function requireBrowserPermission(state: BrowserEngineState, permission: string): void {
+  if (!state.session?.permissions.includes(permission)) {
+    throw new Error(`Missing required permission: ${permission}`)
+  }
 }
 
 function createInitialBrowserState(): BrowserEngineState {
@@ -204,6 +282,7 @@ function createInitialBrowserState(): BrowserEngineState {
         roles: ['teacher_lecturer'],
       },
     ],
+    passwordHashes: {},
     permissions: [
       { id: 'p1', code: 'institution.manage', module: 'foundation', description: 'Configure school profile, licensing, and system preferences' },
       { id: 'p2', code: 'calendar.manage', module: 'foundation', description: 'Create and activate academic years and terms' },
@@ -606,6 +685,7 @@ function readBrowserState(): BrowserEngineState {
     return {
       ...initial,
       ...parsed,
+      passwordHashes: parsed.passwordHashes ?? {},
       ec: { ...initial.ec, ...(parsed.ec ?? {}) },
       higherEd: { ...initial.higherEd, ...(parsed.higherEd ?? {}) },
     }
@@ -615,12 +695,10 @@ function readBrowserState(): BrowserEngineState {
 }
 
 function writeBrowserState(state: BrowserEngineState): void {
-  if (typeof window === 'undefined') return
-  try {
-    localStorage.setItem(BROWSER_STORE_KEY, JSON.stringify(state))
-  } catch {
-    // ignore quota errors
+  if (typeof window === 'undefined') {
+    throw new Error('Browser storage is unavailable.')
   }
+  localStorage.setItem(BROWSER_STORE_KEY, JSON.stringify(state))
 }
 
 function mutateBrowserState<T>(mutator: (state: BrowserEngineState) => { next: BrowserEngineState; result: T }): T {
@@ -697,17 +775,34 @@ export const empBridge = {
     if (!username.trim() || password.length < 4) {
       throw new Error('Enter username and password (min 4 characters in preview).')
     }
+    const state = readBrowserState()
+    const matched = state.users.find((user) => user.username.toLowerCase() === username.trim().toLowerCase())
+    if (!matched) throw new Error('Invalid username or password.')
+
+    const storedHash = state.passwordHashes[matched.id]
+    const validPassword = storedHash
+      ? await verifyPreviewPassword(password, storedHash)
+      : password === 'demo1234'
+    if (!validPassword) throw new Error('Invalid username or password.')
+
+    const permissions = Array.from(
+      new Set(
+        matched.roles.flatMap(
+          (roleCode) => state.roles.find((role) => role.code === roleCode)?.permissions ?? []
+        )
+      )
+    )
+    const sess: AuthSession = {
+      user_id: matched.id,
+      institution_id: state.institution.id,
+      username: matched.username,
+      full_name: matched.full_name,
+      roles: matched.roles,
+      permissions,
+      must_change_password: matched.must_change_password,
+    }
+
     return mutateBrowserState((s) => {
-      const matched = s.users.find((u) => u.username.toLowerCase() === username.trim().toLowerCase())
-      const sess: AuthSession = {
-        user_id: matched?.id ?? 'usr-1',
-        institution_id: s.institution.id,
-        username: matched?.username ?? username.trim(),
-        full_name: matched?.full_name ?? username.trim(),
-        roles: matched?.roles ?? ['owner_director'],
-        permissions: s.roles[0]?.permissions ?? [],
-        must_change_password: false,
-      }
       const audit: AuditEventView = {
         id: `aud-${Date.now()}`,
         actor_username: sess.username,
@@ -722,6 +817,40 @@ export const empBridge = {
         result: sess,
       }
     })
+  },
+
+  async changeOwnPassword(currentPassword: string, newPassword: string): Promise<AuthSession> {
+    if (isTauriRuntime()) return empApi.changeOwnPassword(currentPassword, newPassword)
+    if (newPassword.length < 8) {
+      throw new Error('New password must be at least 8 characters.')
+    }
+    const state = readBrowserState()
+    const session = state.session
+    if (!session) throw new Error('Sign in before changing your password.')
+    const user = state.users.find((item) => item.id === session.user_id)
+    if (!user) throw new Error('Active user account not found.')
+    const storedHash = state.passwordHashes[user.id]
+    const validCurrentPassword = storedHash
+      ? await verifyPreviewPassword(currentPassword, storedHash)
+      : currentPassword === 'demo1234'
+    if (!validCurrentPassword) throw new Error('Current password is incorrect.')
+    if (currentPassword === newPassword) {
+      throw new Error('Choose a new password different from your current password.')
+    }
+
+    const passwordHash = await hashPreviewPassword(newPassword)
+    const updatedSession = { ...session, must_change_password: false }
+    return mutateBrowserState((current) => ({
+      next: {
+        ...current,
+        passwordHashes: { ...current.passwordHashes, [user.id]: passwordHash },
+        users: current.users.map((item) =>
+          item.id === user.id ? { ...item, must_change_password: false } : item
+        ),
+        session: updatedSession,
+      },
+      result: updatedSession,
+    }))
   },
 
   async logout(): Promise<void> {
@@ -1511,6 +1640,7 @@ export const empBridge = {
       return { users, roles, permissions }
     }
     const s = readBrowserState()
+    requireBrowserPermission(s, 'users.manage')
     return { users: s.users, roles: s.roles, permissions: s.permissions }
   },
 
@@ -1518,11 +1648,29 @@ export const empBridge = {
     if (isTauriRuntime()) {
       return empApi.createUser({ ...input, email: null, phone: null })
     }
+    requireBrowserPermission(readBrowserState(), 'users.manage')
+    if (input.username.trim().length < 3) {
+      throw new Error('Username must be at least 3 characters.')
+    }
+    if (!input.full_name.trim()) {
+      throw new Error('Full name is required.')
+    }
+    if (input.password.length < 8) {
+      throw new Error('Password must be at least 8 characters.')
+    }
+    const passwordHash = await hashPreviewPassword(input.password)
     return mutateBrowserState((s) => {
+      requireBrowserPermission(s, 'users.manage')
+      if (s.users.some((user) => user.username.toLowerCase() === input.username.trim().toLowerCase())) {
+        throw new Error(`Username '${input.username.trim()}' is already taken.`)
+      }
+      if (!s.roles.some((role) => role.code === input.role_code)) {
+        throw new Error(`Unknown role: ${input.role_code}`)
+      }
       const created: UserListItem = {
         id: `usr-${Date.now()}`,
-        username: input.username,
-        full_name: input.full_name,
+        username: input.username.trim(),
+        full_name: input.full_name.trim(),
         email: null,
         phone: null,
         is_active: true,
@@ -1532,7 +1680,41 @@ export const empBridge = {
         last_login_at: null,
         roles: [input.role_code],
       }
-      return { next: { ...s, users: [...s.users, created] }, result: created }
+      return {
+        next: {
+          ...s,
+          users: [...s.users, created],
+          passwordHashes: { ...s.passwordHashes, [created.id]: passwordHash },
+        },
+        result: created,
+      }
+    })
+  },
+
+  async resetUserPassword(targetUserId: string, newPassword: string): Promise<void> {
+    if (isTauriRuntime()) return empApi.resetUserPassword(targetUserId, newPassword)
+    requireBrowserPermission(readBrowserState(), 'users.manage')
+    if (newPassword.length < 8) {
+      throw new Error('Password must be at least 8 characters.')
+    }
+    const passwordHash = await hashPreviewPassword(newPassword)
+    mutateBrowserState((s) => {
+      requireBrowserPermission(s, 'users.manage')
+      if (!s.users.some((user) => user.id === targetUserId)) {
+        throw new Error('Target user account not found.')
+      }
+      return {
+        next: {
+          ...s,
+          users: s.users.map((user) =>
+            user.id === targetUserId
+              ? { ...user, must_change_password: true, failed_login_attempts: 0, locked_until: null }
+              : user
+          ),
+          passwordHashes: { ...s.passwordHashes, [targetUserId]: passwordHash },
+        },
+        result: undefined,
+      }
     })
   },
 
