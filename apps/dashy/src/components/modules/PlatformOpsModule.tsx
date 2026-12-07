@@ -9,11 +9,9 @@ import {
   FileClock,
   FolderArchive,
   HardDriveDownload,
-  KeyRound,
   RefreshCw,
   ShieldCheck,
   UploadCloud,
-  UserPlus,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -30,10 +28,7 @@ import {
   type CloudStatusView,
   type CloudStorageUsageView,
   type EntitlementSnapshot,
-  type PermissionView,
-  type RoleView,
   type UpdateStatusView,
-  type UserListItem,
 } from '@/services/ipc'
 
 export type PlatformTabId = 'licensing' | 'backups' | 'cloud' | 'updates' | 'calendar-audit'
@@ -59,9 +54,6 @@ export function PlatformOpsModule({
   const [storage, setStorage] = useState<CloudStorageUsageView | null>(null)
   const [updates, setUpdates] = useState<UpdateStatusView | null>(null)
   const [calendar, setCalendar] = useState<CalendarOverview>({ years: [], terms: [] })
-  const [users, setUsers] = useState<UserListItem[]>([])
-  const [roles, setRoles] = useState<RoleView[]>([])
-  const [permissions, setPermissions] = useState<PermissionView[]>([])
   const [auditEvents, setAuditEvents] = useState<AuditEventView[]>([])
   const [journalStats, setJournalStats] = useState<ChangeJournalStats | null>(null)
 
@@ -76,10 +68,6 @@ export function PlatformOpsModule({
   const [manifestCheck, setManifestCheck] = useState<{ version: string; notes: string; sha256: string } | null>(null)
   const [yearName, setYearName] = useState('')
   const [termName, setTermName] = useState('')
-  const [newUsername, setNewUsername] = useState('')
-  const [newFullName, setNewFullName] = useState('')
-  const [newRoleCode, setNewRoleCode] = useState('teacher_lecturer')
-  const [newPassword, setNewPassword] = useState('SchoolPass2025!')
   const [errorMsg, setErrorMsg] = useState('')
 
   useEffect(() => {
@@ -88,14 +76,13 @@ export function PlatformOpsModule({
 
   const loadAll = async () => {
     try {
-      const [ent, baks, cld, stg, upd, cal, usr, aud] = await Promise.all([
+      const [ent, baks, cld, stg, upd, cal, aud] = await Promise.all([
         empBridge.getLicenceStatus(activeStudentCount),
         empBridge.listBackups(),
         empBridge.getCloudStatus(),
         empBridge.getCloudStorageUsage(),
         empBridge.getUpdateStatus(),
         empBridge.listCalendar(),
-        empBridge.listUsersAndRoles(),
         empBridge.listAuditAndJournal(),
       ])
       setEntitlements(ent)
@@ -105,9 +92,6 @@ export function PlatformOpsModule({
       setStorage(stg)
       setUpdates(upd)
       setCalendar(cal)
-      setUsers(usr.users)
-      setRoles(usr.roles)
-      setPermissions(usr.permissions)
       setAuditEvents(aud.events)
       setJournalStats(aud.stats)
     } catch (err) {
@@ -243,7 +227,7 @@ export function PlatformOpsModule({
             <TabsTrigger value="backups">Backups &amp; FR-102 Export</TabsTrigger>
             <TabsTrigger value="cloud">Cloudflare R2 &amp; Sync</TabsTrigger>
             <TabsTrigger value="updates">Lifetime Updates</TabsTrigger>
-            <TabsTrigger value="calendar-audit">Calendar, Users &amp; Audit</TabsTrigger>
+            <TabsTrigger value="calendar-audit">Calendar &amp; Audit</TabsTrigger>
           </TabsList>
 
           {/* TAB 1: LICENSING & CAPACITY */}
@@ -622,7 +606,7 @@ export function PlatformOpsModule({
             </div>
           </TabsContent>
 
-          {/* TAB 5: CALENDAR, USERS & AUDIT */}
+          {/* TAB 5: CALENDAR & AUDIT */}
           <TabsContent value="calendar-audit">
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
               <div className="space-y-4 lg:col-span-5">
@@ -705,69 +689,6 @@ export function PlatformOpsModule({
                   </div>
                 </div>
 
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    if (!newUsername.trim() || !newFullName.trim()) return
-                    void empBridge.createUser({
-                      username: newUsername.trim(),
-                      full_name: newFullName.trim(),
-                      role_code: newRoleCode,
-                      password: newPassword,
-                    }).then(async () => {
-                      setNewUsername('')
-                      setNewFullName('')
-                      await loadAll()
-                      onNotice('Created offline Argon2id user account (unlimited staff accounts).')
-                    })
-                  }}
-                  className="space-y-2.5 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] p-4 text-xs"
-                >
-                  <h3 className="flex items-center gap-2 text-sm font-semibold text-[var(--color-ink)]">
-                    <UserPlus className="h-4 w-4 text-[var(--color-accent)]" />
-                    Offline Staff Accounts ({users.length} users · {roles.length} roles · {permissions.length} perms)
-                  </h3>
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      required
-                      placeholder="Username"
-                      value={newUsername}
-                      onChange={(e) => setNewUsername(e.target.value)}
-                      className="h-8 rounded-[var(--radius-sm)] border border-[var(--color-border)] px-2.5"
-                    />
-                    <input
-                      type="text"
-                      required
-                      placeholder="Full name"
-                      value={newFullName}
-                      onChange={(e) => setNewFullName(e.target.value)}
-                      className="h-8 rounded-[var(--radius-sm)] border border-[var(--color-border)] px-2.5"
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <select
-                      value={newRoleCode}
-                      onChange={(e) => setNewRoleCode(e.target.value)}
-                      className="h-8 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2"
-                    >
-                      {roles.map((r) => (
-                        <option key={r.id} value={r.code}>{r.name}</option>
-                      ))}
-                    </select>
-                    <input
-                      type="password"
-                      required
-                      minLength={8}
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      className="h-8 rounded-[var(--radius-sm)] border border-[var(--color-border)] px-2.5"
-                    />
-                  </div>
-                  <Button type="submit" variant="primary" size="sm" className="w-full">
-                    <KeyRound className="h-3.5 w-3.5" /> Create User (No Per-Seat Fee)
-                  </Button>
-                </form>
               </div>
 
               <div className="space-y-3 lg:col-span-7">

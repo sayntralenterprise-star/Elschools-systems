@@ -821,10 +821,13 @@ export function App() {
       case 'website-setting':
         return (
           <SettingsModule
+            key={settingsTab}
             initialTab={settingsTab}
             onToggleModule={handleToggleModule}
             onApplyPreset={handleApplyPreset}
             onNotice={showNotice}
+            session={session}
+            onSessionUpdated={setSession}
           />
         )
 
@@ -1092,84 +1095,26 @@ export function App() {
     }
   }
 
-  const desktopReminders: DesktopReminderItem[] = [
-    {
-      id: 'pending-admissions',
-      label: 'Pending admission reviews',
-      count: applicants.filter((a) => normalizeAdmissionStage(a.status) === 'Pending').length,
-      targetNav: 'admission',
-      tone: 'amber',
-    },
-    {
-      id: 'admitted-queue',
-      label: 'Admitted awaiting registration',
-      count: applicants.filter((a) => normalizeAdmissionStage(a.status) === 'Admitted').length,
-      targetNav: 'registration',
-      tone: 'blue',
-    },
-    {
-      id: 'pending-passes',
-      label: 'Attendance permissions to review',
-      count: permissions.filter((p) => p.status === 'Pending').length,
-      targetNav: 'attendance',
-      tone: 'emerald',
-    },
-    {
-      id: 'fee-balances',
-      label: 'Active fee balances outstanding',
-      count: students.filter((s) => s.feeBalance > 0).length,
-      targetNav: 'fees-collection',
-      tone: 'rose',
-    },
-  ]
-
-  const sidebarBalances = {
-    outstandingFeesUsd: students.reduce((sum, s) => sum + s.feeBalance, 0),
-    pendingAdmissions: applicants.filter((a) => normalizeAdmissionStage(a.status) === 'Pending')
-      .length,
-    monthlyPayrollUsd: staff.reduce((sum, m) => sum + m.baseSalary + m.allowances, 0),
-    activeStudents: activeStudentsCount,
-    capacityLimit: entitlements?.student_capacity_limit ?? 1000,
-    capacityStatus: entitlements?.capacity_status ?? 'ok',
+  if (session?.must_change_password) {
+    return (
+      <main className="min-h-screen bg-[var(--color-canvas)] p-4 text-[var(--color-ink)] sm:p-6">
+        <div className="mx-auto w-full max-w-3xl">
+          <SettingsModule
+            initialTab="security"
+            forcePasswordChange
+            onToggleModule={handleToggleModule}
+            onApplyPreset={handleApplyPreset}
+            onNotice={showNotice}
+            session={session}
+            onSessionUpdated={(updatedSession) => {
+              setSession(updatedSession)
+              setActiveNav('dashboard')
+            }}
+          />
+        </div>
+      </main>
+    )
   }
-
-  const ecMode = isEarlyChildhoodMode(school.editionScope, school.activeLevelFilter)
-
-  const getWindowLabel = (id: SidebarItemId): string => {
-    if (id === 'dashboard') return ecMode ? 'Early Childhood Home' : 'Home Dashboard'
-    if (id === 'my-institution') return 'My Institution'
-    if (id === 'registration') return `${terms.learnerSingular} Registration`
-    if (id === 'students') return terms.learnerPlural
-    if (id === 'academics') return terms.cohortPlural
-    if (id === 'staff-hr') return `${terms.instructorPlural} & HR`
-    return SIDEBAR_ITEMS.find((item) => item.id === id)?.label ?? id
-  }
-
-  const visibleWindows = openWindows.filter((id) => !minimizedWindows.includes(id))
-  const allMinimized = visibleWindows.length === 0
-  const canTileSplit = visibleWindows.length >= 2
-
-  const handleSetWindowMode = (mode: MdiWindowMode) => {
-    if (allMinimized) {
-      handleRestoreWindow(openWindows[0] ?? 'dashboard')
-    }
-    if (mode === 'tile-vertical' && visibleWindows.length < 2) {
-      setWindowMode('restored')
-      return
-    }
-    setWindowMode(mode)
-  }
-
-  const primaryTileId = visibleWindows.includes(activeNav)
-    ? activeNav
-    : visibleWindows[0] ?? 'dashboard'
-  const secondaryTileId =
-    visibleWindows.filter((id) => id !== primaryTileId).slice(-1)[0] ?? null
-
-  const minimizedDockItems = minimizedWindows.map((id) => ({
-    id,
-    label: getWindowLabel(id),
-  }))
 
   return (
     <div className="flex h-screen w-full flex-col overflow-hidden bg-[var(--color-canvas)] text-[var(--color-ink)]">
