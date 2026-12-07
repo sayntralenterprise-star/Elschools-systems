@@ -1185,7 +1185,13 @@ export function App() {
         return <ReportsModule onNavigateHome={() => setActiveNav('dashboard')} onNotice={showNotice} />
 
       case 'ai-assistant':
-        return <AiAssistantModule students={students} onNotice={showNotice} />
+        return (
+          <AiAssistantModule
+            students={students}
+            onOpenSettings={() => navigateTo('website-setting', { settingsTab: 'ai' })}
+            onNotice={showNotice}
+          />
+        )
 
       case 'platform-ops':
         return (

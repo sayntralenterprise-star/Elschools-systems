@@ -1,261 +1,464 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { CheckCircle2, Coins, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import {
+  ArrowUp,
+  Check,
+  Copy,
+  Plus,
+  Settings,
+  Sparkles,
+  X,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useSchoolConfig } from '@/context/SchoolConfigContext'
 import type { ManagedStudent } from '@/data/mockSchoolCore'
-import { cn } from '@/lib/utils'
+import { loadAiPreferences, type AiPreferences } from '@/lib/aiPreferences'
 import { empBridge } from '@/services/empBridge'
-import type { AiAgentCode, AiBalanceView, AiQueryResultView, AiUsageEntryView, PreparedAiPreview } from '@/services/ipc'
+import type { AiAgentCode, PreparedAiPreview } from '@/services/ipc'
 
 interface AiAssistantModuleProps {
   students: ManagedStudent[]
+  onOpenSettings?: () => void
   onNotice: (message: string) => void
 }
 
-const AGENTS: Array<{ code: AiAgentCode; label: string; desc: string }> = [
-  { code: 'academic', label: 'Academic Analytics', desc: 'Class performance, pass-rate anomalies & moderation checks' },
-  { code: 'finance', label: 'Finance Insights', desc: 'Fee collection velocity, arrears cohorts & MoMo reconciliation' },
-  { code: 'admin', label: 'Administration & Ops', desc: 'Attendance patterns, enrolment capacity & staff load' },
-  { code: 'communication', label: 'Communication & Translation', desc: 'Polite circulars & guardian notices (EN / Luganda / Swahili)' },
-  { code: 'teaching', label: 'Teaching & Lesson Prep', desc: 'CBC lesson outlines & differentiated class activities' },
-  { code: 'reporting', label: 'Executive Reporting', desc: 'Board/PTA summaries anchored on deterministic local figures' },
+const TOPICS: Array<{ code: AiAgentCode; label: string }> = [
+  { code: 'admin', label: 'General' },
+  { code: 'academic', label: 'Academics' },
+  { code: 'finance', label: 'Finance' },
+  { code: 'communication', label: 'Parent Messages' },
+  { code: 'teaching', label: 'Lesson Prep' },
+  { code: 'reporting', label: 'Reports' },
 ]
 
-export function AiAssistantModule({ students, onNotice }: AiAssistantModuleProps) {
+const STARTERS: Array<{ title: string; topic: AiAgentCode; prompt: string }> = [
+  {
+    title: 'Draft a polite fee reminder for a parent',
+    topic: 'communication',
+    prompt: 'Draft a polite reminder for a parent regarding their remaining Term 2 school fee balance.',
+  },
+  {
+    title: "Summarize this term's class performance",
+    topic: 'academic',
+    prompt: "Summarize this term's class assessment performance and highlight subjects that may need extra support.",
+  },
+  {
+    title: 'Write a school notice for upcoming exams',
+    topic: 'communication',
+    prompt: 'Write a clear, warm circular to parents and students announcing upcoming end-of-term examinations.',
+  },
+  {
+    title: 'Prepare a short update for a PTA meeting',
+    topic: 'reporting',
+    prompt: 'Prepare a concise update for a PTA meeting covering attendance, academics, and upcoming priorities.',
+  },
+]
+
+type ChatMessage =
+  | {
+      id: string
+      role: 'user'
+      text: string
+    }
+  | {
+      id: string
+      role: 'assistant'
+      text: string
+    }
+
+interface PendingConfirmation {
+  userMessageId: string
+  rawPrompt: string
+  preview: PreparedAiPreview
+}
+
+export function AiAssistantModule({
+  students,
+  onOpenSettings,
+  onNotice,
+}: AiAssistantModuleProps) {
   const { school } = useSchoolConfig()
-  const defaultDomain =
-    school.editionScope === 'institution_suite' ? 'secondary' : school.editionScope
 
-  const [agentCode, setAgentCode] = useState<AiAgentCode>('academic')
-  const [editionDomain, setEditionDomain] = useState<string>(defaultDomain)
+  const [prefs, setPrefs] = useState<AiPreferences>(() =>
+    loadAiPreferences(school.id, school.editionScope)
+  )
+  const [topic, setTopic] = useState<AiAgentCode>(prefs.defaultAgent)
   const [prompt, setPrompt] = useState('')
-  const [preview, setPreview] = useState<PreparedAiPreview | null>(null)
-  const [userConsented, setUserConsented] = useState(false)
-  const [childAck, setChildAck] = useState(false)
-  const [result, setResult] = useState<AiQueryResultView | null>(null)
-  const [balance, setBalance] = useState<AiBalanceView | null>(null)
-  const [usage, setUsage] = useState<AiUsageEntryView[]>([])
-  const [busy, setBusy] = useState(false)
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [pending, setPending] = useState<PendingConfirmation | null>(null)
+  const [ecConfirmed, setEcConfirmed] = useState(false)
+  const [thinking, setThinking] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
+  const [copiedId, setCopiedId] = useState<string | null>(null)
 
-  const loadAi = async () => {
-    const res = await empBridge.getAiState()
-    setBalance(res.balance)
-    setUsage(res.usage)
-  }
+  const endOfChatRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    void loadAi()
-  }, [])
+    const nextPrefs = loadAiPreferences(school.id, school.editionScope)
+    setPrefs(nextPrefs)
+    setTopic(nextPrefs.defaultAgent)
+  }, [school.id, school.editionScope])
 
-  const handlePrepare = async (e: FormEvent) => {
-    e.preventDefault()
+  useEffect(() => {
+    endOfChatRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+  }, [messages.length, pending, thinking])
+
+  const studentNames = useMemo(() => students.map((s) => s.name), [students])
+
+  const runSend = async (rawText: string, selectedTopic: AiAgentCode) => {
+    const trimmed = rawText.trim()
+    if (!trimmed || thinking || pending) return
+
+    const latestPrefs = loadAiPreferences(school.id, school.editionScope)
+    setPrefs(latestPrefs)
     setErrorMsg('')
-    setResult(null)
-    setUserConsented(false)
-    setChildAck(false)
-    setBusy(true)
+    setThinking(true)
+
+    const userMsgId = `u-${Date.now()}`
+    setMessages((prev) => [...prev, { id: userMsgId, role: 'user', text: trimmed }])
+    setPrompt('')
+
     try {
-      const nextPreview = await empBridge.prepareAiPreview({
-        agent_code: agentCode,
-        edition_domain: editionDomain,
-        prompt,
-        knownStudentNames: students.map((s) => s.name),
+      const preview = await empBridge.prepareAiPreview({
+        agent_code: selectedTopic,
+        edition_domain: latestPrefs.editionDomain,
+        prompt: trimmed,
+        knownStudentNames: studentNames,
       })
-      setPreview(nextPreview)
+
+      const needsEcAck =
+        preview.requires_ec_acknowledgement && !latestPrefs.childPrivacyConfirmed
+
+      if (!latestPrefs.askBeforeSending && !needsEcAck) {
+        const res = await empBridge.executeAiQuery({
+          agent_code: preview.agent_code as AiAgentCode,
+          edition_domain: preview.edition_domain,
+          prompt: preview.redacted_prompt,
+          user_consented: true,
+          child_privacy_acknowledged: preview.requires_ec_acknowledgement
+            ? latestPrefs.childPrivacyConfirmed
+            : false,
+        })
+        setMessages((prev) => [
+          ...prev,
+          { id: `a-${Date.now()}`, role: 'assistant', text: res.response_text },
+        ])
+      } else {
+        setEcConfirmed(!needsEcAck)
+        setPending({
+          userMessageId: userMsgId,
+          rawPrompt: trimmed,
+          preview,
+        })
+      }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to prepare pseudonymised preview.')
+      setMessages((prev) => prev.filter((m) => m.id !== userMsgId))
+      setPrompt(trimmed)
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Something went wrong. Please try again.'
+      )
     } finally {
-      setBusy(false)
+      setThinking(false)
     }
   }
 
-  const handleExecute = async () => {
-    if (!preview) return
+  const handleConfirmPending = async () => {
+    if (!pending || thinking) return
     setErrorMsg('')
-    setBusy(true)
+    setThinking(true)
     try {
       const res = await empBridge.executeAiQuery({
-        agent_code: preview.agent_code as AiAgentCode,
-        edition_domain: preview.edition_domain,
-        prompt: preview.redacted_prompt,
-        user_consented: userConsented,
-        child_privacy_acknowledged: childAck,
+        agent_code: pending.preview.agent_code as AiAgentCode,
+        edition_domain: pending.preview.edition_domain,
+        prompt: pending.preview.redacted_prompt,
+        user_consented: true,
+        child_privacy_acknowledged: pending.preview.requires_ec_acknowledgement
+          ? ecConfirmed
+          : false,
       })
-      setResult(res)
-      await loadAi()
-      onNotice(`AI advisory completed (-${res.credits_charged} credits).`)
+      setMessages((prev) => [
+        ...prev,
+        { id: `a-${Date.now()}`, role: 'assistant', text: res.response_text },
+      ])
+      setPending(null)
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'AI execution blocked.')
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Unable to complete your request.'
+      )
     } finally {
-      setBusy(false)
+      setThinking(false)
     }
+  }
+
+  const handleCancelPending = () => {
+    if (!pending) return
+    setPrompt(pending.rawPrompt)
+    setMessages((prev) => prev.filter((m) => m.id !== pending.userMessageId))
+    setPending(null)
+  }
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault()
+    void runSend(prompt, topic)
+  }
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault()
+      void runSend(prompt, topic)
+    }
+  }
+
+  const handleNewChat = () => {
+    setMessages([])
+    setPending(null)
+    setErrorMsg('')
+    setPrompt('')
+  }
+
+  const handleCopy = (id: string, text: string) => {
+    try {
+      void navigator.clipboard?.writeText(text)
+    } catch {
+      // ignore clipboard errors
+    }
+    setCopiedId(id)
+    onNotice('Copied response to clipboard.')
+    setTimeout(() => {
+      setCopiedId((prev) => (prev === id ? null : prev))
+    }, 1800)
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-[var(--color-ink)]">
-            AI Intelligence Assistant (Optional Add-On)
-          </h1>
-          <p className="mt-1 text-xs text-[var(--color-muted)]">
-            6-step privacy-first workflow (AI-001..006): local RBAC check, PII pseudonymisation ([STUDENT_01]), explicit cost consent, and human-review advisory output.
-          </p>
+    <div className="mx-auto flex h-[calc(100vh-140px)] min-h-[540px] max-w-3xl flex-col">
+      {/* Quiet Top Bar */}
+      <div className="flex shrink-0 items-center justify-between py-2">
+        <div className="flex items-center gap-2">
+          <Sparkles className="h-4 w-4 text-[var(--color-accent)]" />
+          <span className="text-sm font-semibold text-[var(--color-ink)]">
+            AI Assistant
+          </span>
+          <span className="rounded-full bg-[var(--color-surface-muted)] px-2 py-0.5 text-[10px] font-medium text-[var(--color-muted)]">
+            Beta
+          </span>
         </div>
 
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--color-accent)]">
-          <Coins className="h-3.5 w-3.5" />
-          {balance?.credits_remaining ?? 0} AI Credits Remaining
-        </span>
+        <div className="flex items-center gap-1.5">
+          {(messages.length > 0 || pending) && (
+            <button
+              type="button"
+              onClick={handleNewChat}
+              disabled={thinking}
+              className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-[var(--color-body)] transition-colors hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>New chat</span>
+            </button>
+          )}
+
+          {onOpenSettings && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              title="AI Assistant Settings"
+              aria-label="Open AI Assistant settings"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-muted)] transition-colors hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)]"
+            >
+              <Settings className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       </div>
 
+      {/* Scrollable Conversation Area */}
+      <div className="flex-1 overflow-y-auto px-2 py-6">
+        {messages.length === 0 && !pending ? (
+          <div className="mx-auto flex h-full max-w-xl flex-col items-center justify-center text-center">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--color-surface-muted)] text-[var(--color-accent)]">
+              <Sparkles className="h-5 w-5" />
+            </div>
+            <h1 className="mt-4 text-xl font-semibold tracking-tight text-[var(--color-ink)]">
+              How can I help today?
+            </h1>
+            <p className="mt-1.5 text-xs text-[var(--color-muted)]">
+              Ask a question, draft a parent message, or summarize school reports.
+            </p>
+
+            <div className="mt-7 grid w-full grid-cols-1 gap-2.5 text-left sm:grid-cols-2">
+              {STARTERS.map((item) => (
+                <button
+                  key={item.title}
+                  type="button"
+                  onClick={() => {
+                    setTopic(item.topic)
+                    void runSend(item.prompt, item.topic)
+                  }}
+                  className="rounded-xl border border-[var(--color-border-subtle)] bg-[var(--color-surface)] px-4 py-3 text-xs font-medium text-[var(--color-ink)] transition-colors hover:border-[var(--color-border)] hover:bg-[var(--color-surface-stripe)]"
+                >
+                  {item.title}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {messages.map((msg) =>
+              msg.role === 'user' ? (
+                <div key={msg.id} className="flex justify-end">
+                  <div className="max-w-[80%] rounded-2xl bg-[#0F2744] px-4 py-2.5 text-[13px] leading-relaxed text-white">
+                    {msg.text}
+                  </div>
+                </div>
+              ) : (
+                <div key={msg.id} className="flex items-start gap-3">
+                  <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--color-surface-muted)] text-[var(--color-accent)]">
+                    <Sparkles className="h-3.5 w-3.5" />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <pre className="whitespace-pre-wrap font-sans text-[13px] leading-relaxed text-[var(--color-ink)]">
+                      {msg.text}
+                    </pre>
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(msg.id, msg.text)}
+                      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-[var(--color-muted)] transition-colors hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)]"
+                    >
+                      {copiedId === msg.id ? (
+                        <>
+                          <Check className="h-3 w-3 text-[#15803D]" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )
+            )}
+
+            {/* Plain-English Confirmation (only shown if enabled in Settings or EC check needed) */}
+            {pending && (
+              <div className="ml-9 max-w-lg rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 text-xs shadow-xs">
+                <p className="font-semibold text-[var(--color-ink)]">Ready to send?</p>
+                <p className="mt-1 leading-relaxed text-[var(--color-muted)]">
+                  Student names and contact details are hidden automatically for your privacy.
+                </p>
+
+                {pending.preview.requires_ec_acknowledgement && !prefs.childPrivacyConfirmed && (
+                  <label className="mt-3 flex cursor-pointer items-start gap-2 text-xs text-[var(--color-ink)]">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={ecConfirmed}
+                      onChange={(e) => setEcConfirmed(e.target.checked)}
+                    />
+                    <span>
+                      Confirm no child health notes, allergies, or photos are included.
+                    </span>
+                  </label>
+                )}
+
+                <div className="mt-3.5 flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    disabled={
+                      thinking ||
+                      (pending.preview.requires_ec_acknowledgement && !ecConfirmed)
+                    }
+                    onClick={() => void handleConfirmPending()}
+                  >
+                    Send
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={thinking}
+                    onClick={handleCancelPending}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {thinking && (
+              <div className="flex items-center gap-3 text-xs text-[var(--color-muted)]">
+                <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--color-surface-muted)] text-[var(--color-accent)]">
+                  <Sparkles className="h-3.5 w-3.5 animate-pulse" />
+                </div>
+                <span>Thinking...</span>
+              </div>
+            )}
+
+            <div ref={endOfChatRef} />
+          </div>
+        )}
+      </div>
+
+      {/* Inline Error Alert */}
       {errorMsg && (
-        <div className="rounded-[var(--radius-md)] border border-red-200 bg-[var(--color-danger-soft)] px-4 py-2.5 text-xs font-medium text-[var(--color-danger)]">
-          {errorMsg}
+        <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-red-200 bg-[var(--color-danger-soft)] px-3.5 py-2 text-xs text-[var(--color-danger)]">
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => setErrorMsg('')}
+            aria-label="Dismiss message"
+            className="rounded p-0.5 hover:bg-red-200/40"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <form onSubmit={handlePrepare} className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5 lg:col-span-8">
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-[var(--color-accent)]" />
-            <h2 className="text-sm font-semibold text-[var(--color-ink)]">
-              Step 1–3: Select Modular Agent, Pseudonymise PII &amp; Estimate Cost
-            </h2>
-          </div>
+      {/* Minimalist Bottom Composer */}
+      <form onSubmit={handleSubmit} className="shrink-0 pt-2 pb-1">
+        <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-2.5 shadow-sm transition-colors focus-within:border-[var(--color-ink)]/35">
+          <textarea
+            rows={2}
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={handleKeyDown}
+            disabled={Boolean(pending) || thinking}
+            placeholder="Message AI Assistant..."
+            className="w-full resize-none bg-transparent text-[13px] text-[var(--color-ink)] placeholder:text-[var(--color-muted)] focus:outline-none disabled:opacity-60"
+          />
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[var(--color-ink)]">Modular AI Agent</label>
-              <select
-                value={agentCode}
-                onChange={(e) => setAgentCode(e.target.value as AiAgentCode)}
-                className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-xs"
-              >
-                {AGENTS.map((a) => (
-                  <option key={a.code} value={a.code}>{a.label}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[var(--color-ink)]">Edition Guardrail Profile</label>
-              <select
-                value={editionDomain}
-                onChange={(e) => setEditionDomain(e.target.value)}
-                className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-xs"
-              >
-                <option value="early_childhood">Early Childhood (Strict Child PII)</option>
-                <option value="primary">Primary (PLE / CBC)</option>
-                <option value="secondary">Secondary (UNEB CBC / UACE)</option>
-                <option value="higher_ed">Higher Education (Senate / CGPA)</option>
-              </select>
-            </div>
-          </div>
+          <div className="mt-1.5 flex items-center justify-between gap-2">
+            <select
+              aria-label="Conversation topic"
+              value={topic}
+              disabled={Boolean(pending) || thinking}
+              onChange={(e) => setTopic(e.target.value as AiAgentCode)}
+              className="h-7 rounded-lg bg-[var(--color-surface-stripe)] px-2.5 text-[11px] font-medium text-[var(--color-body)] focus:outline-none"
+            >
+              {TOPICS.map((t) => (
+                <option key={t.code} value={t.code}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
 
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-[var(--color-ink)]">
-              Question or Drafting Request (Try typing a student name or phone number to see live masking)
-            </label>
-            <textarea
-              required
-              rows={4}
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              placeholder="e.g. Draft a gentle fee balance reminder for Mitchell C. Shay (+256 772 234 890) or summarise Term 2 marks..."
-              className="w-full rounded-[var(--radius-md)] border border-[var(--color-border)] p-3 text-xs text-[var(--color-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]"
-            />
-          </div>
-
-          <Button type="submit" variant="primary" size="sm" disabled={busy}>
-            <ShieldCheck className="h-3.5 w-3.5" />
-            Preview Pseudonymised Payload &amp; Credits
-          </Button>
-
-          {preview && (
-            <div className="space-y-3 rounded-[var(--radius-md)] border border-amber-200 bg-[#FEF3C7]/45 p-4 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-[#92400E]">
-                <span>Step 4: Explicit Consent &amp; Redaction Audit</span>
-                <span>Est. {preview.estimated_credits} credits · {preview.redaction_count} PII item(s) masked</span>
-              </div>
-              <p className="text-[var(--color-body)]">{preview.data_disclosure_summary}</p>
-              <div className="rounded-[var(--radius-sm)] border border-amber-200 bg-[var(--color-surface)] p-3 font-mono text-[11px] text-[var(--color-ink)]">
-                <div>Redacted Prompt: {preview.redacted_prompt}</div>
-              </div>
-
-              <label className="flex items-center gap-2 font-medium text-[var(--color-ink)]">
-                <input
-                  type="checkbox"
-                  checked={userConsented}
-                  onChange={(e) => setUserConsented(e.target.checked)}
-                />
-                I confirm sending ONLY the pseudonymised text above (no bulk student DB).
-              </label>
-
-              {preview.requires_ec_acknowledgement && (
-                <label className="flex items-center gap-2 font-medium text-[var(--color-danger)]">
-                  <input
-                    type="checkbox"
-                    checked={childAck}
-                    onChange={(e) => setChildAck(e.target.checked)}
-                  />
-                  Early Childhood Strict Mode: Confirm no child allergies, health notes, or photos are disclosed.
-                </label>
-              )}
-
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                disabled={busy || !userConsented || (preview.requires_ec_acknowledgement && !childAck)}
-                onClick={() => void handleExecute()}
-              >
-                <RefreshCw className={cn('h-3.5 w-3.5', busy && 'animate-spin')} />
-                Confirm &amp; Generate Advisory
-              </Button>
-            </div>
-          )}
-
-          {result && (
-            <div className="space-y-2 rounded-[var(--radius-md)] border border-emerald-200 bg-[#DCFCE7]/50 p-4 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-[#15803D]">
-                <span className="inline-flex items-center gap-1.5">
-                  <CheckCircle2 className="h-4 w-4" />
-                  AI-Generated Advisory — Human Review Required (AI-006)
-                </span>
-                <span className="font-mono text-[11px]">
-                  {result.model_used} · -{result.credits_charged} credits
-                </span>
-              </div>
-              <pre className="whitespace-pre-wrap rounded-[var(--radius-sm)] border border-emerald-200 bg-[var(--color-surface)] p-3 font-sans text-xs text-[var(--color-ink)]">
-                {result.response_text}
-              </pre>
-            </div>
-          )}
-        </form>
-
-        <div className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5 text-xs lg:col-span-4">
-          <h2 className="text-sm font-semibold text-[var(--color-ink)]">AI Credit Ledger &amp; Spend Cap</h2>
-          <div className="space-y-2 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] p-3.5">
-            <div className="flex justify-between"><span className="text-[var(--color-muted)]">Plan Tier</span><strong>{balance?.package_code ?? 'ai_standard'}</strong></div>
-            <div className="flex justify-between"><span className="text-[var(--color-muted)]">Balance</span><strong className="text-[var(--color-accent)]">{balance?.credits_remaining ?? 0} credits</strong></div>
-            <div className="flex justify-between"><span className="text-[var(--color-muted)]">Monthly Usage</span><strong>{balance?.monthly_credits_used ?? 0} / {balance?.monthly_cap ?? 1000}</strong></div>
-            <p className="pt-1 text-[11px] text-[var(--color-muted)]">
-              Independent add-on pillar. Pausing AI never locks offline school software or exports.
-            </p>
-          </div>
-
-          <div className="space-y-2">
-            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-muted)]">Metadata Audit Ledger</h3>
-            {usage.map((u) => (
-              <div key={u.id} className="flex items-center justify-between rounded-[var(--radius-sm)] border border-[var(--color-border-subtle)] px-3 py-2">
-                <span><strong className="capitalize">{u.agent_code}</strong> ({u.entry_type})</span>
-                <span className="font-mono text-[11px] text-[var(--color-muted)]">-{u.credits_charged} · bal {u.balance_after}</span>
-              </div>
-            ))}
+            <button
+              type="submit"
+              disabled={!prompt.trim() || Boolean(pending) || thinking}
+              aria-label="Send message"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#0F2744] text-white transition-opacity hover:bg-[#193556] disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              <ArrowUp className="h-4 w-4" />
+            </button>
           </div>
         </div>
-      </div>
+
+        <p className="mt-2 text-center text-[11px] text-[var(--color-muted)]">
+          AI can make mistakes. Please review important details before sharing.
+        </p>
+      </form>
     </div>
   )
 }

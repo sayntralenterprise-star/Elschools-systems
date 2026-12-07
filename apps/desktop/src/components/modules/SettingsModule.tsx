@@ -3,6 +3,7 @@ import {
   BookType,
   Building2,
   Code2,
+  Coins,
   Copy,
   Download,
   ExternalLink,
@@ -13,9 +14,11 @@ import {
   Lock,
   Palette,
   Plus,
+  RefreshCw,
   RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
   Upload,
   Wallet,
@@ -46,6 +49,7 @@ import {
   type RadiusStyle,
   type SessionType,
 } from '@/data/schoolPresets'
+import { loadAiPreferences, saveAiPreferences, type AiPreferences } from '@/lib/aiPreferences'
 import { getDefaultErpTaxonomy } from '@/lib/erpTaxonomy'
 import {
   GRADING_PLUGINS,
@@ -68,6 +72,8 @@ import {
   type IdSequenceReset,
 } from '@/lib/studentLifecycle'
 import { cn } from '@/lib/utils'
+import { empBridge } from '@/services/empBridge'
+import type { AiAgentCode, AiBalanceView, AiUsageEntryView } from '@/services/ipc'
 
 export type SettingsTabId =
   | 'branding'
@@ -78,6 +84,7 @@ export type SettingsTabId =
   | 'modules'
   | 'embed'
   | 'roles'
+  | 'ai'
   | 'security'
 
 interface SettingsModuleProps {
@@ -177,6 +184,42 @@ export function SettingsModule({
   const [newPw, setNewPw] = useState('')
   const [confirmPw, setConfirmPw] = useState('')
   const [pwError, setPwError] = useState('')
+
+  // AI Assistant preferences & credit state
+  const [aiPrefs, setAiPrefs] = useState<AiPreferences>(() =>
+    loadAiPreferences(school.id, school.editionScope)
+  )
+  const [aiBalance, setAiBalance] = useState<AiBalanceView | null>(null)
+  const [aiUsage, setAiUsage] = useState<AiUsageEntryView[]>([])
+  const [aiLoading, setAiLoading] = useState(false)
+
+  const loadAiConfigState = async () => {
+    setAiLoading(true)
+    try {
+      const res = await empBridge.getAiState()
+      setAiBalance(res.balance)
+      setAiUsage(res.usage)
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    setAiPrefs(loadAiPreferences(school.id, school.editionScope))
+  }, [school.id, school.editionScope])
+
+  useEffect(() => {
+    if (tab === 'ai') {
+      void loadAiConfigState()
+    }
+  }, [tab])
+
+  const updateAiPrefs = (patch: Partial<AiPreferences>) => {
+    const next = { ...aiPrefs, ...patch }
+    setAiPrefs(next)
+    saveAiPreferences(school.id, next)
+    onNotice('AI Assistant settings saved.')
+  }
 
   useEffect(() => {
     setTab(initialTab)
@@ -442,6 +485,7 @@ export function SettingsModule({
           <TabsTrigger value="modules">Modules ({enabledCount})</TabsTrigger>
           <TabsTrigger value="roles">Roles</TabsTrigger>
           <TabsTrigger value="embed">Multi-School & Embed</TabsTrigger>
+          <TabsTrigger value="ai">AI Assistant</TabsTrigger>
           <TabsTrigger value="security">Security</TabsTrigger>
         </TabsList>
 
@@ -2396,6 +2440,191 @@ export function SettingsModule({
               </Button>
             </form>
           </section>
+        </TabsContent>
+
+        {/* 10. AI Assistant Configuration, Guardrails & Credits */}
+        <TabsContent value="ai" className="mt-4">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            <section className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5 lg:col-span-7">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--color-ink)]">
+                  <Sparkles className="h-4 w-4 text-[var(--color-accent)]" />
+                  AI Behavior &amp; Privacy Guardrails
+                </h2>
+                <span className="rounded-full bg-[var(--color-accent-soft)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--color-accent)]">
+                  Optional Add-On
+                </span>
+              </div>
+
+              <p className="text-xs text-[var(--color-muted)]">
+                Configure defaults and privacy guardrails for the AI Assistant. Student names, phone numbers, and emails are automatically pseudonymised locally before any query is dispatched.
+              </p>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[var(--color-body)]">
+                    Default Modular AI Agent
+                  </label>
+                  <select
+                    value={aiPrefs.defaultAgent}
+                    onChange={(e) =>
+                      updateAiPrefs({ defaultAgent: e.target.value as AiAgentCode })
+                    }
+                    className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-xs"
+                  >
+                    <option value="academic">Academic Analytics</option>
+                    <option value="finance">Finance Insights</option>
+                    <option value="admin">Administration &amp; Ops</option>
+                    <option value="communication">Communication &amp; Translation</option>
+                    <option value="teaching">Teaching &amp; Lesson Prep</option>
+                    <option value="reporting">Executive Reporting</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[var(--color-body)]">
+                    Edition Guardrail Profile
+                  </label>
+                  <select
+                    value={aiPrefs.editionDomain}
+                    onChange={(e) => updateAiPrefs({ editionDomain: e.target.value })}
+                    className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-xs"
+                  >
+                    <option value="early_childhood">Early Childhood (Strict Child PII)</option>
+                    <option value="primary">Primary (PLE / CBC)</option>
+                    <option value="secondary">Secondary (UNEB CBC / UACE)</option>
+                    <option value="higher_ed">Higher Education (Senate / CGPA)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] p-4 text-xs">
+                <label className="flex cursor-pointer items-start gap-2.5">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={aiPrefs.askBeforeSending}
+                    onChange={(e) =>
+                      updateAiPrefs({ askBeforeSending: e.target.checked })
+                    }
+                  />
+                  <div>
+                    <p className="font-semibold text-[var(--color-ink)]">
+                      Confirm before sending each AI message
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">
+                      When enabled, the chat shows an extra confirmation step before submitting. Student names and contacts are always masked automatically either way.
+                    </p>
+                  </div>
+                </label>
+
+                <label className="flex cursor-pointer items-start gap-2.5 border-t border-[var(--color-border-subtle)] pt-3">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={aiPrefs.childPrivacyConfirmed}
+                    onChange={(e) =>
+                      updateAiPrefs({ childPrivacyConfirmed: e.target.checked })
+                    }
+                  />
+                  <div>
+                    <p className="font-semibold text-[var(--color-ink)]">
+                      Early Childhood child-privacy acknowledgement
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">
+                      Confirm institutional policy that child health notes, allergies, or photos are never shared with AI queries.
+                    </p>
+                  </div>
+                </label>
+              </div>
+            </section>
+
+            <section className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5 text-xs lg:col-span-5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--color-ink)]">
+                  <Coins className="h-4 w-4 text-[var(--color-accent)]" />
+                  AI Credit Ledger &amp; Audit
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => void loadAiConfigState()}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--color-accent)] hover:underline"
+                >
+                  <RefreshCw className={cn('h-3 w-3', aiLoading && 'animate-spin')} />
+                  Refresh
+                </button>
+              </div>
+
+              <div className="space-y-2 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] p-3.5">
+                <div className="flex justify-between">
+                  <span className="text-[var(--color-muted)]">Plan Tier</span>
+                  <strong className="font-mono">{aiBalance?.package_code ?? 'ai_standard'}</strong>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[var(--color-muted)]">Available Balance</span>
+                  <strong className="text-[var(--color-accent)]">
+                    {aiBalance?.credits_remaining ?? 0} credits
+                  </strong>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[var(--color-muted)]">Monthly Usage</span>
+                  <strong>
+                    {aiBalance?.monthly_credits_used ?? 0} / {aiBalance?.monthly_cap ?? 1000}
+                  </strong>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-border-subtle)]">
+                  <div
+                    className="h-full rounded-full bg-[var(--color-accent)] transition-all"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.round(
+                          ((aiBalance?.monthly_credits_used ?? 0) /
+                            Math.max(1, aiBalance?.monthly_cap ?? 1000)) *
+                            100
+                        )
+                      )}%`,
+                    }}
+                  />
+                </div>
+                <p className="pt-1 text-[11px] text-[var(--color-muted)]">
+                  Independent add-on pillar. Pausing AI never locks offline school software or exports.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-muted)]">
+                  Metadata Audit Ledger ({aiUsage.length})
+                </h3>
+                <div className="max-h-48 space-y-1.5 overflow-y-auto">
+                  {aiUsage.length === 0 ? (
+                    <p className="py-3 text-center text-[11px] text-[var(--color-muted)]">
+                      No AI queries logged yet.
+                    </p>
+                  ) : (
+                    aiUsage.map((u) => (
+                      <div
+                        key={u.id}
+                        className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--color-border-subtle)] px-3 py-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-[var(--color-ink)]">
+                            <span className="capitalize">{u.agent_code}</span> ({u.entry_type})
+                          </p>
+                          <p className="truncate font-mono text-[10px] text-[var(--color-muted)]">
+                            {u.occurred_at}
+                          </p>
+                        </div>
+                        <span className="shrink-0 font-mono text-[11px] text-[var(--color-muted)]">
+                          -{u.credits_charged} · bal {u.balance_after}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </section>
+          </div>
         </TabsContent>
       </Tabs>
 

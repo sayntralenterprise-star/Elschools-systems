@@ -10,6 +10,7 @@ import {
   Minus,
   Search,
   Settings,
+  Sparkles,
   Square,
   User,
   X,
@@ -129,7 +130,7 @@ function getPrimaryMenuForNav(navId: SidebarItemId): string | null {
   }
   if (navId === 'fees-collection') return 'finance'
   if (navId === 'staff-hr') return 'teachers'
-  if (navId === 'reports' || navId === 'ai-assistant') return 'reports'
+  if (navId === 'reports') return 'reports'
   return null
 }
 
@@ -1129,6 +1130,29 @@ export function DesktopChrome({
               </div>
             )
           })}
+
+          {isNavEnabled('ai-assistant') && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpenMenuId(null)
+                setRemindersOpen(false)
+                onNavigate('ai-assistant')
+              }}
+              title="AI Intelligence Assistant"
+              aria-label="Open AI Intelligence Assistant"
+              aria-current={activeNav === 'ai-assistant' ? 'page' : undefined}
+              className={cn(
+                'inline-flex items-center gap-1 rounded-[4px] px-2 py-1 text-[12px] leading-none transition-colors',
+                activeNav === 'ai-assistant'
+                  ? 'bg-[#E5EDF8]/80 font-medium text-[#0F2744] underline decoration-[#2563EB] decoration-2 underline-offset-[5px]'
+                  : 'text-[#1F2937] hover:bg-[#E5E9F0]'
+              )}
+            >
+              <Sparkles className="h-3 w-3 shrink-0 text-[var(--color-accent)]" aria-hidden="true" />
+              <span>AI</span>
+            </button>
+          )}
           </nav>
         </div>
 
