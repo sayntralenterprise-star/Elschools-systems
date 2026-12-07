@@ -25,6 +25,7 @@ import {
   resolveEffectiveGradingPlugin,
 } from '@/lib/erpTaxonomy'
 import { GRADING_PLUGINS, type GradingPlugin } from '@/lib/gradingEngine'
+import { normalizePromotionPolicy } from '@/lib/promotionEngine'
 import {
   getDefaultPoliciesForInstitution,
   getEnrollmentPeriods,
@@ -183,6 +184,10 @@ function normalizeTenant(raw: Partial<SchoolTenantConfig>): SchoolTenantConfig {
           : taxDefaults.behaviourCategories,
     },
     customGradeBands: Array.isArray(raw.customGradeBands) ? raw.customGradeBands : undefined,
+    promotionPolicy: normalizePromotionPolicy(
+      raw.promotionPolicy,
+      raw.passMark ?? DEFAULT_TENANT.passMark
+    ),
   }
 }
 

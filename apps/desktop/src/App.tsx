@@ -1010,6 +1010,7 @@ export function App() {
         return (
           <ExamsModule
             students={students}
+            academicRecords={academicRecords}
             onPromoteStudent={(id, nextClass) => handlePromoteStudent(id, nextClass)}
             onOpenGradeSettings={() => navigateTo('website-setting', { settingsTab: 'academic' })}
             onNavigateHome={() => setActiveNav('dashboard')}

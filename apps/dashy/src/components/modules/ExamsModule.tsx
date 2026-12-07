@@ -1,15 +1,19 @@
 import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
 import {
+  AlertTriangle,
   ArrowUpRight,
   Award,
+  Ban,
   CheckCircle2,
   Download,
   FileSpreadsheet,
   Lock,
   Plus,
   Printer,
+  RotateCcw,
   Save,
   Search,
+  ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
   Trash2,
@@ -32,17 +36,18 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
+import { SegmentedBreakdownCard } from '@/components/ui/overview-charts'
 import { ExportFormatMenu } from '@/components/ui/export-menu'
 import { IconActionTooltipButton, TableRowActions } from '@/components/ui/row-actions'
-import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
+import { ModuleHeader, SurfaceCard, SurfaceCardHeader } from '@/components/ui/surface-card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useSchoolConfig } from '@/context/SchoolConfigContext'
 import {
   INITIAL_MARKS,
+  type AcademicTermRecord,
   type ManagedStudent,
   type StudentMarkRow,
 } from '@/data/mockSchoolCore'
-import { getNextProgressionLevel } from '@/lib/erpTaxonomy'
 import {
   UGANDA_DRAFT_RULE_PACKS,
   computeRowTotal,
@@ -53,11 +58,19 @@ import {
   type ExportFormat,
   type ExportSection,
 } from '@/lib/exportEngine'
+import {
+  computePromotionAnalytics,
+  evaluateLearnerPromotions,
+  normalizePromotionPolicy,
+  type LearnerPromotionEvaluation,
+  type PromotionStanding,
+} from '@/lib/promotionEngine'
 import { cn } from '@/lib/utils'
 import { empBridge } from '@/services/empBridge'
 
 interface ExamsModuleProps {
   students?: ManagedStudent[]
+  academicRecords?: AcademicTermRecord[]
   onPromoteStudent?: (id: string, nextClass: string) => void
   onOpenGradeSettings?: () => void
   onNavigateHome?: () => void
@@ -100,6 +113,7 @@ function buildCsvRowValues(line: string): string[] {
 
 export function ExamsModule({
   students = [],
+  academicRecords = [],
   onPromoteStudent,
   onOpenGradeSettings,
   onNavigateHome,
@@ -120,8 +134,23 @@ export function ExamsModule({
 
   // Promotion tab state
   const [promoClassFilter, setPromoClassFilter] = useState<string>('ALL')
+  const [promoStandingFilter, setPromoStandingFilter] = useState<'ALL' | PromotionStanding>('ALL')
   const [promoSearch, setPromoSearch] = useState('')
   const [selectedPromoIds, setSelectedPromoIds] = useState<string[]>([])
+  const [promotedIds, setPromotedIds] = useState<string[]>([])
+  const [probationIds, setProbationIds] = useState<string[]>([])
+
+  // Promotion Rules Modal state
+  const effectivePolicy = useMemo(
+    () => normalizePromotionPolicy(school.promotionPolicy, passMark),
+    [school.promotionPolicy, passMark]
+  )
+  const [rulesModalOpen, setRulesModalOpen] = useState(false)
+  const [draftPassMark, setDraftPassMark] = useState(effectivePolicy.minAverageScore)
+  const [draftProbationMin, setDraftProbationMin] = useState(effectivePolicy.probationMinScore)
+  const [draftMinAttendance, setDraftMinAttendance] = useState(effectivePolicy.minAttendanceRate)
+  const [draftMaxFails, setDraftMaxFails] = useState(effectivePolicy.maxFailedSubjects)
+  const [draftRequireFees, setDraftRequireFees] = useState(effectivePolicy.requireFeesCleared)
 
   // Upload Marks CSV Modal
   const [uploadOpen, setUploadOpen] = useState(false)
@@ -572,22 +601,6 @@ export function ExamsModule({
     onNotice(`Exported marksheet (${res.formatLabel}).`)
   }
 
-  // Helpers for per-learner average computation
-  const getLearnerMarkSummary = (learnerId: string) => {
-    const rows = marks.filter((m) => m.studentId === learnerId)
-    const present = rows.filter((m) => !m.absent)
-    const avg =
-      present.length > 0
-        ? Math.round(
-            present.reduce(
-              (acc, m) => acc + computeRowTotal(m.scores, m, schema, m.absent).total,
-              0
-            ) / present.length
-          )
-        : null
-    return { rows, avg }
-  }
-
   const selectedReportLearner = reportLearnerOptions.find((l) => l.id === selectedStudentId)
   const reportMarks = marks.filter((m) => m.studentId === selectedStudentId)
   const presentReportMarks = reportMarks.filter((m) => !m.absent)
@@ -698,53 +711,170 @@ export function ExamsModule({
     onNotice(`Exported ${targets.length} report card(s) (${res.formatLabel}).`)
   }
 
-  // Promotion tab filtering & batch actions
-  const activeStudents = useMemo(() => {
-    const q = promoSearch.trim().toLowerCase()
-    return students
-      .filter((s) => s.status === 'Active')
-      .filter((s) => promoClassFilter === 'ALL' || s.classLevel === promoClassFilter)
-      .filter(
-        (s) =>
-          !q ||
-          s.name.toLowerCase().includes(q) ||
-          s.studentNumber.toLowerCase().includes(q) ||
-          s.classLevel.toLowerCase().includes(q)
-      )
-  }, [students, promoClassFilter, promoSearch])
-
-  const eligibleStudents = useMemo(
+  // Promotion eligibility, analytics & rule-driven actions
+  const allEvaluations = useMemo(
     () =>
-      activeStudents.filter((st) => {
-        const { avg } = getLearnerMarkSummary(st.id)
-        return avg === null || avg >= passMark
+      evaluateLearnerPromotions({
+        students,
+        marks,
+        academicRecords,
+        schema,
+        classLevels: school.classLevels,
+        policy: effectivePolicy,
+        promotedIds: new Set(promotedIds),
+        probationIds: new Set(probationIds),
       }),
-    [activeStudents, marks, passMark]
+    [students, marks, academicRecords, schema, school.classLevels, effectivePolicy, promotedIds, probationIds]
   )
+
+  const promotionAnalytics = useMemo(
+    () => computePromotionAnalytics(allEvaluations),
+    [allEvaluations]
+  )
+
+  const filteredEvaluations = useMemo(() => {
+    const q = promoSearch.trim().toLowerCase()
+    return allEvaluations.filter((ev) => {
+      if (promoClassFilter !== 'ALL' && ev.student.classLevel !== promoClassFilter) return false
+      if (promoStandingFilter !== 'ALL' && ev.standing !== promoStandingFilter) return false
+      if (!q) return true
+      return (
+        ev.student.name.toLowerCase().includes(q) ||
+        ev.student.studentNumber.toLowerCase().includes(q) ||
+        ev.student.classLevel.toLowerCase().includes(q)
+      )
+    })
+  }, [allEvaluations, promoClassFilter, promoStandingFilter, promoSearch])
+
+  const worthyEvaluations = useMemo(
+    () => filteredEvaluations.filter((ev) => ev.standing === 'Eligible'),
+    [filteredEvaluations]
+  )
+
+  const promoteSingleEvaluation = (ev: LearnerPromotionEvaluation) => {
+    if (!onPromoteStudent) return
+    onPromoteStudent(ev.student.id, ev.nextClass)
+    setPromotedIds((prev) => Array.from(new Set([...prev, ev.student.id])))
+    setProbationIds((prev) => prev.filter((id) => id !== ev.student.id))
+  }
 
   const handleBatchPromoteSelected = () => {
     if (!onPromoteStudent || selectedPromoIds.length === 0) return
-    let count = 0
-    for (const st of activeStudents) {
-      if (!selectedPromoIds.includes(st.id)) continue
-      const nextClass = getNextProgressionLevel(st.classLevel, school.classLevels)
-      onPromoteStudent(st.id, nextClass)
-      count++
-    }
+    const targets = filteredEvaluations.filter((ev) => selectedPromoIds.includes(ev.student.id))
+    targets.forEach((ev) => onPromoteStudent(ev.student.id, ev.nextClass))
+    const ids = targets.map((t) => t.student.id)
+    setPromotedIds((prev) => Array.from(new Set([...prev, ...ids])))
+    setProbationIds((prev) => prev.filter((id) => !ids.includes(id)))
     setSelectedPromoIds([])
-    onNotice(`Promoted ${count} selected ${terms.learnerPlural.toLowerCase()}.`)
+    onNotice(`Promoted ${targets.length} selected ${terms.learnerPlural.toLowerCase()}.`)
   }
 
-  const handlePromoteAllEligible = () => {
-    if (!onPromoteStudent || eligibleStudents.length === 0) return
-    for (const st of eligibleStudents) {
-      const nextClass = getNextProgressionLevel(st.classLevel, school.classLevels)
-      onPromoteStudent(st.id, nextClass)
-    }
+  const handleBatchProbationSelected = () => {
+    if (selectedPromoIds.length === 0) return
+    const ids = [...selectedPromoIds]
+    setProbationIds((prev) => Array.from(new Set([...prev, ...ids])))
+    setPromotedIds((prev) => prev.filter((id) => !ids.includes(id)))
+    setSelectedPromoIds([])
+    onNotice(`Placed ${ids.length} selected ${terms.learnerPlural.toLowerCase()} on Probation.`)
+  }
+
+  const handlePromoteAllWorthy = () => {
+    if (!onPromoteStudent || worthyEvaluations.length === 0) return
+    worthyEvaluations.forEach((ev) => onPromoteStudent(ev.student.id, ev.nextClass))
+    const ids = worthyEvaluations.map((w) => w.student.id)
+    setPromotedIds((prev) => Array.from(new Set([...prev, ...ids])))
+    setProbationIds((prev) => prev.filter((id) => !ids.includes(id)))
     setSelectedPromoIds([])
     onNotice(
-      `Promoted ${eligibleStudents.length} eligible ${terms.learnerPlural.toLowerCase()} (≥${passMark}% pass mark).`
+      `Promoted ${worthyEvaluations.length} worthy ${terms.learnerPlural.toLowerCase()} meeting configured rules.`
     )
+  }
+
+  const openRulesModal = () => {
+    setDraftPassMark(effectivePolicy.minAverageScore)
+    setDraftProbationMin(effectivePolicy.probationMinScore)
+    setDraftMinAttendance(effectivePolicy.minAttendanceRate)
+    setDraftMaxFails(effectivePolicy.maxFailedSubjects)
+    setDraftRequireFees(effectivePolicy.requireFeesCleared)
+    setRulesModalOpen(true)
+  }
+
+  const handleSavePromotionRules = (e: FormEvent) => {
+    e.preventDefault()
+    const normalized = normalizePromotionPolicy(
+      {
+        minAverageScore: draftPassMark,
+        probationMinScore: Math.min(draftPassMark, draftProbationMin),
+        minAttendanceRate: draftMinAttendance,
+        maxFailedSubjects: draftMaxFails,
+        requireFeesCleared: draftRequireFees,
+      },
+      draftPassMark
+    )
+    updateSchool({
+      passMark: normalized.minAverageScore,
+      promotionPolicy: normalized,
+    })
+    setRulesModalOpen(false)
+    onNotice(
+      `Updated promotion rules: Pass ≥ ${normalized.minAverageScore}%, Probation ≥ ${normalized.probationMinScore}%, Attendance ≥ ${normalized.minAttendanceRate}%.`
+    )
+  }
+
+  const handleExportPromotionAnalytics = (format: ExportFormat) => {
+    const res = exportDocument(
+      {
+        filenameBase: `${school.id}-promotion-analytics`,
+        title: `${school.schoolName} — ${terms.learnerSingular} Promotion & Eligibility Report`,
+        subtitle: `${school.currentSession} · Pass ≥ ${effectivePolicy.minAverageScore}% · Probation ≥ ${effectivePolicy.probationMinScore}% · Attendance ≥ ${effectivePolicy.minAttendanceRate}%`,
+        sheetName: 'Promotion Analytics',
+        orientation: 'landscape',
+        sections: [
+          {
+            heading: 'Promotion Analytics Summary',
+            meta: [
+              { label: 'Total Evaluated', value: String(promotionAnalytics.totalEvaluated) },
+              { label: 'Max Failed Subjects', value: String(effectivePolicy.maxFailedSubjects) },
+              { label: 'Fee Hold Check', value: effectivePolicy.requireFeesCleared ? 'Enabled' : 'Disabled' },
+            ],
+            headers: ['Standing', 'Count', 'Share (%)'],
+            rows: [
+              ['Worthy / Eligible', promotionAnalytics.eligibleCount, `${promotionAnalytics.eligibleRate}%`],
+              ['Promoted', promotionAnalytics.promotedCount, `${promotionAnalytics.promotedRate}%`],
+              ['Probation', promotionAnalytics.probationCount, `${promotionAnalytics.probationRate}%`],
+              ['Not Eligible', promotionAnalytics.notEligibleCount, `${promotionAnalytics.notEligibleRate}%`],
+            ],
+          },
+          {
+            heading: `${terms.learnerSingular} Eligibility & Standings`,
+            headers: [
+              'ID',
+              terms.learnerSingular,
+              `Current ${terms.cohortSingular}`,
+              `Next ${terms.cohortSingular}`,
+              'Avg %',
+              'Attendance %',
+              'Failed Units',
+              'Standing',
+              'Evaluation Notes',
+            ],
+            rows: filteredEvaluations.map((ev) => [
+              ev.student.studentNumber,
+              ev.student.name,
+              ev.student.classLevel,
+              ev.nextClass,
+              `${ev.averageScore}%`,
+              `${ev.attendanceRate}%`,
+              ev.failedSubjectsCount,
+              ev.standing,
+              ev.reasons.join('; '),
+            ]),
+          },
+        ],
+      },
+      format
+    )
+    onNotice(`Exported promotion analytics (${res.formatLabel}).`)
   }
 
   return (
@@ -1196,11 +1326,145 @@ export function ExamsModule({
           </SurfaceCard>
         </TabsContent>
 
-        <TabsContent value="promotion" className="mt-4">
+        <TabsContent value="promotion" className="mt-4 space-y-4">
+          {/* Promotion Analytics KPIs */}
+          <KpiCardGrid ariaLabel="Promotion eligibility analytics">
+            <KpiCard
+              label="Worthy / Eligible"
+              value={promotionAnalytics.eligibleCount}
+              icon={CheckCircle2}
+              tone="emerald"
+              onClick={() =>
+                setPromoStandingFilter((prev) => (prev === 'Eligible' ? 'ALL' : 'Eligible'))
+              }
+            />
+            <KpiCard
+              label="Promoted"
+              value={promotionAnalytics.promotedCount}
+              icon={ArrowUpRight}
+              tone="blue"
+              onClick={() =>
+                setPromoStandingFilter((prev) => (prev === 'Promoted' ? 'ALL' : 'Promoted'))
+              }
+            />
+            <KpiCard
+              label="Probation"
+              value={promotionAnalytics.probationCount}
+              icon={AlertTriangle}
+              tone="amber"
+              onClick={() =>
+                setPromoStandingFilter((prev) => (prev === 'Probation' ? 'ALL' : 'Probation'))
+              }
+            />
+            <KpiCard
+              label="Not Eligible"
+              value={promotionAnalytics.notEligibleCount}
+              icon={Ban}
+              tone="rose"
+              onClick={() =>
+                setPromoStandingFilter((prev) => (prev === 'Not Eligible' ? 'ALL' : 'Not Eligible'))
+              }
+            />
+          </KpiCardGrid>
+
+          {/* Analytics Breakdown + Configured Rules */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <SegmentedBreakdownCard
+              className="lg:col-span-5"
+              title="Promotion Standing Mix"
+              items={[
+                {
+                  name: `Worthy / Eligible (${promotionAnalytics.eligibleCount})`,
+                  percent: promotionAnalytics.eligibleRate,
+                  color: '#16A34A',
+                },
+                {
+                  name: `Promoted (${promotionAnalytics.promotedCount})`,
+                  percent: promotionAnalytics.promotedRate,
+                  color: '#2563EB',
+                },
+                {
+                  name: `Probation (${promotionAnalytics.probationCount})`,
+                  percent: promotionAnalytics.probationRate,
+                  color: '#F59E0B',
+                },
+                {
+                  name: `Not Eligible (${promotionAnalytics.notEligibleCount})`,
+                  percent: promotionAnalytics.notEligibleRate,
+                  color: '#EF4444',
+                },
+              ]}
+            />
+
+            <SurfaceCard as="section" className="space-y-3 lg:col-span-7">
+              <SurfaceCardHeader
+                title="Configured Rules & Class Readiness"
+                action={
+                  <Button type="button" size="sm" variant="outline" onClick={openRulesModal}>
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    Configure Rules
+                  </Button>
+                }
+              />
+
+              <div className="flex flex-wrap gap-1.5 text-[11px]">
+                <span className="rounded-full bg-[#DCFCE7] px-2.5 py-0.5 font-semibold text-[#15803D]">
+                  Pass ≥ {effectivePolicy.minAverageScore}%
+                </span>
+                <span className="rounded-full bg-[#FEF3C7] px-2.5 py-0.5 font-semibold text-[#B45309]">
+                  Probation ≥ {effectivePolicy.probationMinScore}%
+                </span>
+                <span className="rounded-full bg-[var(--color-accent-soft)] px-2.5 py-0.5 font-semibold text-[var(--color-accent)]">
+                  Attendance ≥ {effectivePolicy.minAttendanceRate}%
+                </span>
+                <span className="rounded-full bg-[var(--color-surface-muted)] px-2.5 py-0.5 font-medium text-[var(--color-body)]">
+                  Max Fails ≤ {effectivePolicy.maxFailedSubjects}
+                </span>
+                {effectivePolicy.requireFeesCleared && (
+                  <span className="rounded-full bg-[#FEE2E2] px-2.5 py-0.5 font-semibold text-[#B91C1C]">
+                    Fees Cleared Required
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-2 pt-1">
+                {promotionAnalytics.byClass.map((cls) => {
+                  const readyPct =
+                    cls.total > 0
+                      ? Math.round(((cls.eligible + cls.promoted) / cls.total) * 100)
+                      : 0
+                  return (
+                    <div key={cls.classLevel} className="space-y-1 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-[var(--color-ink)]">
+                          {cls.classLevel} · Avg {cls.averageScore}%
+                        </span>
+                        <span className="text-[11px] text-[var(--color-muted)]">
+                          {cls.eligible} worthy · {cls.promoted} promoted · {cls.probation} probation
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-surface-muted)]">
+                        <div
+                          className="h-full rounded-full bg-[var(--color-accent)]"
+                          style={{ width: `${readyPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  )
+                })}
+                {promotionAnalytics.byClass.length === 0 && (
+                  <p className="py-4 text-center text-xs text-[var(--color-muted)]">
+                    No active {terms.learnerPlural.toLowerCase()} to analyze.
+                  </p>
+                )}
+              </div>
+            </SurfaceCard>
+          </div>
+
           <SurfaceCard as="section" className="space-y-4">
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <div className="flex flex-wrap items-center gap-2">
-                <div className="relative w-56">
+                <div className="relative w-52">
                   <Search
                     className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-muted)]"
                     aria-hidden="true"
@@ -1226,32 +1490,80 @@ export function ExamsModule({
                     </option>
                   ))}
                 </select>
+                <select
+                  aria-label="Filter promotion list by standing"
+                  value={promoStandingFilter}
+                  onChange={(e) => setPromoStandingFilter(e.target.value as 'ALL' | PromotionStanding)}
+                  className="h-8 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 text-xs font-medium"
+                >
+                  <option value="ALL">All Standings</option>
+                  <option value="Eligible">Worthy / Eligible</option>
+                  <option value="Promoted">Promoted</option>
+                  <option value="Probation">Probation</option>
+                  <option value="Not Eligible">Not Eligible</option>
+                </select>
               </div>
 
-              {onPromoteStudent && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={selectedPromoIds.length === 0}
-                    onClick={handleBatchPromoteSelected}
-                  >
-                    <ArrowUpRight className="h-3.5 w-3.5" />
-                    Promote Selected ({selectedPromoIds.length})
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="primary"
-                    disabled={eligibleStudents.length === 0}
-                    onClick={handlePromoteAllEligible}
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    Promote All Eligible ({eligibleStudents.length})
-                  </Button>
-                </div>
-              )}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <IconActionTooltipButton
+                  label="Configure Promotion Rules"
+                  icon={SlidersHorizontal}
+                  tone="secondary"
+                  onClick={openRulesModal}
+                />
+                <ExportFormatMenu
+                  variant="icon"
+                  tooltip="Export Promotion Analytics (PDF, Word, Excel, CSV)"
+                  onExport={handleExportPromotionAnalytics}
+                />
+                <TableRowActions
+                  menuLabel="Batch Promotion Actions"
+                  actions={[
+                    ...(onPromoteStudent
+                      ? [
+                          {
+                            id: 'batch-promote',
+                            label: `Promote Selected (${selectedPromoIds.length})`,
+                            icon: ArrowUpRight,
+                            tone: 'primary' as const,
+                            disabled: selectedPromoIds.length === 0,
+                            inMenu: true,
+                            onClick: handleBatchPromoteSelected,
+                          },
+                        ]
+                      : []),
+                    {
+                      id: 'batch-probation',
+                      label: `Place Selected on Probation (${selectedPromoIds.length})`,
+                      icon: ShieldAlert,
+                      tone: 'secondary',
+                      disabled: selectedPromoIds.length === 0,
+                      inMenu: true,
+                      onClick: handleBatchProbationSelected,
+                    },
+                  ]}
+                />
+
+                {onPromoteStudent && (
+                  <>
+                    <span
+                      className="mx-1 h-5 w-px bg-[var(--color-border-subtle)]"
+                      aria-hidden="true"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="primary"
+                      className="h-8 px-3.5 text-xs"
+                      disabled={worthyEvaluations.length === 0}
+                      onClick={handlePromoteAllWorthy}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Promote All Worthy ({worthyEvaluations.length})
+                    </Button>
+                  </>
+                )}
+              </div>
             </div>
 
             <DataTableShell>
@@ -1262,12 +1574,12 @@ export function ExamsModule({
                       type="checkbox"
                       aria-label={`Select all visible ${terms.learnerPlural.toLowerCase()}`}
                       checked={
-                        activeStudents.length > 0 &&
-                        activeStudents.every((s) => selectedPromoIds.includes(s.id))
+                        filteredEvaluations.length > 0 &&
+                        filteredEvaluations.every((ev) => selectedPromoIds.includes(ev.student.id))
                       }
                       onChange={(e) => {
                         if (e.target.checked) {
-                          setSelectedPromoIds(activeStudents.map((s) => s.id))
+                          setSelectedPromoIds(filteredEvaluations.map((ev) => ev.student.id))
                         } else {
                           setSelectedPromoIds([])
                         }
@@ -1275,91 +1587,131 @@ export function ExamsModule({
                     />
                   </DataTableTh>
                   <DataTableTh>{terms.learnerSingular}</DataTableTh>
-                  <DataTableTh>Current {terms.cohortSingular}</DataTableTh>
-                  <DataTableTh>Performance / Eligibility</DataTableTh>
-                  <DataTableTh>Next {terms.cohortSingular}</DataTableTh>
+                  <DataTableTh>Progression Path</DataTableTh>
+                  <DataTableTh>Metrics</DataTableTh>
+                  <DataTableTh>Standing &amp; Rule Evaluation</DataTableTh>
                   <DataTableTh align="right">Actions</DataTableTh>
                 </DataTableHead>
                 <tbody>
-                  {activeStudents.map((st) => {
-                    const nextClass = getNextProgressionLevel(st.classLevel, school.classLevels)
-                    const { avg } = getLearnerMarkSummary(st.id)
-                    const isEligible = avg === null || avg >= passMark
-                    const checked = selectedPromoIds.includes(st.id)
+                  {filteredEvaluations.map((ev) => {
+                    const checked = selectedPromoIds.includes(ev.student.id)
+                    const isProbationOverride = probationIds.includes(ev.student.id)
 
                     return (
-                      <DataTableRow key={st.id}>
+                      <DataTableRow key={ev.student.id}>
                         <td className="px-3 py-3">
                           <input
                             type="checkbox"
-                            aria-label={`Select ${st.name}`}
+                            aria-label={`Select ${ev.student.name}`}
                             checked={checked}
                             onChange={(e) => {
                               if (e.target.checked) {
-                                setSelectedPromoIds((prev) => [...prev, st.id])
+                                setSelectedPromoIds((prev) => [...prev, ev.student.id])
                               } else {
-                                setSelectedPromoIds((prev) => prev.filter((id) => id !== st.id))
+                                setSelectedPromoIds((prev) =>
+                                  prev.filter((id) => id !== ev.student.id)
+                                )
                               }
                             }}
                           />
                         </td>
                         <td className="px-3 py-3">
-                          <p className="font-semibold text-[var(--color-ink)]">{st.name}</p>
+                          <p className="font-semibold text-[var(--color-ink)]">{ev.student.name}</p>
                           <p className="font-mono text-[11px] text-[var(--color-muted)]">
-                            {st.studentNumber}
+                            {ev.student.studentNumber}
                           </p>
                         </td>
-                        <td className="px-3 py-3 text-[var(--color-body)]">
-                          {st.classLevel} · {st.stream}
+                        <td className="px-3 py-3">
+                          <p className="text-[var(--color-body)]">
+                            {ev.student.classLevel} · {ev.student.stream}
+                          </p>
+                          <p className="text-[11px] font-medium text-[var(--color-accent)]">
+                            → {ev.nextClass}
+                          </p>
+                        </td>
+                        <td className="px-3 py-3 tabular-nums">
+                          <p className="font-semibold text-[var(--color-ink)]">
+                            Avg {ev.averageScore}% · Att {ev.attendanceRate}%
+                          </p>
+                          <p className="text-[11px] text-[var(--color-muted)]">
+                            {ev.failedSubjectsCount} fail{ev.failedSubjectsCount === 1 ? '' : 's'}
+                            {ev.hasFeeHold ? ' · Fee hold' : ''}
+                          </p>
                         </td>
                         <td className="px-3 py-3">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-semibold tabular-nums text-[var(--color-ink)]">
-                              {avg !== null ? `${avg}%` : `GPA ${st.gpa}`}
-                            </span>
-                            <span
-                              className={cn(
-                                'rounded-full px-2 py-0.5 text-[10px] font-semibold',
-                                isEligible
-                                  ? 'bg-[#DCFCE7] text-[#15803D]'
-                                  : 'bg-[#FEF3C7] text-[#B45309]'
-                              )}
-                            >
-                              {isEligible ? 'Eligible' : 'Academic Review'}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="px-3 py-3 font-medium text-[var(--color-accent)]">
-                          {nextClass}
+                          <span
+                            className={cn(
+                              'inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-semibold',
+                              ev.standing === 'Eligible' && 'bg-[#DCFCE7] text-[#15803D]',
+                              ev.standing === 'Promoted' && 'bg-[#DBEAFE] text-[#1D4ED8]',
+                              ev.standing === 'Probation' && 'bg-[#FEF3C7] text-[#B45309]',
+                              ev.standing === 'Not Eligible' && 'bg-[#FEE2E2] text-[#B91C1C]'
+                            )}
+                          >
+                            {ev.standing === 'Eligible' ? 'Worthy / Eligible' : ev.standing}
+                          </span>
+                          <p className="mt-1 max-w-[240px] text-[11px] text-[var(--color-muted)]">
+                            {ev.reasons.join(' · ')}
+                          </p>
                         </td>
                         <td className="px-3 py-3 text-right">
-                          {onPromoteStudent ? (
-                            <TableRowActions
-                              menuLabel={`Promotion actions for ${st.name}`}
-                              actions={[
-                                {
-                                  id: 'promote',
-                                  label: `Promote to ${nextClass}`,
-                                  icon: ArrowUpRight,
-                                  tone: 'primary',
-                                  onClick: () => {
-                                    onPromoteStudent(st.id, nextClass)
-                                    onNotice(`Promoted ${st.name} to ${nextClass}.`)
+                          <TableRowActions
+                            menuLabel={`Promotion actions for ${ev.student.name}`}
+                            actions={[
+                              ...(onPromoteStudent && ev.standing !== 'Promoted'
+                                ? [
+                                    {
+                                      id: 'promote',
+                                      label: `Promote to ${ev.nextClass}`,
+                                      icon: ArrowUpRight,
+                                      tone: 'primary' as const,
+                                      onClick: () => {
+                                        promoteSingleEvaluation(ev)
+                                        onNotice(`Promoted ${ev.student.name} to ${ev.nextClass}.`)
+                                      },
+                                    },
+                                  ]
+                                : []),
+                              isProbationOverride
+                                ? {
+                                    id: 'clear-probation',
+                                    label: 'Clear Manual Probation',
+                                    icon: RotateCcw,
+                                    tone: 'secondary',
+                                    inMenu: true,
+                                    onClick: () => {
+                                      setProbationIds((prev) =>
+                                        prev.filter((id) => id !== ev.student.id)
+                                      )
+                                      onNotice(`Cleared manual probation for ${ev.student.name}.`)
+                                    },
+                                  }
+                                : {
+                                    id: 'set-probation',
+                                    label: 'Place on Probation',
+                                    icon: ShieldAlert,
+                                    tone: 'secondary',
+                                    inMenu: true,
+                                    onClick: () => {
+                                      setProbationIds((prev) =>
+                                        Array.from(new Set([...prev, ev.student.id]))
+                                      )
+                                      setPromotedIds((prev) =>
+                                        prev.filter((id) => id !== ev.student.id)
+                                      )
+                                      onNotice(`Placed ${ev.student.name} on academic probation.`)
+                                    },
                                   },
-                                },
-                              ]}
-                            />
-                          ) : (
-                            <span className="text-[11px] text-[var(--color-muted)]">—</span>
-                          )}
+                            ]}
+                          />
                         </td>
                       </DataTableRow>
                     )
                   })}
-                  {activeStudents.length === 0 && (
+                  {filteredEvaluations.length === 0 && (
                     <DataTableEmpty
                       colSpan={6}
-                      message={`No active ${terms.learnerPlural.toLowerCase()} match this filter.`}
+                      message={`No active ${terms.learnerPlural.toLowerCase()} match this promotion filter.`}
                     />
                   )}
                 </tbody>
@@ -1634,6 +1986,84 @@ export function ExamsModule({
               </Button>
               <Button type="submit" size="sm" variant="primary">
                 Commit Audited Amendment
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Configure Promotion & Probation Rules Modal */}
+      <Dialog open={rulesModalOpen} onOpenChange={setRulesModalOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Configure Promotion &amp; Probation Rules</DialogTitle>
+            <DialogDescription>
+              Define the thresholds used to classify learners into Worthy, Probation, or Not Eligible.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSavePromotionRules} className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium">Minimum Pass Average (%)</label>
+                <input
+                  type="number"
+                  min={20}
+                  max={95}
+                  value={draftPassMark}
+                  onChange={(e) => setDraftPassMark(Number(e.target.value))}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Probation Minimum (%)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={draftPassMark}
+                  value={draftProbationMin}
+                  onChange={(e) => setDraftProbationMin(Number(e.target.value))}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium">Min Attendance Rate (%)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={draftMinAttendance}
+                  onChange={(e) => setDraftMinAttendance(Number(e.target.value))}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Max Failed {terms.unitPlural}</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={10}
+                  value={draftMaxFails}
+                  onChange={(e) => setDraftMaxFails(Number(e.target.value))}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+            </div>
+            <label className="flex items-center gap-2 pt-1 text-xs text-[var(--color-body)]">
+              <input
+                type="checkbox"
+                checked={draftRequireFees}
+                onChange={(e) => setDraftRequireFees(e.target.checked)}
+              />
+              Require cleared fee balance for direct promotion
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => setRulesModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" variant="primary">
+                Apply Promotion Rules
               </Button>
             </div>
           </form>

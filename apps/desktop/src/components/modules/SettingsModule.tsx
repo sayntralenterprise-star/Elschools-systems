@@ -54,6 +54,10 @@ import {
   type GradingPluginId,
 } from '@/lib/gradingEngine'
 import {
+  normalizePromotionPolicy,
+  type PromotionPolicy,
+} from '@/lib/promotionEngine'
+import {
   STUDENT_ID_PRESETS,
   STUDENT_ID_TOKENS,
   getDefaultPoliciesForInstitution,
@@ -765,10 +769,85 @@ export function SettingsModule({
                   max={75}
                   step={5}
                   value={school.passMark}
-                  onChange={(e) => updateSchool({ passMark: Number(e.target.value) })}
+                  onChange={(e) => {
+                    const nextPass = Number(e.target.value)
+                    const currentPolicy = normalizePromotionPolicy(school.promotionPolicy, school.passMark)
+                    updateSchool({
+                      passMark: nextPass,
+                      promotionPolicy: normalizePromotionPolicy(
+                        {
+                          ...currentPolicy,
+                          minAverageScore: nextPass,
+                          probationMinScore: Math.min(nextPass, currentPolicy.probationMinScore),
+                        },
+                        nextPass
+                      ),
+                    })
+                  }}
                   className="w-full accent-[var(--color-accent)]"
                 />
               </div>
+
+              {(() => {
+                const policy = normalizePromotionPolicy(school.promotionPolicy, school.passMark)
+                const patchPolicy = (patch: Partial<PromotionPolicy>) => {
+                  const next = normalizePromotionPolicy({ ...policy, ...patch }, school.passMark)
+                  updateSchool({
+                    passMark: next.minAverageScore,
+                    promotionPolicy: next,
+                  })
+                }
+                return (
+                  <div className="space-y-2.5 border-t border-[var(--color-border-subtle)] pt-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--color-muted)]">
+                      Promotion &amp; Probation Rules
+                    </p>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-medium">Probation Min %</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={policy.minAverageScore}
+                          value={policy.probationMinScore}
+                          onChange={(e) => patchPolicy({ probationMinScore: Number(e.target.value) })}
+                          className="h-8 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-2 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-medium">Min Attendance %</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          value={policy.minAttendanceRate}
+                          onChange={(e) => patchPolicy({ minAttendanceRate: Number(e.target.value) })}
+                          className="h-8 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-2 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-medium">Max Fails</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={10}
+                          value={policy.maxFailedSubjects}
+                          onChange={(e) => patchPolicy({ maxFailedSubjects: Number(e.target.value) })}
+                          className="h-8 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-2 text-xs"
+                        />
+                      </div>
+                    </div>
+                    <label className="flex items-center gap-2 text-xs text-[var(--color-body)]">
+                      <input
+                        type="checkbox"
+                        checked={policy.requireFeesCleared}
+                        onChange={(e) => patchPolicy({ requireFeesCleared: e.target.checked })}
+                      />
+                      Require zero outstanding fee balance for direct promotion
+                    </label>
+                  </div>
+                )
+              })()}
             </section>
           </div>
 

@@ -6,6 +6,7 @@ import {
 } from '@/data/moduleRegistry'
 import { getDefaultErpTaxonomy, type ErpTaxonomyConfig } from '@/lib/erpTaxonomy'
 import type { AssessmentComponentSchema, GradeScaleBand, GradingPluginId } from '@/lib/gradingEngine'
+import type { PromotionPolicy } from '@/lib/promotionEngine'
 import {
   getDefaultPoliciesForInstitution,
   type EnrollmentPolicy,
@@ -78,6 +79,7 @@ export interface SchoolTenantConfig {
   enrollmentPolicy: EnrollmentPolicy
   erpTaxonomy: ErpTaxonomyConfig
   customGradeBands?: GradeScaleBand[]
+  promotionPolicy?: PromotionPolicy
 }
 
 export const CURRENCY_CONFIGS: Record<
