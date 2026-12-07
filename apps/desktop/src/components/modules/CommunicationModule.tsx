@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { ConfirmDialog, useConfirmDialog } from '@/components/ui/confirm-dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
 import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
@@ -42,6 +43,7 @@ export function CommunicationModule({
   onNotice,
 }: CommunicationModuleProps) {
   const [tab, setTab] = useState<'notices' | 'broadcast' | 'inquiries'>(initialTab)
+  const { confirm, confirmDialogProps } = useConfirmDialog()
   const [messages, setMessages] = useState<CommunicationMessage[]>(INITIAL_MESSAGES)
   const [inquiries, setInquiries] = useState<ParentInquiry[]>(INITIAL_INQUIRIES)
   const [notices, setNotices] = useState<NoticeEntry[]>(() => [...NOTICE_BOARD_ITEMS])
@@ -272,8 +274,15 @@ export function CommunicationModule({
                           type="button"
                           aria-label={`Delete dispatch ${msg.subject}`}
                           onClick={() => {
-                            setMessages((prev) => prev.filter((m) => m.id !== msg.id))
-                            onNotice(`Removed dispatch "${msg.subject}".`)
+                            confirm({
+                              title: 'Remove Broadcast Log?',
+                              description: `Remove "${msg.subject}" from broadcast history?`,
+                              confirmLabel: 'Yes, Remove',
+                              onConfirm: () => {
+                                setMessages((prev) => prev.filter((m) => m.id !== msg.id))
+                                onNotice(`Removed dispatch "${msg.subject}".`)
+                              },
+                            })
                           }}
                           className="rounded p-1 text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-danger)]"
                         >
@@ -462,8 +471,15 @@ export function CommunicationModule({
                         type="button"
                         aria-label={`Delete notice ${item.id}`}
                         onClick={() => {
-                          setNotices((prev) => prev.filter((n) => n.id !== item.id))
-                          onNotice('Removed notice from Notice Board.')
+                          confirm({
+                            title: 'Delete Notice?',
+                            description: `Remove "${item.title}" from the Notice Board?`,
+                            confirmLabel: 'Yes, Delete',
+                            onConfirm: () => {
+                              setNotices((prev) => prev.filter((n) => n.id !== item.id))
+                              onNotice('Removed notice from Notice Board.')
+                            },
+                          })
                         }}
                         className="rounded p-1 text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-danger)]"
                       >
@@ -529,6 +545,8 @@ export function CommunicationModule({
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog {...confirmDialogProps} />
     </div>
   )
 }

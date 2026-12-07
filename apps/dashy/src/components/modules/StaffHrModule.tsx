@@ -26,6 +26,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { ConfirmDialog, useConfirmDialog } from '@/components/ui/confirm-dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
 import { TableRowActions, type RowActionItem } from '@/components/ui/row-actions'
@@ -57,6 +58,7 @@ export function StaffHrModule({
   onNotice,
 }: StaffHrModuleProps) {
   const { school, formatCurrency } = useSchoolConfig()
+  const { confirm, confirmDialogProps } = useConfirmDialog()
   const [leaves, setLeaves] = useState<LeaveRequest[]>(INITIAL_LEAVE_REQUESTS)
 
   // Staff Create / Edit Dialog state
@@ -246,8 +248,15 @@ export function StaffHrModule({
                               inMenu: true,
                               dividerBefore: true,
                               onClick: () => {
-                                onDeleteStaff(m.id)
-                                onNotice(`Removed ${m.name} (${m.employeeNo}) from staff directory.`)
+                                confirm({
+                                  title: 'Remove Staff Member?',
+                                  description: `Are you sure you want to remove ${m.name} (${m.employeeNo}) from the staff directory?`,
+                                  confirmLabel: 'Yes, Remove',
+                                  onConfirm: () => {
+                                    onDeleteStaff(m.id)
+                                    onNotice(`Removed ${m.name} (${m.employeeNo}) from staff directory.`)
+                                  },
+                                })
                               },
                             },
                           ]
@@ -398,8 +407,15 @@ export function StaffHrModule({
                       aria-label={`Delete leave request for ${lv.staffName}`}
                       className="h-8 w-8 p-0 text-[var(--color-muted)] hover:text-[var(--color-danger)]"
                       onClick={() => {
-                        setLeaves((prev) => prev.filter((x) => x.id !== lv.id))
-                        onNotice(`Removed leave request for ${lv.staffName}.`)
+                        confirm({
+                          title: 'Delete Leave Request?',
+                          description: `Remove ${lv.type} request for ${lv.staffName} (${lv.dates})?`,
+                          confirmLabel: 'Yes, Delete',
+                          onConfirm: () => {
+                            setLeaves((prev) => prev.filter((x) => x.id !== lv.id))
+                            onNotice(`Removed leave request for ${lv.staffName}.`)
+                          },
+                        })
                       }}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -703,6 +719,8 @@ export function StaffHrModule({
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog {...confirmDialogProps} />
     </div>
   )
 }

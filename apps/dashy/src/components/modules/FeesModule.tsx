@@ -13,6 +13,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog, useConfirmDialog } from '@/components/ui/confirm-dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
 import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
@@ -93,6 +94,7 @@ interface FeesModuleProps {
 export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
   const { school, formatCurrency, toDisplayAmount, fromDisplayAmount } = useSchoolConfig()
   const [invoices, setInvoices] = useState<StudentInvoice[]>(INITIAL_INVOICES)
+  const { confirm, confirmDialogProps } = useConfirmDialog()
   const [payments, setPayments] = useState<PaymentRecord[]>(INITIAL_PAYMENTS)
   const [expenses, setExpenses] = useState<ExpenseItem[]>(INITIAL_EXPENSES)
   const [feeStructures, setFeeStructures] = useState<FeeStructureItem[]>(FEE_STRUCTURES)
@@ -752,8 +754,15 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
                               tone: 'danger',
                               inMenu: true,
                               onClick: () => {
-                                setExpenses((prev) => prev.filter((item) => item.id !== exp.id))
-                                onNotice(`Deleted expense ${exp.id}.`)
+                                confirm({
+                                  title: 'Delete Expense?',
+                                  description: `Remove expense ${exp.id} (${exp.description})?`,
+                                  confirmLabel: 'Yes, Delete',
+                                  onConfirm: () => {
+                                    setExpenses((prev) => prev.filter((item) => item.id !== exp.id))
+                                    onNotice(`Deleted expense ${exp.id}.`)
+                                  },
+                                })
                               },
                             },
                           ]}
@@ -806,8 +815,15 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
                         type="button"
                         aria-label={`Delete fee structure ${fs.classLevel}`}
                         onClick={() => {
-                          setFeeStructures((prev) => prev.filter((item) => item.id !== fs.id))
-                          onNotice(`Deleted fee structure for ${fs.classLevel}.`)
+                          confirm({
+                            title: 'Delete Fee Structure?',
+                            description: `Remove the ${fs.classLevel} (${fs.term}) fee plan?`,
+                            confirmLabel: 'Yes, Delete',
+                            onConfirm: () => {
+                              setFeeStructures((prev) => prev.filter((item) => item.id !== fs.id))
+                              onNotice(`Deleted fee structure for ${fs.classLevel}.`)
+                            },
+                          })
                         }}
                         className="rounded p-1 text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-danger)]"
                       >
@@ -1180,6 +1196,8 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog {...confirmDialogProps} />
     </div>
   )
 }

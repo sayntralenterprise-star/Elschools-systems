@@ -28,6 +28,7 @@ import {
   Upload,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog, useConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ReportCardDocument, resolveLearnerReportLines } from '@/components/modules/ReportCardDocument'
 import { SubjectEnrollmentPanel } from '@/components/modules/SubjectEnrollmentPanel'
 import {
@@ -149,6 +150,7 @@ export function ExamsModule({
   onNotice,
 }: ExamsModuleProps) {
   const { school, terms, gradingPlugin, updateSchool } = useSchoolConfig()
+  const { confirm, confirmDialogProps } = useConfirmDialog()
   const schema = school.assessmentSchema
   const passMark = school.passMark
 
@@ -525,17 +527,25 @@ export function ExamsModule({
 
   const handleLockAllModerated = () => {
     const visibleSet = new Set(filteredMarks.map((m) => m.index))
-    setMarks((prev) =>
-      prev.map((row, i) =>
-        visibleSet.has(i) ? { ...row, moderated: true, lockStatus: 'locked' } : row
-      )
-    )
-    void empBridge.logAuditEvent('marks_lock', 'marksheet', selectedSubject, {
-      count: visibleSet.size,
-      stage: 'locked',
+    confirm({
+      title: 'Lock Marksheet Entries?',
+      description: `Lock ${visibleSet.size} visible marksheet entries for ${selectedSubject}? Locked marks require an audited amendment to change later.`,
+      confirmLabel: 'Yes, Lock Marks',
+      tone: 'primary',
+      onConfirm: () => {
+        setMarks((prev) =>
+          prev.map((row, i) =>
+            visibleSet.has(i) ? { ...row, moderated: true, lockStatus: 'locked' } : row
+          )
+        )
+        void empBridge.logAuditEvent('marks_lock', 'marksheet', selectedSubject, {
+          count: visibleSet.size,
+          stage: 'locked',
+        })
+        setHasUnsavedChanges(false)
+        onNotice(`Locked ${visibleSet.size} marksheet entries (FR-032 audited).`)
+      },
     })
-    setHasUnsavedChanges(false)
-    onNotice(`Locked ${visibleSet.size} marksheet entries (FR-032 audited).`)
   }
 
   const handleCommitAmendment = (e: FormEvent) => {
@@ -1266,9 +1276,16 @@ export function ExamsModule({
                                 type="button"
                                 aria-label={`Delete mark entry for ${row.studentName} ${row.subject}`}
                                 onClick={() => {
-                                  setMarks((prev) => prev.filter((_, i) => i !== index))
-                                  setHasUnsavedChanges(true)
-                                  onNotice(`Removed ${row.subject} mark for ${row.studentName}.`)
+                                  confirm({
+                                    title: 'Delete Mark Entry?',
+                                    description: `Remove ${row.subject} mark entry for ${row.studentName}?`,
+                                    confirmLabel: 'Yes, Delete',
+                                    onConfirm: () => {
+                                      setMarks((prev) => prev.filter((_, i) => i !== index))
+                                      setHasUnsavedChanges(true)
+                                      onNotice(`Removed ${row.subject} mark for ${row.studentName}.`)
+                                    },
+                                  })
                                 }}
                                 className="rounded p-1 text-[var(--color-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-danger)]"
                               >
@@ -2147,6 +2164,8 @@ export function ExamsModule({
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog {...confirmDialogProps} />
     </div>
   )
 }

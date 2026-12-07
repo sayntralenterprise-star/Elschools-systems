@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { CheckCircle2, X } from 'lucide-react'
 import { LoginScreen, SetupWizardView } from '@/components/AuthScreens'
 import { CreateAttendanceModal } from '@/components/CreateAttendanceModal'
 import { DesktopChrome, type DesktopReminderItem } from '@/components/DesktopChrome'
@@ -428,8 +429,17 @@ export function App() {
   const activePeriod =
     PERIOD_OPTIONS.find((p) => p.label === selectedPeriodLabel) ?? PERIOD_OPTIONS[0]!
 
+  const noticeTimerRef = useRef<number | null>(null)
+
   const showNotice = (msg: string) => {
     setStatusMessage(msg)
+    if (noticeTimerRef.current) {
+      window.clearTimeout(noticeTimerRef.current)
+    }
+    noticeTimerRef.current = window.setTimeout(() => {
+      setStatusMessage('')
+      noticeTimerRef.current = null
+    }, 4500)
   }
 
   const focusFloatingWindow = (id: string) => {
@@ -1543,21 +1553,6 @@ export function App() {
               className="@container min-w-0 flex-1 overflow-y-auto overflow-x-hidden"
             >
               <div className="mx-auto w-full min-w-0 max-w-[1440px] p-3 @sm:p-4 @2xl:p-6">
-                <div role="status" aria-live="polite" className="mb-3 empty:hidden">
-                  {statusMessage && (
-                    <div className="no-print flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-xs text-[var(--color-body)] shadow-xs">
-                      <span>{statusMessage}</span>
-                      <button
-                        type="button"
-                        onClick={() => setStatusMessage('')}
-                        className="font-medium text-[var(--color-accent)] hover:underline"
-                      >
-                        Dismiss
-                      </button>
-                    </div>
-                  )}
-                </div>
-
                 {renderViewForNav(activeNav)}
               </div>
             </main>
@@ -1566,23 +1561,6 @@ export function App() {
               id="main-content"
               className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#D8E0EA] p-3 sm:p-4"
             >
-              {statusMessage && (
-                <div
-                  role="status"
-                  aria-live="polite"
-                  className="no-print mb-3 flex shrink-0 items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-xs text-[var(--color-body)] shadow-xs"
-                >
-                  <span>{statusMessage}</span>
-                  <button
-                    type="button"
-                    onClick={() => setStatusMessage('')}
-                    className="font-medium text-[var(--color-accent)] hover:underline"
-                  >
-                    Dismiss
-                  </button>
-                </div>
-              )}
-
               <MdiWindowFrame
                 title={getWindowLabel(activeNav)}
                 isActive
@@ -1601,23 +1579,6 @@ export function App() {
               id="main-content"
               className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#D8E0EA] p-3"
             >
-              {statusMessage && (
-                <div
-                  role="status"
-                  aria-live="polite"
-                  className="no-print mb-3 flex shrink-0 items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-xs text-[var(--color-body)] shadow-xs"
-                >
-                  <span>{statusMessage}</span>
-                  <button
-                    type="button"
-                    onClick={() => setStatusMessage('')}
-                    className="font-medium text-[var(--color-accent)] hover:underline"
-                  >
-                    Dismiss
-                  </button>
-                </div>
-              )}
-
               <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto lg:grid-cols-2 lg:overflow-hidden">
                 <MdiWindowFrame
                   title={getWindowLabel(primaryTileId)}
@@ -1707,6 +1668,25 @@ export function App() {
         defaultMonth={activePeriod.month}
         onSave={handleSaveEntry}
       />
+
+      {statusMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="no-print fixed bottom-5 right-5 z-[60] flex max-w-sm items-center gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[#0F2744] px-3.5 py-2.5 text-xs text-white shadow-xl"
+        >
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-[#4ADE80]" aria-hidden="true" />
+          <span className="min-w-0 flex-1 leading-snug">{statusMessage}</span>
+          <button
+            type="button"
+            onClick={() => setStatusMessage('')}
+            aria-label="Dismiss notification"
+            className="rounded p-0.5 text-white/70 transition-colors hover:bg-white/15 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
     </div>
   )
 }

@@ -25,6 +25,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { ConfirmDialog, useConfirmDialog } from '@/components/ui/confirm-dialog'
 import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
 import { TableRowActions, type RowActionItem } from '@/components/ui/row-actions'
 import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
@@ -52,6 +53,7 @@ export function HealthSickbayModule({
   const [records, setRecords] = useState<StudentMedicalRecord[]>(INITIAL_MEDICAL_RECORDS)
   const [logs, setLogs] = useState<MedicationVisitLog[]>(INITIAL_MEDICATION_LOGS)
   const [searchQuery, setSearchQuery] = useState('')
+  const { confirm, confirmDialogProps } = useConfirmDialog()
 
   // Visit / Medication Log Create & Edit modal state
   const [logModalOpen, setLogModalOpen] = useState(false)
@@ -365,8 +367,15 @@ export function HealthSickbayModule({
                         inMenu: true,
                         dividerBefore: true,
                         onClick: () => {
-                          setLogs((prev) => prev.filter((x) => x.id !== log.id))
-                          onNotice(`Removed sickbay visit log ${log.id}.`)
+                          confirm({
+                            title: 'Delete Sickbay Visit Log?',
+                            description: `Remove visit log ${log.id} for ${log.studentName}?`,
+                            confirmLabel: 'Yes, Delete',
+                            onConfirm: () => {
+                              setLogs((prev) => prev.filter((x) => x.id !== log.id))
+                              onNotice(`Removed sickbay visit log ${log.id}.`)
+                            },
+                          })
                         },
                       },
                     ]
@@ -458,8 +467,15 @@ export function HealthSickbayModule({
                           type="button"
                           aria-label={`Delete medical record for ${rec.studentName}`}
                           onClick={() => {
-                            setRecords((prev) => prev.filter((r) => r.id !== rec.id))
-                            onNotice(`Removed medical record for ${rec.studentName}.`)
+                            confirm({
+                              title: 'Delete Medical Record?',
+                              description: `Remove health & allergy profile for ${rec.studentName}?`,
+                              confirmLabel: 'Yes, Delete',
+                              onConfirm: () => {
+                                setRecords((prev) => prev.filter((r) => r.id !== rec.id))
+                                onNotice(`Removed medical record for ${rec.studentName}.`)
+                              },
+                            })
                           }}
                           className="rounded p-1 text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-danger)]"
                         >
@@ -703,6 +719,8 @@ export function HealthSickbayModule({
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog {...confirmDialogProps} />
     </div>
   )
 }

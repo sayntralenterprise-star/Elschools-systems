@@ -28,6 +28,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { ConfirmDialog, useConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ExportFormatMenu } from '@/components/ui/export-menu'
 import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
 import {
@@ -98,6 +99,7 @@ export function HomeworkModule({
   onNotice,
 }: HomeworkModuleProps) {
   const { school, terms, gradingPlugin } = useSchoolConfig()
+  const { confirm, confirmDialogProps } = useConfirmDialog()
   const schema = school.assessmentSchema
   const passMark = school.passMark
 
@@ -755,8 +757,15 @@ export function HomeworkModule({
                         inMenu: true,
                         dividerBefore: true,
                         onClick: () => {
-                          setAssignments((prev) => prev.filter((x) => x.id !== hw.id))
-                          onNotice(`Deleted assignment slot "${hw.title}".`)
+                          confirm({
+                            title: 'Delete Assignment Slot?',
+                            description: `Remove "${hw.title}" (${hw.subject}) from teacher assignment slots?`,
+                            confirmLabel: 'Yes, Delete',
+                            onConfirm: () => {
+                              setAssignments((prev) => prev.filter((x) => x.id !== hw.id))
+                              onNotice(`Deleted assignment slot "${hw.title}".`)
+                            },
+                          })
                         },
                       },
                     ]
@@ -868,8 +877,15 @@ export function HomeworkModule({
                         tone: 'danger',
                         inMenu: true,
                         onClick: () => {
-                          setExams((prev) => prev.filter((item) => item.id !== ex.id))
-                          onNotice(`Removed exam slot "${ex.title}".`)
+                          confirm({
+                            title: 'Delete Exam Slot?',
+                            description: `Remove "${ex.title}" (${ex.subject}) from exam slots?`,
+                            confirmLabel: 'Yes, Delete',
+                            onConfirm: () => {
+                              setExams((prev) => prev.filter((item) => item.id !== ex.id))
+                              onNotice(`Removed exam slot "${ex.title}".`)
+                            },
+                          })
                         },
                       },
                     ]
@@ -1383,6 +1399,8 @@ export function HomeworkModule({
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog {...confirmDialogProps} />
     </div>
   )
 }

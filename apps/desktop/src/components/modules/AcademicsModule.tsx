@@ -16,6 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { ConfirmDialog, useConfirmDialog } from '@/components/ui/confirm-dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
 import { TableRowActions, type RowActionItem } from '@/components/ui/row-actions'
@@ -53,6 +54,7 @@ export function AcademicsModule({
   const { school, terms, sessionOptions, updateSchool } = useSchoolConfig()
   const [classes, setClasses] = useState<AcademicClass[]>(INITIAL_CLASSES)
   const [calendarEvents, setCalendarEvents] = useState<AcademicCalendarEvent[]>(ACADEMIC_CALENDAR_EVENTS)
+  const { confirm, confirmDialogProps } = useConfirmDialog()
 
   // Quick-add course form state
   const [newCode, setNewCode] = useState('')
@@ -313,8 +315,15 @@ export function AcademicsModule({
                         type="button"
                         aria-label={`Delete ${cls.name} ${cls.stream}`}
                         onClick={() => {
-                          setClasses((prev) => prev.filter((c) => c.id !== cls.id))
-                          onNotice(`Deleted ${cls.name} · ${cls.stream}.`)
+                          confirm({
+                            title: `Delete ${terms.cohortSingular}?`,
+                            description: `Remove ${cls.name} · ${cls.stream} from active ${terms.cohortPlural.toLowerCase()}?`,
+                            confirmLabel: 'Yes, Delete',
+                            onConfirm: () => {
+                              setClasses((prev) => prev.filter((c) => c.id !== cls.id))
+                              onNotice(`Deleted ${cls.name} · ${cls.stream}.`)
+                            },
+                          })
                         }}
                         className="rounded p-1 text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-danger)]"
                       >
@@ -440,8 +449,15 @@ export function AcademicsModule({
                               tone: 'danger' as const,
                               inMenu: true,
                               onClick: () => {
-                                onDeleteCourse(sub.code)
-                                onNotice(`Deleted ${sub.code} · ${sub.name}.`)
+                                confirm({
+                                  title: `Delete ${terms.unitSingular}?`,
+                                  description: `Remove ${sub.code} · ${sub.name} from the curriculum?`,
+                                  confirmLabel: 'Yes, Delete',
+                                  onConfirm: () => {
+                                    onDeleteCourse(sub.code)
+                                    onNotice(`Deleted ${sub.code} · ${sub.name}.`)
+                                  },
+                                })
                               },
                             },
                           ]
@@ -526,8 +542,15 @@ export function AcademicsModule({
                       type="button"
                       aria-label={`Delete ${ev.title}`}
                       onClick={() => {
-                        setCalendarEvents((prev) => prev.filter((item) => item.id !== ev.id))
-                        onNotice(`Deleted calendar event "${ev.title}".`)
+                        confirm({
+                          title: 'Delete Calendar Event?',
+                          description: `Remove "${ev.title}" (${ev.date}) from the academic calendar?`,
+                          confirmLabel: 'Yes, Delete',
+                          onConfirm: () => {
+                            setCalendarEvents((prev) => prev.filter((item) => item.id !== ev.id))
+                            onNotice(`Deleted calendar event "${ev.title}".`)
+                          },
+                        })
                       }}
                       className="rounded p-1 text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-danger)]"
                     >
@@ -798,6 +821,8 @@ export function AcademicsModule({
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog {...confirmDialogProps} />
     </div>
   )
 }
