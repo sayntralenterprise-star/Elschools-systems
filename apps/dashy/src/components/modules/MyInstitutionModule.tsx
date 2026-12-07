@@ -54,7 +54,7 @@ export function MyInstitutionModule({
 }: MyInstitutionModuleProps) {
   const { school, terms, gradingPlugin } = useSchoolConfig()
   const activeWorkspace = resolveActiveWorkspace(school.editionScope, school.activeLevelFilter)
-  const workspaceTitle = `${WORKSPACE_DISPLAY_NAMES[activeWorkspace]} Workspace`
+  const editionTitle = `${WORKSPACE_DISPLAY_NAMES[activeWorkspace]} Edition`
 
   const featuredModules = SCHOOL_MODULES.filter((m) => KEY_MODULE_IDS.includes(m.id))
 
@@ -62,7 +62,7 @@ export function MyInstitutionModule({
     <div className="space-y-4">
       <ModuleHeader
         title={school.schoolName}
-        badge={workspaceTitle}
+        badge={editionTitle}
         breadcrumb={{ current: 'My Institution', onHome: onNavigateHome }}
         actions={
           <Button
@@ -143,10 +143,10 @@ export function MyInstitutionModule({
               <dl className="space-y-2.5 text-xs">
                 <div className="grid grid-cols-5 gap-2">
                   <dt className="col-span-2 text-right text-[var(--color-muted)]">
-                    Active Workspace
+                    Active Edition
                   </dt>
                   <dd className="col-span-3 font-semibold text-[var(--color-ink)]">
-                    {workspaceTitle}
+                    {editionTitle}
                   </dd>
                 </div>
                 <div className="grid grid-cols-5 gap-2">
@@ -243,7 +243,7 @@ export function MyInstitutionModule({
                             : 'bg-[var(--color-surface-muted)] text-[var(--color-muted)]'
                         )}
                       >
-                        {!enabled ? 'Disabled' : inWorkspace ? 'Active' : 'Other Workspace'}
+                        {!enabled ? 'Disabled' : inWorkspace ? 'Active' : 'Other Edition'}
                       </span>
                     </div>
                     <p className="mt-1 line-clamp-2 text-[11px] text-[var(--color-muted)]">
@@ -315,8 +315,8 @@ export function MyInstitutionModule({
                 </dd>
               </div>
               <div className="flex items-start justify-between gap-3">
-                <dt className="text-[var(--color-muted)]">Workspace</dt>
-                <dd className="text-right font-medium text-[var(--color-body)]">{workspaceTitle}</dd>
+                <dt className="text-[var(--color-muted)]">Edition</dt>
+                <dd className="text-right font-medium text-[var(--color-body)]">{editionTitle}</dd>
               </div>
               <div className="flex items-start justify-between gap-3">
                 <dt className="text-[var(--color-muted)]">Licence #</dt>

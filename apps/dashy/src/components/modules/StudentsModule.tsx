@@ -780,46 +780,42 @@ export function StudentsModule({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
 
-            {/* Row 2: Enrollment Segmented Control & Live Count / Reset */}
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border-subtle)] pt-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--color-muted)]">
-                  Enrollment
-                </span>
-                <div
-                  role="group"
+              <Select
+                value={enrollFilter}
+                onValueChange={(v) => setEnrollFilter(v as 'ALL' | 'ENROLLED' | 'UNENROLLED')}
+              >
+                <SelectTrigger
                   aria-label="Filter by period enrollment"
-                  className="inline-flex items-center rounded-[var(--radius-md)] bg-[var(--color-surface-muted)] p-1"
+                  className={cn(
+                    'h-9 gap-2 px-3 text-xs font-medium',
+                    enrollFilter !== 'ALL' &&
+                      'border-[var(--color-accent)] bg-[var(--color-accent-soft)]/60 text-[var(--color-accent)]'
+                  )}
                 >
-                  {(
-                    [
-                      ['ALL', 'All'],
-                      ['ENROLLED', 'Enrolled'],
-                      ['UNENROLLED', 'Not Enrolled'],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => setEnrollFilter(key)}
-                      className={cn(
-                        'h-7 rounded-[6px] px-2.5 text-[11px] font-medium transition-all',
-                        enrollFilter === key
-                          ? 'bg-[var(--color-surface)] text-[var(--color-accent)] shadow-xs'
-                          : 'text-[var(--color-body)] hover:text-[var(--color-ink)]'
-                      )}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Filter className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      {enrollFilter === 'ALL'
+                        ? 'Enrollment: All'
+                        : enrollFilter === 'ENROLLED'
+                          ? 'Enrolled'
+                          : 'Not Enrolled'}
+                    </span>
+                  </span>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">All</SelectItem>
+                  <SelectItem value="ENROLLED">Enrolled</SelectItem>
+                  <SelectItem value="UNENROLLED">Not Enrolled</SelectItem>
+                </SelectContent>
+              </Select>
 
-              <div className="flex items-center gap-2">
+              <div className="ml-auto flex items-center gap-2">
                 <span className="whitespace-nowrap text-xs text-[var(--color-muted)]">
-                  Showing <strong className="font-semibold text-[var(--color-ink)]">{filtered.length}</strong> of {students.length}
+                  Showing{' '}
+                  <strong className="font-semibold text-[var(--color-ink)]">{filtered.length}</strong>{' '}
+                  of {students.length}
                 </span>
                 {(query.trim() !== '' ||
                   classFilter !== 'ALL' ||

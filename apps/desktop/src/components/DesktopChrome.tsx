@@ -2,9 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
   Clock,
+  Columns2,
+  Compass,
+  Copy,
+  Menu,
   MessageSquare,
   Minus,
+  Search,
   Square,
+  User,
   X,
 } from 'lucide-react'
 import type { MdiWindowMode } from '@/components/MdiWindowFrame'
@@ -18,6 +24,7 @@ import {
 } from '@/components/ui/dialog'
 import { useSchoolConfig } from '@/context/SchoolConfigContext'
 import { SIDEBAR_ITEMS, type SidebarItemId } from '@/data/mockAttendance'
+import type { ManagedStudent } from '@/data/mockSchoolCore'
 import {
   WORKSPACE_DISPLAY_NAMES,
   isEarlyChildhoodMode,
@@ -42,9 +49,12 @@ interface DesktopChromeProps {
   minimizedWindows: SidebarItemId[]
   windowMode: MdiWindowMode
   enabledModules: EnabledModulesMap
+  students: ManagedStudent[]
   reminders: DesktopReminderItem[]
   sidebarCollapsed: boolean
   showOpenWindowsBar: boolean
+  canTileSplit: boolean
+  allMinimized: boolean
   onNavigate: (id: SidebarItemId, options?: NavigationOptions) => void
   onSetWindowMode: (mode: MdiWindowMode) => void
   onMinimizeWindow: (id: SidebarItemId) => void
@@ -53,6 +63,7 @@ interface DesktopChromeProps {
   onCloseOtherWindows: () => void
   onToggleSidebar: () => void
   onToggleOpenWindowsBar: () => void
+  onOpenMobileMenu: () => void
   onFocusSearch: () => void
   onLogout: () => void
   onNotice: (message: string) => void
@@ -104,9 +115,12 @@ export function DesktopChrome({
   minimizedWindows,
   windowMode,
   enabledModules,
+  students,
   reminders,
   sidebarCollapsed,
   showOpenWindowsBar,
+  canTileSplit,
+  allMinimized,
   onNavigate,
   onSetWindowMode,
   onMinimizeWindow,
@@ -115,6 +129,7 @@ export function DesktopChrome({
   onCloseOtherWindows,
   onToggleSidebar,
   onToggleOpenWindowsBar,
+  onOpenMobileMenu,
   onFocusSearch,
   onLogout,
   onNotice,
@@ -124,10 +139,13 @@ export function DesktopChrome({
 
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const [remindersOpen, setRemindersOpen] = useState(false)
+  const [quickFindOpen, setQuickFindOpen] = useState(false)
+  const [quickFindQuery, setQuickFindQuery] = useState('')
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
 
   const chromeRef = useRef<HTMLDivElement>(null)
+  const quickFindInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     const handlePointerDown = (e: MouseEvent) => {
@@ -142,11 +160,22 @@ export function DesktopChrome({
         setRemindersOpen(false)
       }
     }
+    const handleFocusSearch = () => {
+      setOpenMenuId(null)
+      setRemindersOpen(false)
+      setQuickFindOpen(true)
+      setTimeout(() => {
+        quickFindInputRef.current?.focus()
+        quickFindInputRef.current?.select()
+      }, 30)
+    }
     window.addEventListener('mousedown', handlePointerDown)
     window.addEventListener('keydown', handleKeyDown)
+    window.addEventListener('emp:focus-search', handleFocusSearch)
     return () => {
       window.removeEventListener('mousedown', handlePointerDown)
       window.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('emp:focus-search', handleFocusSearch)
     }
   }, [])
 
@@ -167,7 +196,26 @@ export function DesktopChrome({
 
   const activeRemindersCount = reminders.reduce((sum, r) => sum + r.count, 0)
   const activeWorkspace = resolveActiveWorkspace(school.editionScope, school.activeLevelFilter)
-  const workspaceTitle = `${WORKSPACE_DISPLAY_NAMES[activeWorkspace]} Workspace`
+  const editionTitle = `${WORKSPACE_DISPLAY_NAMES[activeWorkspace]} Edition`
+
+  const qfNorm = quickFindQuery.trim().toLowerCase()
+  const quickFindModules = SIDEBAR_ITEMS.filter((item) => {
+    if (!isNavEnabled(item.id)) return false
+    if (!qfNorm) return true
+    const label = getDynamicNavLabel(item.id, terms, ecMode).toLowerCase()
+    return label.includes(qfNorm) || item.group.toLowerCase().includes(qfNorm)
+  }).slice(0, 6)
+  const quickFindStudents =
+    qfNorm && (enabledModules.students ?? true)
+      ? students
+          .filter(
+            (st) =>
+              st.name.toLowerCase().includes(qfNorm) ||
+              st.studentNumber.toLowerCase().includes(qfNorm) ||
+              st.classLevel.toLowerCase().includes(qfNorm)
+          )
+          .slice(0, 5)
+      : []
 
   const menus = useMemo<MenuDefinition[]>(() => {
     const closeAnd = (fn: () => void) => () => {
@@ -225,10 +273,10 @@ export function DesktopChrome({
             { kind: 'separator', id: 'sep-view-levels' },
             ...(
               [
-                ['early_childhood', 'Workspace: Early Childhood'],
-                ['primary', 'Workspace: Primary'],
-                ['secondary', 'Workspace: Secondary'],
-                ['higher_ed', 'Workspace: Higher Education'],
+                ['early_childhood', 'Edition: Early Childhood'],
+                ['primary', 'Edition: Primary'],
+                ['secondary', 'Edition: Secondary'],
+                ['higher_ed', 'Edition: Higher Education'],
               ] as Array<[ActiveWorkspaceId, string]>
             ).map(([levelId, label]) => ({
               kind: 'action' as const,
@@ -303,14 +351,16 @@ export function DesktopChrome({
             id: 'edit-search',
             label: 'Quick Find Module or Learner...',
             shortcut: 'Ctrl+K',
-            onSelect: closeAnd(onFocusSearch),
+            onSelect: closeAnd(() => {
+              onFocusSearch()
+            }),
           },
           {
             kind: 'action',
             id: 'edit-copy',
             label: 'Copy Active School Summary',
             onSelect: closeAnd(() => {
-              const summary = `${school.schoolName} (${school.shortCode}) · ${workspaceTitle} · ${school.currentSession}`
+              const summary = `${school.schoolName} (${school.shortCode}) · ${editionTitle} · ${school.currentSession}`
               try {
                 void navigator.clipboard?.writeText(summary)
               } catch {
@@ -765,6 +815,7 @@ export function DesktopChrome({
     activeNav,
     activeWorkspace,
     ecMode,
+    editionTitle,
     enabledModules,
     minimizedWindows,
     onCloseOtherWindows,
@@ -787,7 +838,6 @@ export function DesktopChrome({
     tenants,
     terms,
     windowMode,
-    workspaceTitle,
   ])
 
   return (
@@ -804,7 +854,7 @@ export function DesktopChrome({
         </div>
 
         <p className="min-w-0 truncate px-3 text-center text-[12px] font-medium tracking-tight text-white/95">
-          {school.schoolName} - EduManage Pro: {workspaceTitle} ({school.currentSession})
+          {school.schoolName} - EduManage Pro: {editionTitle} ({school.currentSession})
         </p>
 
         <div className="flex shrink-0 items-center gap-0.5">
@@ -838,9 +888,19 @@ export function DesktopChrome({
         </div>
       </div>
 
-      {/* Row 2: Classic Desktop Menu Bar + Live Reminders Cluster */}
+      {/* Row 2: Classic Desktop Menu Bar + Reminders + MDI Window Controls */}
       <div className="flex h-8 items-center justify-between border-b border-[var(--color-border)] bg-[#F3F5F8] px-2 text-[12px] text-[var(--color-ink)]">
-        <nav aria-label="Application menu bar" className="flex min-w-0 items-center gap-0.5">
+        <div className="flex min-w-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={onOpenMobileMenu}
+            aria-label="Open navigation menu"
+            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-[var(--color-body)] hover:bg-[#E5E9F0] lg:hidden"
+          >
+            <Menu className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+
+          <nav aria-label="Application menu bar" className="flex min-w-0 items-center gap-0.5">
           {menus.map((menu) => {
             const isOpen = openMenuId === menu.id
             return (
@@ -919,10 +979,21 @@ export function DesktopChrome({
               </div>
             )
           })}
-        </nav>
+          </nav>
+        </div>
 
-        {/* QuickBooks-style Utility & Reminders Badge */}
-        <div className="relative flex shrink-0 items-center gap-1.5 pr-1">
+        {/* Utility, Reminders Badge & MDI Child Window Controls */}
+        <div className="relative flex shrink-0 items-center gap-1 pr-0.5">
+          <button
+            type="button"
+            onClick={() => setQuickFindOpen(true)}
+            title="Quick Find (Ctrl+K)"
+            aria-label="Quick find module or learner"
+            className="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--color-muted)] transition-colors hover:bg-[#E5E9F0] hover:text-[var(--color-ink)]"
+          >
+            <Search className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+
           <button
             type="button"
             onClick={() => onNavigate('messaging', { commTab: 'inquiries' })}
@@ -949,6 +1020,88 @@ export function DesktopChrome({
               {activeRemindersCount}
             </span>
           </button>
+
+          <div className="mx-1 hidden h-4 w-px bg-[var(--color-border)] sm:block" aria-hidden="true" />
+
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              disabled={!canTileSplit}
+              onClick={() =>
+                onSetWindowMode(windowMode === 'tile-vertical' ? 'maximized' : 'tile-vertical')
+              }
+              title={
+                canTileSplit
+                  ? windowMode === 'tile-vertical'
+                    ? 'Exit Side-by-Side Tile'
+                    : 'Tile 2 Windows Side-by-Side'
+                  : 'Open at least 2 windows to tile side-by-side'
+              }
+              aria-label="Tile two windows side-by-side"
+              className={cn(
+                'hidden h-6 w-6 items-center justify-center rounded transition-colors sm:inline-flex',
+                !canTileSplit
+                  ? 'cursor-not-allowed text-slate-400 opacity-50'
+                  : windowMode === 'tile-vertical'
+                    ? 'bg-[#1B365D] text-white'
+                    : 'text-[var(--color-body)] hover:bg-[#E5E9F0]'
+              )}
+            >
+              <Columns2 className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              disabled={allMinimized}
+              onClick={() => onMinimizeWindow(activeNav)}
+              title={`Minimize ${getDynamicNavLabel(activeNav, terms, ecMode)}`}
+              aria-label={`Minimize ${getDynamicNavLabel(activeNav, terms, ecMode)}`}
+              className={cn(
+                'inline-flex h-6 w-6 items-center justify-center rounded transition-colors',
+                allMinimized
+                  ? 'cursor-not-allowed text-slate-400 opacity-50'
+                  : 'text-[var(--color-body)] hover:bg-[#E5E9F0]'
+              )}
+            >
+              <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                onSetWindowMode(windowMode === 'maximized' ? 'restored' : 'maximized')
+              }
+              title={
+                windowMode === 'maximized'
+                  ? 'Restore Framed MDI Window'
+                  : 'Maximize Active Window'
+              }
+              aria-label={
+                windowMode === 'maximized'
+                  ? 'Restore framed MDI window'
+                  : 'Maximize active window'
+              }
+              className="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--color-body)] transition-colors hover:bg-[#E5E9F0]"
+            >
+              {windowMode === 'maximized' ? (
+                <Copy className="h-3 w-3" aria-hidden="true" />
+              ) : (
+                <Square className="h-3 w-3" aria-hidden="true" />
+              )}
+            </button>
+
+            {activeNav !== 'dashboard' && !allMinimized && (
+              <button
+                type="button"
+                onClick={() => onCloseWindow(activeNav)}
+                title={`Close ${getDynamicNavLabel(activeNav, terms, ecMode)}`}
+                aria-label={`Close ${getDynamicNavLabel(activeNav, terms, ecMode)} window`}
+                className="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--color-body)] transition-colors hover:bg-[#DC2626] hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
 
           {remindersOpen && (
             <div className="absolute right-0 top-full z-50 mt-1 w-72 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-2 shadow-xl">
@@ -1045,6 +1198,104 @@ export function DesktopChrome({
         </div>
       )}
 
+      {/* Quick Find Dialog (Ctrl+K) */}
+      <Dialog
+        open={quickFindOpen}
+        onOpenChange={(open) => {
+          setQuickFindOpen(open)
+          if (!open) setQuickFindQuery('')
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Quick Find</DialogTitle>
+            <DialogDescription>
+              Jump directly to any module page or {terms.learnerSingular.toLowerCase()} record.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-muted)]"
+                aria-hidden="true"
+              />
+              <input
+                ref={quickFindInputRef}
+                type="search"
+                value={quickFindQuery}
+                onChange={(e) => setQuickFindQuery(e.target.value)}
+                placeholder={`Search pages or ${terms.learnerPlural.toLowerCase()}...`}
+                className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] pl-9 pr-3 text-xs outline-none focus:border-[var(--color-accent)]"
+              />
+            </div>
+
+            <div className="max-h-64 space-y-2 overflow-y-auto">
+              {quickFindModules.length === 0 && quickFindStudents.length === 0 ? (
+                <p className="py-4 text-center text-xs text-[var(--color-muted)]">
+                  No matching pages or {terms.learnerPlural.toLowerCase()}.
+                </p>
+              ) : (
+                <>
+                  {quickFindModules.length > 0 && (
+                    <div className="space-y-0.5">
+                      <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-muted)]">
+                        Pages
+                      </p>
+                      {quickFindModules.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            onNavigate(item.id)
+                            setQuickFindOpen(false)
+                            setQuickFindQuery('')
+                          }}
+                          className="flex w-full items-center justify-between rounded-[var(--radius-sm)] px-2.5 py-1.5 text-left text-xs hover:bg-[var(--color-accent-soft)] hover:text-[var(--color-accent)]"
+                        >
+                          <span className="flex items-center gap-2 font-medium text-[var(--color-ink)]">
+                            <Compass className="h-3.5 w-3.5 text-[var(--color-accent)]" aria-hidden="true" />
+                            {getDynamicNavLabel(item.id, terms, ecMode)}
+                          </span>
+                          <span className="text-[10px] text-[var(--color-muted)]">{item.group}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {quickFindStudents.length > 0 && (
+                    <div className="space-y-0.5 border-t border-[var(--color-border-subtle)] pt-2">
+                      <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-muted)]">
+                        {terms.learnerPlural}
+                      </p>
+                      {quickFindStudents.map((st) => (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => {
+                            onNavigate('students', { studentId: st.id })
+                            setQuickFindOpen(false)
+                            setQuickFindQuery('')
+                          }}
+                          className="flex w-full items-center justify-between rounded-[var(--radius-sm)] px-2.5 py-1.5 text-left text-xs hover:bg-[var(--color-accent-soft)] hover:text-[var(--color-accent)]"
+                        >
+                          <span className="flex items-center gap-2 font-medium text-[var(--color-ink)]">
+                            <User className="h-3.5 w-3.5 text-[var(--color-accent)]" aria-hidden="true" />
+                            {st.name}
+                          </span>
+                          <span className="font-mono text-[10px] text-[var(--color-muted)]">
+                            {st.studentNumber}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
       {/* Keyboard Shortcuts Dialog */}
       <Dialog open={shortcutsOpen} onOpenChange={setShortcutsOpen}>
         <DialogContent className="max-w-sm">
@@ -1079,9 +1330,9 @@ export function DesktopChrome({
       <Dialog open={aboutOpen} onOpenChange={setAboutOpen}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>EduManage Pro · Desktop Suite</DialogTitle>
+            <DialogTitle>EduManage Pro · Desktop Edition</DialogTitle>
             <DialogDescription>
-              Offline-first multi-workspace school management suite.
+              Offline-first multi-edition school management suite.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2 text-xs text-[var(--color-body)]">
@@ -1090,8 +1341,8 @@ export function DesktopChrome({
               <span className="font-semibold text-[var(--color-ink)]">{school.schoolName}</span>
             </div>
             <div className="flex justify-between border-b border-[var(--color-border-subtle)] pb-1.5">
-              <span className="text-[var(--color-muted)]">Active Workspace</span>
-              <span className="font-semibold text-[var(--color-ink)]">{workspaceTitle}</span>
+              <span className="text-[var(--color-muted)]">Active Edition</span>
+              <span className="font-semibold text-[var(--color-ink)]">{editionTitle}</span>
             </div>
             <div className="flex justify-between border-b border-[var(--color-border-subtle)] pb-1.5">
               <span className="text-[var(--color-muted)]">Session &amp; Currency</span>

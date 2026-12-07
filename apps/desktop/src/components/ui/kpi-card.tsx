@@ -29,7 +29,6 @@ export function KpiCard({
   value,
   icon: Icon,
   tone = 'blue',
-  helper,
   onClick,
   className,
 }: KpiCardProps) {
@@ -48,11 +47,6 @@ export function KpiCard({
         <p className="mt-1 text-lg font-bold tracking-tight tabular-nums text-[var(--color-ink)]">
           {value}
         </p>
-        {helper && (
-          <p className="mt-0.5 truncate text-[11px] font-medium text-[var(--color-muted)]">
-            {helper}
-          </p>
-        )}
       </div>
     </>
   )

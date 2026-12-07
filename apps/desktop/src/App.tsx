@@ -10,7 +10,7 @@ import {
 } from '@/components/MdiWindowFrame'
 import { OverviewDashboard } from '@/components/OverviewDashboard'
 import { Sidebar } from '@/components/Sidebar'
-import { Topbar, type NavigationOptions } from '@/components/Topbar'
+import type { NavigationOptions } from '@/components/Topbar'
 import { AcademicsModule } from '@/components/modules/AcademicsModule'
 import { AdmissionsModule } from '@/components/modules/AdmissionsModule'
 import { AiAssistantModule } from '@/components/modules/AiAssistantModule'
@@ -1187,9 +1187,12 @@ export function App() {
           minimizedWindows={minimizedWindows}
           windowMode={windowMode}
           enabledModules={enabledModules}
+          students={students}
           reminders={desktopReminders}
           sidebarCollapsed={sidebarCollapsed}
           showOpenWindowsBar={showOpenWindowsBar}
+          canTileSplit={canTileSplit}
+          allMinimized={allMinimized}
           onNavigate={navigateTo}
           onSetWindowMode={handleSetWindowMode}
           onMinimizeWindow={handleMinimizeWindow}
@@ -1198,6 +1201,7 @@ export function App() {
           onCloseOtherWindows={handleCloseOtherWindows}
           onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
           onToggleOpenWindowsBar={() => setShowOpenWindowsBar((prev) => !prev)}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
           onFocusSearch={() => window.dispatchEvent(new Event('emp:focus-search'))}
           onLogout={() => {
             void empBridge.logout().then(() => setSession(null))
@@ -1227,21 +1231,6 @@ export function App() {
         />
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <Topbar
-            activeNav={activeNav}
-            enabledModules={enabledModules}
-            students={students}
-            windowMode={windowMode}
-            canTileSplit={canTileSplit}
-            allMinimized={allMinimized}
-            onNavigate={navigateTo}
-            onSetWindowMode={handleSetWindowMode}
-            onMinimizeWindow={handleMinimizeWindow}
-            onCloseWindow={handleCloseWindow}
-            onOpenMobileMenu={() => setMobileMenuOpen(true)}
-            onQuickActionNotice={showNotice}
-          />
-
           {allMinimized ? (
             <main
               id="main-content"

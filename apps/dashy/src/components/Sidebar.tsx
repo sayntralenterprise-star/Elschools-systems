@@ -69,10 +69,10 @@ const ICON_MAP: Record<SidebarItemId, typeof LayoutGrid> = {
 }
 
 const WORKSPACE_OPTIONS: Array<{ id: ActiveWorkspaceId; label: string }> = [
-  { id: 'early_childhood', label: 'Workspace: Early Childhood' },
-  { id: 'primary', label: 'Workspace: Primary' },
-  { id: 'secondary', label: 'Workspace: Secondary' },
-  { id: 'higher_ed', label: 'Workspace: Higher Education' },
+  { id: 'early_childhood', label: 'Edition: Early Childhood' },
+  { id: 'primary', label: 'Edition: Primary' },
+  { id: 'secondary', label: 'Edition: Secondary' },
+  { id: 'higher_ed', label: 'Edition: Higher Education' },
 ]
 
 const SIDEBAR_GROUPS: SidebarGroup[] = [
@@ -149,7 +149,7 @@ export function Sidebar({
   }
 
   const activeWorkspace = resolveActiveWorkspace(school.editionScope, school.activeLevelFilter)
-  const workspaceSubtitle = `${WORKSPACE_DISPLAY_NAMES[activeWorkspace]} Workspace`
+  const editionSubtitle = `${WORKSPACE_DISPLAY_NAMES[activeWorkspace]} Edition`
 
   const isCapBlocked = balances.capacityStatus === 'blocked_over_110'
   const isCapWarn = balances.capacityStatus !== 'ok'
@@ -224,7 +224,7 @@ export function Sidebar({
             <div className="px-3 pb-2.5">
               {school.editionScope === 'institution_suite' ? (
                 <select
-                  aria-label="Switch workspace"
+                  aria-label="Switch edition"
                   value={activeWorkspace}
                   onChange={(e) => {
                     setActiveLevelFilter(e.target.value as ActiveWorkspaceId)
@@ -240,7 +240,7 @@ export function Sidebar({
                 </select>
               ) : (
                 <p className="truncate px-0.5 text-[11px] font-medium text-[#7DD3FC]">
-                  {workspaceSubtitle}
+                  {editionSubtitle}
                 </p>
               )}
             </div>
