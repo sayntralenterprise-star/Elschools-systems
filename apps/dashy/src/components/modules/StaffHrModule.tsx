@@ -1,5 +1,15 @@
-import { useState } from 'react'
-import { Banknote, Check, Clock, Plus, UserCheck, UsersRound, X } from 'lucide-react'
+import { useState, type FormEvent } from 'react'
+import {
+  Banknote,
+  Check,
+  Clock,
+  Pencil,
+  Plus,
+  Trash2,
+  UserCheck,
+  UsersRound,
+  X,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DataTable,
@@ -9,7 +19,15 @@ import {
   DataTableShell,
   DataTableTh,
 } from '@/components/ui/data-table'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
+import { TableRowActions, type RowActionItem } from '@/components/ui/row-actions'
 import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useSchoolConfig } from '@/context/SchoolConfigContext'
@@ -23,32 +41,126 @@ import { cn } from '@/lib/utils'
 interface StaffHrModuleProps {
   staff: StaffMember[]
   onAddStaff: (member: StaffMember) => void
+  onUpdateStaff?: (id: string, updater: (prev: StaffMember) => StaffMember) => void
+  onDeleteStaff?: (id: string) => void
   onNavigateHome?: () => void
   onNotice: (message: string) => void
 }
 
-export function StaffHrModule({ staff, onAddStaff, onNavigateHome, onNotice }: StaffHrModuleProps) {
+export function StaffHrModule({
+  staff,
+  onAddStaff,
+  onUpdateStaff,
+  onDeleteStaff,
+  onNavigateHome,
+  onNotice,
+}: StaffHrModuleProps) {
   const { school, formatCurrency } = useSchoolConfig()
   const [leaves, setLeaves] = useState<LeaveRequest[]>(INITIAL_LEAVE_REQUESTS)
 
-  const handleQuickOnboard = () => {
+  // Staff Create / Edit Dialog state
+  const [staffDialogOpen, setStaffDialogOpen] = useState(false)
+  const [editingStaffId, setEditingStaffId] = useState<string | null>(null)
+  const [staffName, setStaffName] = useState('')
+  const [employeeNo, setEmployeeNo] = useState('')
+  const [role, setRole] = useState('Senior Teacher')
+  const [department, setDepartment] = useState(school.erpTaxonomy.departments[0] ?? 'Science')
+  const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('+1 (555) 401-2290')
+  const [status, setStatus] = useState<StaffMember['status']>('Active')
+  const [weeklyPeriods, setWeeklyPeriods] = useState(16)
+  const [maxPeriods, setMaxPeriods] = useState(24)
+  const [baseSalary, setBaseSalary] = useState(3400)
+  const [allowances, setAllowances] = useState(250)
+  const [performanceRating, setPerformanceRating] = useState('Meets Expectations')
+
+  // Leave Request Create Dialog state
+  const [leaveDialogOpen, setLeaveDialogOpen] = useState(false)
+  const [leaveStaffName, setLeaveStaffName] = useState(staff[0]?.name ?? '')
+  const [leaveType, setLeaveType] = useState<LeaveRequest['type']>('Annual Leave')
+  const [leaveDates, setLeaveDates] = useState('May 12 - May 16, 2025')
+
+  const openCreateStaff = () => {
     const nextNum = 34 + staff.length
-    onAddStaff({
-      id: `STF-${staff.length + 1}`,
-      employeeNo: `EMP-0${nextNum}`,
-      name: `New Instructor #${staff.length + 1}`,
-      role: 'Assistant Lecturer',
-      department: 'Science',
-      email: `staff${nextNum}@${school.id}.edu`,
-      phone: '+1 (555) 401-2290',
-      status: 'Onboarding',
-      weeklyPeriods: 12,
-      maxPeriods: 24,
-      baseSalary: 3200,
-      allowances: 200,
-      performanceRating: 'Onboarding',
-    })
-    onNotice(`Added EMP-0${nextNum} to Onboarding pipeline.`)
+    setEditingStaffId(null)
+    setStaffName('')
+    setEmployeeNo(`EMP-0${nextNum}`)
+    setRole('Teacher')
+    setDepartment(school.erpTaxonomy.departments[0] ?? 'Science')
+    setEmail(`staff${nextNum}@${school.id}.edu`)
+    setPhone('+1 (555) 401-2290')
+    setStatus('Active')
+    setWeeklyPeriods(16)
+    setMaxPeriods(24)
+    setBaseSalary(3200)
+    setAllowances(200)
+    setPerformanceRating('Onboarding')
+    setStaffDialogOpen(true)
+  }
+
+  const openEditStaff = (member: StaffMember) => {
+    setEditingStaffId(member.id)
+    setStaffName(member.name)
+    setEmployeeNo(member.employeeNo)
+    setRole(member.role)
+    setDepartment(member.department)
+    setEmail(member.email)
+    setPhone(member.phone)
+    setStatus(member.status)
+    setWeeklyPeriods(member.weeklyPeriods)
+    setMaxPeriods(member.maxPeriods)
+    setBaseSalary(member.baseSalary)
+    setAllowances(member.allowances)
+    setPerformanceRating(member.performanceRating)
+    setStaffDialogOpen(true)
+  }
+
+  const handleSaveStaff = (e: FormEvent) => {
+    e.preventDefault()
+    if (!staffName.trim()) return
+
+    const nextPayload: Omit<StaffMember, 'id'> = {
+      employeeNo: employeeNo.trim() || `EMP-0${34 + staff.length}`,
+      name: staffName.trim(),
+      role: role.trim() || 'Teacher',
+      department: department.trim() || 'General',
+      email: email.trim() || `${staffName.toLowerCase().replace(/[^a-z0-9]+/g, '.')}@${school.id}.edu`,
+      phone: phone.trim() || '+1 (555) 401-2290',
+      status,
+      weeklyPeriods: Math.max(0, Number(weeklyPeriods) || 0),
+      maxPeriods: Math.max(1, Number(maxPeriods) || 24),
+      baseSalary: Math.max(0, Number(baseSalary) || 0),
+      allowances: Math.max(0, Number(allowances) || 0),
+      performanceRating: performanceRating.trim() || 'Meets Expectations',
+    }
+
+    if (editingStaffId) {
+      onUpdateStaff?.(editingStaffId, (prev) => ({ ...prev, ...nextPayload }))
+      onNotice(`Updated staff record for ${nextPayload.name}.`)
+    } else {
+      const id = `STF-${Date.now().toString().slice(-4)}-${staff.length + 1}`
+      onAddStaff({ id, ...nextPayload })
+      onNotice(`Added ${nextPayload.name} (${nextPayload.employeeNo}) to Staff directory.`)
+    }
+    setStaffDialogOpen(false)
+  }
+
+  const handleCreateLeave = (e: FormEvent) => {
+    e.preventDefault()
+    const targetName = leaveStaffName.trim() || staff[0]?.name
+    if (!targetName || !leaveDates.trim()) return
+    const matched = staff.find((s) => s.name === targetName)
+    const nextLeave: LeaveRequest = {
+      id: `LV-${Date.now().toString().slice(-4)}-${leaves.length + 1}`,
+      staffName: targetName,
+      department: matched?.department ?? (school.erpTaxonomy.departments[0] ?? 'General'),
+      type: leaveType,
+      dates: leaveDates.trim(),
+      status: 'Pending',
+    }
+    setLeaves((prev) => [nextLeave, ...prev])
+    setLeaveDialogOpen(false)
+    onNotice(`Logged ${leaveType} request for ${targetName}.`)
   }
 
   const activeCount = staff.filter((m) => m.status === 'Active').length
@@ -67,10 +179,10 @@ export function StaffHrModule({ staff, onAddStaff, onNavigateHome, onNotice }: S
             variant="primary"
             size="sm"
             className="h-9 rounded-[var(--radius-md)] px-4"
-            onClick={handleQuickOnboard}
+            onClick={openCreateStaff}
           >
             <Plus className="h-3.5 w-3.5" />
-            Onboard Staff
+            Add Staff
           </Button>
         }
       />
@@ -99,42 +211,86 @@ export function StaffHrModule({ staff, onAddStaff, onNavigateHome, onNotice }: S
                   <DataTableTh>Workload</DataTableTh>
                   <DataTableTh>Performance</DataTableTh>
                   <DataTableTh>Status</DataTableTh>
+                  <DataTableTh align="right">Actions</DataTableTh>
                 </DataTableHead>
                 <tbody>
-                  {staff.map((m) => (
-                    <DataTableRow key={m.id}>
-                      <td className="px-3 py-3">
-                        <p className="font-semibold text-[var(--color-ink)]">{m.name}</p>
-                        <p className="text-[11px] text-[var(--color-muted)]">
-                          <span className="font-mono font-medium text-[var(--color-accent)]">
-                            {m.employeeNo}
-                          </span>{' '}
-                          · {m.role}
-                        </p>
-                      </td>
-                      <td className="px-3 py-3 text-[var(--color-body)]">{m.department}</td>
-                      <td className="px-3 py-3 tabular-nums text-[var(--color-body)]">
-                        {m.weeklyPeriods} / {m.maxPeriods} periods
-                      </td>
-                      <td className="px-3 py-3 font-medium text-[var(--color-ink)]">
-                        {m.performanceRating}
-                      </td>
-                      <td className="px-3 py-3">
-                        <span
-                          className={cn(
-                            'rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
-                            m.status === 'Active' && 'bg-[#DCFCE7] text-[#15803D]',
-                            m.status === 'On Leave' && 'bg-[#FEF3C7] text-[#B45309]',
-                            m.status === 'Onboarding' && 'bg-[#DBEAFE] text-[#1D4ED8]'
-                          )}
-                        >
-                          {m.status}
-                        </span>
-                      </td>
-                    </DataTableRow>
-                  ))}
+                  {staff.map((m) => {
+                    const rowActions: RowActionItem[] = [
+                      {
+                        id: 'edit',
+                        label: 'Edit Staff',
+                        icon: Pencil,
+                        tone: 'primary',
+                        onClick: () => openEditStaff(m),
+                      },
+                      {
+                        id: 'toggle-status',
+                        label: m.status === 'Active' ? 'Set On Leave' : 'Mark Active',
+                        icon: Check,
+                        inMenu: true,
+                        onClick: () => {
+                          const nextStatus: StaffMember['status'] =
+                            m.status === 'Active' ? 'On Leave' : 'Active'
+                          onUpdateStaff?.(m.id, (prev) => ({ ...prev, status: nextStatus }))
+                          onNotice(`${m.name} marked ${nextStatus}.`)
+                        },
+                      },
+                      ...(onDeleteStaff
+                        ? [
+                            {
+                              id: 'delete',
+                              label: 'Delete Staff',
+                              icon: Trash2,
+                              tone: 'danger' as const,
+                              inMenu: true,
+                              dividerBefore: true,
+                              onClick: () => {
+                                onDeleteStaff(m.id)
+                                onNotice(`Removed ${m.name} (${m.employeeNo}) from staff directory.`)
+                              },
+                            },
+                          ]
+                        : []),
+                    ]
+
+                    return (
+                      <DataTableRow key={m.id}>
+                        <td className="px-3 py-3">
+                          <p className="font-semibold text-[var(--color-ink)]">{m.name}</p>
+                          <p className="text-[11px] text-[var(--color-muted)]">
+                            <span className="font-mono font-medium text-[var(--color-accent)]">
+                              {m.employeeNo}
+                            </span>{' '}
+                            · {m.role}
+                          </p>
+                        </td>
+                        <td className="px-3 py-3 text-[var(--color-body)]">{m.department}</td>
+                        <td className="px-3 py-3 tabular-nums text-[var(--color-body)]">
+                          {m.weeklyPeriods} / {m.maxPeriods} periods
+                        </td>
+                        <td className="px-3 py-3 font-medium text-[var(--color-ink)]">
+                          {m.performanceRating}
+                        </td>
+                        <td className="px-3 py-3">
+                          <span
+                            className={cn(
+                              'rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
+                              m.status === 'Active' && 'bg-[#DCFCE7] text-[#15803D]',
+                              m.status === 'On Leave' && 'bg-[#FEF3C7] text-[#B45309]',
+                              m.status === 'Onboarding' && 'bg-[#DBEAFE] text-[#1D4ED8]'
+                            )}
+                          >
+                            {m.status}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3 text-right">
+                          <TableRowActions menuLabel={`Actions for ${m.name}`} actions={rowActions} />
+                        </td>
+                      </DataTableRow>
+                    )
+                  })}
                   {staff.length === 0 && (
-                    <DataTableEmpty colSpan={5} message="No staff records yet." />
+                    <DataTableEmpty colSpan={6} message="No staff records yet." />
                   )}
                 </tbody>
               </DataTable>
@@ -143,7 +299,27 @@ export function StaffHrModule({ staff, onAddStaff, onNavigateHome, onNotice }: S
         </TabsContent>
 
         <TabsContent value="leave" className="mt-4">
-          <SurfaceCard as="section">
+          <SurfaceCard as="section" className="space-y-4">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-medium text-[var(--color-muted)]">
+                {leaves.length} leave request{leaves.length === 1 ? '' : 's'}
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setLeaveStaffName(staff[0]?.name ?? '')
+                  setLeaveType('Annual Leave')
+                  setLeaveDates('May 12 - May 16, 2025')
+                  setLeaveDialogOpen(true)
+                }}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                New Leave Request
+              </Button>
+            </div>
+
             <div className="space-y-3">
               {leaves.map((lv) => (
                 <div
@@ -203,9 +379,27 @@ export function StaffHrModule({ staff, onAddStaff, onNavigateHome, onNotice }: S
                         {lv.status}
                       </span>
                     )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      aria-label={`Delete leave request for ${lv.staffName}`}
+                      className="h-8 w-8 p-0 text-[var(--color-muted)] hover:text-[var(--color-danger)]"
+                      onClick={() => {
+                        setLeaves((prev) => prev.filter((x) => x.id !== lv.id))
+                        onNotice(`Removed leave request for ${lv.staffName}.`)
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
                   </div>
                 </div>
               ))}
+              {leaves.length === 0 && (
+                <p className="py-6 text-center text-xs text-[var(--color-muted)]">
+                  No leave requests recorded.
+                </p>
+              )}
             </div>
           </SurfaceCard>
         </TabsContent>
@@ -219,6 +413,7 @@ export function StaffHrModule({ staff, onAddStaff, onNavigateHome, onNotice }: S
                   <DataTableTh>Base Salary</DataTableTh>
                   <DataTableTh>Allowances</DataTableTh>
                   <DataTableTh align="right">Gross Pay</DataTableTh>
+                  <DataTableTh align="right">Actions</DataTableTh>
                 </DataTableHead>
                 <tbody>
                   {staff.map((m) => (
@@ -233,10 +428,24 @@ export function StaffHrModule({ staff, onAddStaff, onNavigateHome, onNotice }: S
                       <td className="px-3 py-3 text-right font-bold tabular-nums text-[var(--color-accent)]">
                         {formatCurrency(m.baseSalary + m.allowances)}
                       </td>
+                      <td className="px-3 py-3 text-right">
+                        <TableRowActions
+                          menuLabel={`Payroll actions for ${m.name}`}
+                          actions={[
+                            {
+                              id: 'edit-pay',
+                              label: 'Edit Compensation',
+                              icon: Pencil,
+                              tone: 'secondary',
+                              onClick: () => openEditStaff(m),
+                            },
+                          ]}
+                        />
+                      </td>
                     </DataTableRow>
                   ))}
                   {staff.length === 0 && (
-                    <DataTableEmpty colSpan={4} message="No payroll records available." />
+                    <DataTableEmpty colSpan={5} message="No payroll records available." />
                   )}
                 </tbody>
               </DataTable>
@@ -244,6 +453,224 @@ export function StaffHrModule({ staff, onAddStaff, onNavigateHome, onNotice }: S
           </SurfaceCard>
         </TabsContent>
       </Tabs>
+
+      {/* Create / Edit Staff Dialog */}
+      <Dialog open={staffDialogOpen} onOpenChange={setStaffDialogOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{editingStaffId ? 'Edit Staff Member' : 'Add Staff Member'}</DialogTitle>
+            <DialogDescription>
+              Maintain instructor profile, workload quota, and compensation details.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSaveStaff} className="space-y-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium">Full Name *</label>
+                <input
+                  required
+                  value={staffName}
+                  onChange={(e) => setStaffName(e.target.value)}
+                  placeholder="e.g. Dr. Alan Grant"
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Employee No</label>
+                <input
+                  value={employeeNo}
+                  onChange={(e) => setEmployeeNo(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 font-mono text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium">Role</label>
+                <input
+                  value={role}
+                  onChange={(e) => setRole(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Department</label>
+                <select
+                  value={department}
+                  onChange={(e) => setDepartment(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                >
+                  {Array.from(new Set([...school.erpTaxonomy.departments, department])).map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Status</label>
+                <select
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value as StaffMember['status'])}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                >
+                  <option value="Active">Active</option>
+                  <option value="On Leave">On Leave</option>
+                  <option value="Onboarding">Onboarding</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium">Email</label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Phone</label>
+                <input
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div>
+                <label className="mb-1 block text-xs font-medium">Weekly Periods</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={weeklyPeriods}
+                  onChange={(e) => setWeeklyPeriods(Number(e.target.value))}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Max Periods</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={maxPeriods}
+                  onChange={(e) => setMaxPeriods(Number(e.target.value))}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Base Salary</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={baseSalary}
+                  onChange={(e) => setBaseSalary(Number(e.target.value))}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Allowances</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={allowances}
+                  onChange={(e) => setAllowances(Number(e.target.value))}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium">Performance Rating</label>
+              <input
+                value={performanceRating}
+                onChange={(e) => setPerformanceRating(e.target.value)}
+                className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => setStaffDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" variant="primary">
+                {editingStaffId ? 'Save Changes' : 'Create Staff'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* New Leave Request Dialog */}
+      <Dialog open={leaveDialogOpen} onOpenChange={setLeaveDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>New Leave Request</DialogTitle>
+            <DialogDescription>Submit a staff leave application for review.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleCreateLeave} className="space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium">Staff Member</label>
+              {staff.length > 0 ? (
+                <select
+                  value={leaveStaffName}
+                  onChange={(e) => setLeaveStaffName(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                >
+                  {staff.map((m) => (
+                    <option key={m.id} value={m.name}>
+                      {m.name} ({m.department})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  required
+                  value={leaveStaffName}
+                  onChange={(e) => setLeaveStaffName(e.target.value)}
+                  placeholder="Staff member name"
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              )}
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium">Leave Type</label>
+              <select
+                value={leaveType}
+                onChange={(e) => setLeaveType(e.target.value as LeaveRequest['type'])}
+                className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+              >
+                <option value="Annual Leave">Annual Leave</option>
+                <option value="Sick Leave">Sick Leave</option>
+                <option value="Study Leave">Study Leave</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium">Dates</label>
+              <input
+                required
+                value={leaveDates}
+                onChange={(e) => setLeaveDates(e.target.value)}
+                placeholder="e.g. May 12 - May 16, 2025"
+                className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => setLeaveDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" variant="primary">
+                Submit Request
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

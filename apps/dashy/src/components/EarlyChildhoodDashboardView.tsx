@@ -166,7 +166,7 @@ export function EarlyChildhoodDashboardView({
   return (
     <div className="space-y-4">
       <ModuleHeader
-        title={`${school.schoolName} · Early Childhood`}
+        title="Early Childhood"
         badge="Early Childhood Edition"
         breadcrumb={{ current: 'Dashboard' }}
         actions={

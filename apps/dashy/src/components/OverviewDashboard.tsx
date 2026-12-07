@@ -71,7 +71,7 @@ export function OverviewDashboard({
   capacityLimit = 1000,
   onNotice,
 }: OverviewDashboardProps) {
-  const { school, terms, gradingPlugin, formatCurrency } = useSchoolConfig()
+  const { school, terms, formatCurrency } = useSchoolConfig()
   const [earningsPeriod, setEarningsPeriod] = useState<EarningsPeriod>('Jan 20, 2019')
 
   const currentEarnings = EARNINGS_BY_PERIOD[earningsPeriod]
@@ -111,8 +111,7 @@ export function OverviewDashboard({
     <div className="space-y-4">
       {/* Unified ERP Module Header */}
       <ModuleHeader
-        title={`${school.schoolName} · Overview`}
-        badge={gradingPlugin.name}
+        title="Overview"
         subtitle={
           <nav aria-label="Breadcrumb">
             <ol className="flex items-center gap-1.5 text-xs text-[var(--color-muted)]">

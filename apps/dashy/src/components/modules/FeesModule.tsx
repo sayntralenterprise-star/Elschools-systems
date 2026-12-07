@@ -5,9 +5,11 @@ import {
   CheckCircle2,
   CreditCard,
   FileSpreadsheet,
+  Pencil,
   Plus,
   Printer,
   Receipt,
+  Trash2,
   Wallet,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -35,6 +37,7 @@ import {
   FEE_STRUCTURES,
   INITIAL_INVOICES,
   INITIAL_PAYMENTS,
+  type FeeStructureItem,
   type PaymentRecord,
   type StudentInvoice,
 } from '@/data/mockSchoolCore'
@@ -91,17 +94,41 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
   const [invoices, setInvoices] = useState<StudentInvoice[]>(INITIAL_INVOICES)
   const [payments, setPayments] = useState<PaymentRecord[]>(INITIAL_PAYMENTS)
   const [expenses, setExpenses] = useState<ExpenseItem[]>(INITIAL_EXPENSES)
+  const [feeStructures, setFeeStructures] = useState<FeeStructureItem[]>(FEE_STRUCTURES)
 
+  // New Invoice Dialog state
+  const [invoiceModalOpen, setInvoiceModalOpen] = useState(false)
+  const [invStudentName, setInvStudentName] = useState('')
+  const [invStudentId, setInvStudentId] = useState('')
+  const [invClassLevel, setInvClassLevel] = useState(school.classLevels[0] ?? 'Grade 10')
+  const [invBilled, setInvBilled] = useState('1200')
+  const [invDiscount, setInvDiscount] = useState('0')
+  const [invDueDate, setInvDueDate] = useState('2025-05-15')
+
+  // Record Payment Dialog state
   const [payModalInvoice, setPayModalInvoice] = useState<StudentInvoice | null>(null)
   const [payAmount, setPayAmount] = useState('350')
   const [payMethod, setPayMethod] = useState<string>(school.paymentMethods[0] ?? 'Mobile Money')
   const [payRef, setPayRef] = useState('')
 
+  // Expense Create / Edit Dialog state
   const [expenseOpen, setExpenseOpen] = useState(false)
+  const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null)
   const [expCategory, setExpCategory] = useState('Utilities')
   const [expDescription, setExpDescription] = useState('')
   const [expVendor, setExpVendor] = useState('')
   const [expAmount, setExpAmount] = useState('')
+  const [expDate, setExpDate] = useState('2025-04-15')
+
+  // Fee Structure Create / Edit Dialog state
+  const [feeStructOpen, setFeeStructOpen] = useState(false)
+  const [editingFeeStructId, setEditingFeeStructId] = useState<string | null>(null)
+  const [fsClassLevel, setFsClassLevel] = useState(school.classLevels[0] ?? 'Grade 10')
+  const [fsTerm, setFsTerm] = useState(school.currentSession)
+  const [fsTuition, setFsTuition] = useState('1500')
+  const [fsLab, setFsLab] = useState('250')
+  const [fsTransport, setFsTransport] = useState('180')
+  const [fsPlan, setFsPlan] = useState('Per Term')
 
   // Immutable Ledger Void-with-Reason (FR-085) & MoMo CSV Matcher (FR-084)
   const [voidTarget, setVoidTarget] = useState<{ kind: 'invoice' | 'payment'; id: string; label: string } | null>(null)
@@ -165,6 +192,35 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
     onNotice(`Reconciled ${parsed.filter((r) => r.status === 'Matched').length}/${parsed.length} Mobile Money / Bank transactions.`)
   }
 
+  const handleCreateInvoice = (e: FormEvent) => {
+    e.preventDefault()
+    const billedDisplay = Number(invBilled)
+    if (!invStudentName.trim() || !billedDisplay || billedDisplay <= 0) return
+    const totalBilledBase = fromDisplayAmount(billedDisplay)
+    const discountBase = fromDisplayAmount(Math.max(0, Number(invDiscount) || 0))
+    const nextId = `INV-${1041 + invoices.length}`
+
+    const nextInv: StudentInvoice = {
+      id: nextId,
+      studentId: invStudentId.trim() || `STU-${invoices.length + 1}`,
+      studentName: invStudentName.trim(),
+      classLevel: invClassLevel,
+      term: school.currentSession,
+      totalBilled: totalBilledBase,
+      discount: Math.min(totalBilledBase, discountBase),
+      amountPaid: 0,
+      dueDate: invDueDate || '2025-05-15',
+      status: 'Partial',
+    }
+    setInvoices((prev) => [nextInv, ...prev])
+    setInvStudentName('')
+    setInvStudentId('')
+    setInvBilled('1200')
+    setInvDiscount('0')
+    setInvoiceModalOpen(false)
+    onNotice(`Issued fee invoice ${nextId} for ${nextInv.studentName} (${formatCurrency(totalBilledBase)}).`)
+  }
+
   const handleRecordPayment = (e: FormEvent) => {
     e.preventDefault()
     if (!payModalInvoice) return
@@ -204,29 +260,123 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
     setPayRef('')
   }
 
-  const handleAddExpense = (e: FormEvent) => {
+  const openCreateExpense = () => {
+    setEditingExpenseId(null)
+    setExpCategory('Utilities')
+    setExpDescription('')
+    setExpVendor('')
+    setExpAmount('')
+    setExpDate(new Date().toISOString().slice(0, 10))
+    setExpenseOpen(true)
+  }
+
+  const openEditExpense = (exp: ExpenseItem) => {
+    setEditingExpenseId(exp.id)
+    setExpCategory(exp.category)
+    setExpDescription(exp.description)
+    setExpVendor(exp.vendor)
+    setExpAmount(String(toDisplayAmount(exp.amount)))
+    setExpDate(exp.date)
+    setExpenseOpen(true)
+  }
+
+  const handleSaveExpense = (e: FormEvent) => {
     e.preventDefault()
     const displayAmt = Number(expAmount)
     if (!expDescription.trim() || !displayAmt || displayAmt <= 0) return
     const baseAmt = fromDisplayAmount(displayAmt)
-    const nextId = `EXP-${101 + expenses.length}`
-    setExpenses((prev) => [
-      {
-        id: nextId,
-        category: expCategory,
-        description: expDescription.trim(),
-        vendor: expVendor.trim() || 'Campus Supplier',
-        amount: baseAmt,
-        date: '2025-04-15',
-        approvedBy: school.adminName,
-      },
-      ...prev,
-    ])
+
+    if (editingExpenseId) {
+      setExpenses((prev) =>
+        prev.map((item) =>
+          item.id === editingExpenseId
+            ? {
+                ...item,
+                category: expCategory,
+                description: expDescription.trim(),
+                vendor: expVendor.trim() || 'Campus Supplier',
+                amount: baseAmt,
+                date: expDate || item.date,
+              }
+            : item
+        )
+      )
+      onNotice(`Updated expense ${editingExpenseId} (${formatCurrency(baseAmt)}).`)
+    } else {
+      const nextId = `EXP-${101 + expenses.length}`
+      setExpenses((prev) => [
+        {
+          id: nextId,
+          category: expCategory,
+          description: expDescription.trim(),
+          vendor: expVendor.trim() || 'Campus Supplier',
+          amount: baseAmt,
+          date: expDate || '2025-04-15',
+          approvedBy: school.adminName,
+        },
+        ...prev,
+      ])
+      onNotice(`Logged expense ${nextId} (${formatCurrency(baseAmt)}).`)
+    }
+
     setExpDescription('')
     setExpVendor('')
     setExpAmount('')
+    setEditingExpenseId(null)
     setExpenseOpen(false)
-    onNotice(`Logged expense ${nextId} (${formatCurrency(baseAmt)}).`)
+  }
+
+  const openCreateFeeStructure = () => {
+    setEditingFeeStructId(null)
+    setFsClassLevel(school.classLevels[0] ?? 'Grade 10')
+    setFsTerm(school.currentSession)
+    setFsTuition(String(toDisplayAmount(1500)))
+    setFsLab(String(toDisplayAmount(250)))
+    setFsTransport(String(toDisplayAmount(180)))
+    setFsPlan('Per Term')
+    setFeeStructOpen(true)
+  }
+
+  const openEditFeeStructure = (fs: FeeStructureItem) => {
+    setEditingFeeStructId(fs.id)
+    setFsClassLevel(fs.classLevel)
+    setFsTerm(fs.term)
+    setFsTuition(String(toDisplayAmount(fs.tuition)))
+    setFsLab(String(toDisplayAmount(fs.labAndLibrary)))
+    setFsTransport(String(toDisplayAmount(fs.transport)))
+    setFsPlan(fs.plan)
+    setFeeStructOpen(true)
+  }
+
+  const handleSaveFeeStructure = (e: FormEvent) => {
+    e.preventDefault()
+    if (!fsClassLevel.trim()) return
+    const tuition = fromDisplayAmount(Math.max(0, Number(fsTuition) || 0))
+    const labAndLibrary = fromDisplayAmount(Math.max(0, Number(fsLab) || 0))
+    const transport = fromDisplayAmount(Math.max(0, Number(fsTransport) || 0))
+    const total = tuition + labAndLibrary + transport
+
+    const payload = {
+      classLevel: fsClassLevel.trim(),
+      term: fsTerm.trim() || school.currentSession,
+      tuition,
+      labAndLibrary,
+      transport,
+      total,
+      plan: fsPlan.trim() || 'Per Term',
+    }
+
+    if (editingFeeStructId) {
+      setFeeStructures((prev) =>
+        prev.map((item) => (item.id === editingFeeStructId ? { ...item, ...payload } : item))
+      )
+      onNotice(`Updated fee structure for ${payload.classLevel}.`)
+    } else {
+      const nextId = `FS-${Date.now().toString().slice(-4)}-${feeStructures.length + 1}`
+      setFeeStructures((prev) => [...prev, { id: nextId, ...payload }])
+      onNotice(`Created fee structure for ${payload.classLevel} (${formatCurrency(total)}).`)
+    }
+    setFeeStructOpen(false)
   }
 
   return (
@@ -235,20 +385,30 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
         title="Fees & Financial Management"
         breadcrumb={{ current: 'Fees & Finance', onHome: onNavigateHome }}
         actions={
-          <div className="no-print flex items-center gap-2">
+          <div className="no-print flex flex-wrap items-center gap-2">
             <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => window.print()}>
               <Printer className="h-3.5 w-3.5" />
               Print Statement
             </Button>
             <Button
               type="button"
-              variant="primary"
+              variant="outline"
               size="sm"
-              className="h-9 rounded-[var(--radius-md)] px-4"
-              onClick={() => setExpenseOpen(true)}
+              className="h-9"
+              onClick={openCreateExpense}
             >
               <Plus className="h-3.5 w-3.5" />
               Log Expense
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              className="h-9 rounded-[var(--radius-md)] px-4"
+              onClick={() => setInvoiceModalOpen(true)}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              New Invoice
             </Button>
           </div>
         }
@@ -546,6 +706,7 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
                   <DataTableTh>Description</DataTableTh>
                   <DataTableTh>Date</DataTableTh>
                   <DataTableTh align="right">Amount</DataTableTh>
+                  <DataTableTh align="right">Actions</DataTableTh>
                 </DataTableHead>
                 <tbody>
                   {expenses.map((exp) => (
@@ -566,10 +727,35 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
                       <td className="px-3 py-3 text-right font-bold tabular-nums text-[var(--color-ink)]">
                         {formatCurrency(exp.amount)}
                       </td>
+                      <td className="px-3 py-3 text-right">
+                        <TableRowActions
+                          menuLabel={`Actions for expense ${exp.id}`}
+                          actions={[
+                            {
+                              id: 'edit-exp',
+                              label: 'Edit Expense',
+                              icon: Pencil,
+                              tone: 'primary',
+                              onClick: () => openEditExpense(exp),
+                            },
+                            {
+                              id: 'delete-exp',
+                              label: 'Delete Expense',
+                              icon: Trash2,
+                              tone: 'danger',
+                              inMenu: true,
+                              onClick: () => {
+                                setExpenses((prev) => prev.filter((item) => item.id !== exp.id))
+                                onNotice(`Deleted expense ${exp.id}.`)
+                              },
+                            },
+                          ]}
+                        />
+                      </td>
                     </DataTableRow>
                   ))}
                   {expenses.length === 0 && (
-                    <DataTableEmpty colSpan={5} message="No school expenses recorded yet." />
+                    <DataTableEmpty colSpan={6} message="No school expenses recorded yet." />
                   )}
                 </tbody>
               </DataTable>
@@ -578,16 +764,49 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
         </TabsContent>
 
         <TabsContent value="structures" className="mt-4">
-          <SurfaceCard as="section">
+          <SurfaceCard as="section" className="space-y-4">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-medium text-[var(--color-muted)]">
+                {feeStructures.length} configured fee structure{feeStructures.length === 1 ? '' : 's'}
+              </p>
+              <Button type="button" size="sm" variant="outline" onClick={openCreateFeeStructure}>
+                <Plus className="h-3.5 w-3.5" />
+                Add Fee Structure
+              </Button>
+            </div>
+
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              {FEE_STRUCTURES.map((fs) => (
+              {feeStructures.map((fs) => (
                 <div
                   key={fs.id}
                   className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] p-4 text-xs"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-[var(--color-ink)]">{fs.classLevel}</span>
-                    <span className="text-[11px] text-[var(--color-accent)]">{fs.term}</span>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="font-bold text-[var(--color-ink)]">{fs.classLevel}</span>
+                      <p className="text-[11px] text-[var(--color-accent)]">{fs.term}</p>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label={`Edit fee structure ${fs.classLevel}`}
+                        onClick={() => openEditFeeStructure(fs)}
+                        className="rounded p-1 text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-accent)]"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete fee structure ${fs.classLevel}`}
+                        onClick={() => {
+                          setFeeStructures((prev) => prev.filter((item) => item.id !== fs.id))
+                          onNotice(`Deleted fee structure for ${fs.classLevel}.`)
+                        }}
+                        className="rounded p-1 text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-danger)]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                   <div className="mt-3 space-y-1 text-[var(--color-body)]">
                     <p>Tuition: {formatCurrency(fs.tuition)}</p>
@@ -600,10 +819,102 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
                   </div>
                 </div>
               ))}
+              {feeStructures.length === 0 && (
+                <p className="col-span-full py-8 text-center text-xs text-[var(--color-muted)]">
+                  No fee structures configured yet.
+                </p>
+              )}
             </div>
           </SurfaceCard>
         </TabsContent>
       </Tabs>
+
+      {/* New Invoice Dialog */}
+      <Dialog open={invoiceModalOpen} onOpenChange={setInvoiceModalOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Issue Student Fee Invoice</DialogTitle>
+            <DialogDescription>Create a new fee invoice for {school.currentSession}.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleCreateInvoice} className="space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium">Student Full Name *</label>
+              <input
+                required
+                value={invStudentName}
+                onChange={(e) => setInvStudentName(e.target.value)}
+                placeholder="e.g. Mitchell C. Shay"
+                className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium">Student ID / Number</label>
+                <input
+                  value={invStudentId}
+                  onChange={(e) => setInvStudentId(e.target.value)}
+                  placeholder="Optional (e.g. 2150)"
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 font-mono text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Class Level</label>
+                <select
+                  value={invClassLevel}
+                  onChange={(e) => setInvClassLevel(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                >
+                  {school.classLevels.map((lvl) => (
+                    <option key={lvl} value={lvl}>
+                      {lvl}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium">Billed ({school.currencyCode}) *</label>
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  value={invBilled}
+                  onChange={(e) => setInvBilled(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Discount</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={invDiscount}
+                  onChange={(e) => setInvDiscount(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Due Date</label>
+                <input
+                  type="date"
+                  value={invDueDate}
+                  onChange={(e) => setInvDueDate(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => setInvoiceModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" variant="primary">
+                Create Invoice
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={Boolean(payModalInvoice)} onOpenChange={(o) => !o && setPayModalInvoice(null)}>
         <DialogContent>
@@ -692,14 +1003,15 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
         </DialogContent>
       </Dialog>
 
+      {/* Create / Edit Expense Dialog */}
       <Dialog open={expenseOpen} onOpenChange={setExpenseOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Log School Expense</DialogTitle>
-            <DialogDescription>Record an approved operational expenditure.</DialogDescription>
+            <DialogTitle>{editingExpenseId ? 'Edit School Expense' : 'Log School Expense'}</DialogTitle>
+            <DialogDescription>Record or update an approved operational expenditure.</DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleAddExpense} className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
+          <form onSubmit={handleSaveExpense} className="space-y-3">
+            <div className="grid grid-cols-3 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-medium">Category</label>
                 <select
@@ -723,6 +1035,15 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
                   value={expAmount}
                   onChange={(e) => setExpAmount(e.target.value)}
                   placeholder="450"
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Date</label>
+                <input
+                  type="date"
+                  value={expDate}
+                  onChange={(e) => setExpDate(e.target.value)}
                   className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
                 />
               </div>
@@ -751,7 +1072,87 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
                 Cancel
               </Button>
               <Button type="submit" size="sm" variant="primary">
-                Save Expense
+                {editingExpenseId ? 'Save Changes' : 'Save Expense'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Create / Edit Fee Structure Dialog */}
+      <Dialog open={feeStructOpen} onOpenChange={setFeeStructOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{editingFeeStructId ? 'Edit Fee Structure' : 'Add Fee Structure'}</DialogTitle>
+            <DialogDescription>Configure class fee breakdown ({school.currencyCode}).</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSaveFeeStructure} className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium">Class Level *</label>
+                <input
+                  required
+                  value={fsClassLevel}
+                  onChange={(e) => setFsClassLevel(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Term / Period</label>
+                <input
+                  value={fsTerm}
+                  onChange={(e) => setFsTerm(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium">Tuition</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={fsTuition}
+                  onChange={(e) => setFsTuition(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Lab &amp; Lib</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={fsLab}
+                  onChange={(e) => setFsLab(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Transport</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={fsTransport}
+                  onChange={(e) => setFsTransport(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium">Payment Plan</label>
+              <input
+                value={fsPlan}
+                onChange={(e) => setFsPlan(e.target.value)}
+                placeholder="e.g. Per Term / 2 Installments"
+                className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => setFeeStructOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" variant="primary">
+                {editingFeeStructId ? 'Save Changes' : 'Create Fee Plan'}
               </Button>
             </div>
           </form>

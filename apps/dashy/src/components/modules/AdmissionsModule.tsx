@@ -8,11 +8,13 @@ import {
   Eye,
   FileText,
   Filter,
+  Pencil,
   Plus,
   Printer,
   RotateCcw,
   Search,
   Settings2,
+  Trash2,
   UserPlus,
   X,
 } from 'lucide-react'
@@ -65,6 +67,7 @@ interface AdmissionsModuleProps {
   onNavigateHome?: () => void
   onAddApplicant: (applicant: Applicant) => void
   onUpdateApplicant: (id: string, updater: (prev: Applicant) => Applicant) => void
+  onDeleteApplicant?: (id: string) => void
   onViewStudent?: (studentId: string) => void
   onNotice: (message: string) => void
 }
@@ -88,6 +91,7 @@ export function AdmissionsModule({
   onNavigateHome,
   onAddApplicant,
   onUpdateApplicant,
+  onDeleteApplicant,
   onViewStudent,
   onNotice,
 }: AdmissionsModuleProps) {
@@ -97,8 +101,9 @@ export function AdmissionsModule({
   const [stageFilter, setStageFilter] = useState<'ALL' | SimpleAdmissionStage>('ALL')
   const [searchQuery, setSearchQuery] = useState('')
 
-  // Stage 1: New Basic Application Modal
+  // Stage 1: New / Edit Basic Application Modal
   const [newOpen, setNewOpen] = useState(false)
+  const [editingApplicantId, setEditingApplicantId] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [gender, setGender] = useState<'Male' | 'Female'>('Female')
   const [applyingFor, setApplyingFor] = useState(school.classLevels[0] ?? 'Grade 10')
@@ -131,36 +136,74 @@ export function AdmissionsModule({
     )
   })
 
-  const handleCreateBasic = (e: FormEvent) => {
+  const openCreateBasic = () => {
+    setEditingApplicantId(null)
+    setName('')
+    setGender('Female')
+    setApplyingFor(school.classLevels[0] ?? 'Grade 10')
+    setGuardianName('')
+    setGuardianPhone('')
+    setBasicNote('')
+    setNewOpen(true)
+  }
+
+  const openEditApplicant = (app: Applicant) => {
+    setEditingApplicantId(app.id)
+    setName(app.name)
+    setGender(app.gender)
+    setApplyingFor(app.applyingFor)
+    setGuardianName(app.guardianName)
+    setGuardianPhone(app.guardianPhone)
+    setBasicNote(app.notes ?? app.transferFrom ?? '')
+    setNewOpen(true)
+  }
+
+  const handleSaveBasic = (e: FormEvent) => {
     e.preventDefault()
     if (!name.trim() || !guardianName.trim()) return
-    const nextId = `APP-${101 + applicants.length}`
-    onAddApplicant({
-      id: nextId,
-      name: name.trim(),
-      gender,
-      dateOfBirth: '2010-01-01',
-      applyingFor,
-      guardianName: guardianName.trim(),
-      guardianPhone: guardianPhone.trim() || '+256 700 000000',
-      email: '',
-      appliedDate: todayIso,
-      status: 'Pending',
-      notes: basicNote.trim() || undefined,
-      transferFrom: basicNote.trim() || undefined,
-      documents: {
-        birthCertificate: false,
-        previousTranscript: false,
-        immunizationRecord: false,
-        passportPhoto: false,
-      },
-    })
+
+    if (editingApplicantId) {
+      onUpdateApplicant(editingApplicantId, (prev) => ({
+        ...prev,
+        name: name.trim(),
+        gender,
+        applyingFor,
+        guardianName: guardianName.trim(),
+        guardianPhone: guardianPhone.trim() || prev.guardianPhone,
+        notes: basicNote.trim() || undefined,
+      }))
+      onNotice(`Updated application ${editingApplicantId} (${name.trim()}).`)
+    } else {
+      const nextId = `APP-${101 + applicants.length}`
+      onAddApplicant({
+        id: nextId,
+        name: name.trim(),
+        gender,
+        dateOfBirth: '2010-01-01',
+        applyingFor,
+        guardianName: guardianName.trim(),
+        guardianPhone: guardianPhone.trim() || '+256 700 000000',
+        email: '',
+        appliedDate: todayIso,
+        status: 'Pending',
+        notes: basicNote.trim() || undefined,
+        transferFrom: basicNote.trim() || undefined,
+        documents: {
+          birthCertificate: false,
+          previousTranscript: false,
+          immunizationRecord: false,
+          passportPhoto: false,
+        },
+      })
+      onNotice(`Basic application ${nextId} submitted (Pending decision).`)
+    }
+
     setName('')
     setGuardianName('')
     setGuardianPhone('')
     setBasicNote('')
+    setEditingApplicantId(null)
     setNewOpen(false)
-    onNotice(`Basic application ${nextId} submitted (Pending decision).`)
   }
 
   const handleAdmitDecision = (app: Applicant) => {
@@ -246,7 +289,7 @@ export function AdmissionsModule({
               type="button"
               size="sm"
               variant="primary"
-              onClick={() => setNewOpen(true)}
+              onClick={openCreateBasic}
               className="h-9 whitespace-nowrap rounded-[var(--radius-md)] px-4 text-xs font-medium shadow-xs"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -515,6 +558,29 @@ export function AdmissionsModule({
                   })
                 }
 
+                rowActions.push({
+                  id: 'edit-app',
+                  label: 'Edit Application',
+                  icon: Pencil,
+                  inMenu: true,
+                  dividerBefore: rowActions.length > 0,
+                  onClick: () => openEditApplicant(app),
+                })
+
+                if (onDeleteApplicant) {
+                  rowActions.push({
+                    id: 'delete-app',
+                    label: 'Delete Application',
+                    icon: Trash2,
+                    tone: 'danger',
+                    inMenu: true,
+                    onClick: () => {
+                      onDeleteApplicant(app.id)
+                      onNotice(`Deleted admission application ${app.id} (${app.name}).`)
+                    },
+                  })
+                }
+
                 return (
                   <DataTableRow key={app.id}>
                     <td className="px-3 py-3">
@@ -602,12 +668,16 @@ export function AdmissionsModule({
       <Dialog open={newOpen} onOpenChange={setNewOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>New Basic Application</DialogTitle>
+            <DialogTitle>
+              {editingApplicantId ? 'Edit Application' : 'New Basic Application'}
+            </DialogTitle>
             <DialogDescription>
-              Collect brief candidate details for admission decision at {school.schoolName}.
+              {editingApplicantId
+                ? `Update candidate details for ${editingApplicantId}.`
+                : `Collect brief candidate details for admission decision at ${school.schoolName}.`}
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleCreateBasic} className="space-y-3">
+          <form onSubmit={handleSaveBasic} className="space-y-3">
             <div>
               <label className="mb-1 block text-xs font-medium text-[var(--color-body)]">
                 Applicant Full Name *

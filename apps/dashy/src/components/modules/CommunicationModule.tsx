@@ -1,8 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { CheckCircle2, Clock, Megaphone, MessageSquare, Plus, Send } from 'lucide-react'
+import { CheckCircle2, Clock, Megaphone, MessageSquare, Pencil, Plus, Send, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
-import { NoticeFeedList } from '@/components/ui/overview-charts'
 import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { NOTICE_BOARD_ITEMS } from '@/data/mockOverview'
@@ -51,6 +57,9 @@ export function CommunicationModule({
 
   const [noticeTitle, setNoticeTitle] = useState('')
   const [noticeBadgeColor, setNoticeBadgeColor] = useState('#4C4AE6')
+  const [editingNotice, setEditingNotice] = useState<NoticeEntry | null>(null)
+  const [editNoticeTitle, setEditNoticeTitle] = useState('')
+  const [editNoticeColor, setEditNoticeColor] = useState('#4C4AE6')
 
   useEffect(() => {
     setTab(initialTab)
@@ -93,6 +102,20 @@ export function CommunicationModule({
     ])
     setNoticeTitle('')
     onNotice('Published notice to Notice Board.')
+  }
+
+  const handleSaveEditedNotice = (e: FormEvent) => {
+    e.preventDefault()
+    if (!editingNotice || !editNoticeTitle.trim()) return
+    setNotices((prev) =>
+      prev.map((n) =>
+        n.id === editingNotice.id
+          ? { ...n, title: editNoticeTitle.trim(), badgeColor: editNoticeColor }
+          : n
+      )
+    )
+    setEditingNotice(null)
+    onNotice('Updated notice board entry.')
   }
 
   const handleSendReply = (e: FormEvent) => {
@@ -244,6 +267,17 @@ export function CommunicationModule({
                         <span className="rounded-full bg-[var(--color-surface-muted)] px-2 py-0.5 text-[10px] font-medium text-[var(--color-body)]">
                           {msg.category}
                         </span>
+                        <button
+                          type="button"
+                          aria-label={`Delete dispatch ${msg.subject}`}
+                          onClick={() => {
+                            setMessages((prev) => prev.filter((m) => m.id !== msg.id))
+                            onNotice(`Removed dispatch "${msg.subject}".`)
+                          }}
+                          className="rounded p-1 text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-danger)]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
                       </div>
                     </div>
                     <p className="mt-1.5 text-[var(--color-body)]">{msg.preview}</p>
@@ -387,11 +421,109 @@ export function CommunicationModule({
                 </Button>
               </form>
 
-              <NoticeFeedList items={notices} variant="card" className="lg:col-span-7" />
+              <div className="space-y-3 lg:col-span-7">
+                <h2 className="text-xs font-bold uppercase tracking-wide text-[var(--color-muted)]">
+                  Published Notices ({notices.length})
+                </h2>
+                {notices.map((item) => (
+                  <article
+                    key={item.id}
+                    className="flex items-start justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] p-3.5 text-xs"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className="inline-block rounded-full px-2.5 py-0.5 text-[10px] font-semibold text-white"
+                          style={{ backgroundColor: item.badgeColor }}
+                        >
+                          {item.date}
+                        </span>
+                        <span className="text-[11px] text-[var(--color-muted)]">
+                          {item.author} · {item.timeAgo}
+                        </span>
+                      </div>
+                      <p className="leading-relaxed text-[var(--color-ink)]">{item.title}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label={`Edit notice ${item.id}`}
+                        onClick={() => {
+                          setEditingNotice(item)
+                          setEditNoticeTitle(item.title)
+                          setEditNoticeColor(item.badgeColor)
+                        }}
+                        className="rounded p-1 text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-accent)]"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete notice ${item.id}`}
+                        onClick={() => {
+                          setNotices((prev) => prev.filter((n) => n.id !== item.id))
+                          onNotice('Removed notice from Notice Board.')
+                        }}
+                        className="rounded p-1 text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-danger)]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </article>
+                ))}
+                {notices.length === 0 && (
+                  <p className="py-8 text-center text-xs text-[var(--color-muted)]">
+                    No notices published yet.
+                  </p>
+                )}
+              </div>
             </div>
           </SurfaceCard>
         </TabsContent>
       </Tabs>
+
+      {/* Edit Notice Dialog */}
+      <Dialog open={Boolean(editingNotice)} onOpenChange={(o) => !o && setEditingNotice(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Notice</DialogTitle>
+            <DialogDescription>Update notice board circular details.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSaveEditedNotice} className="space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium">Notice Text *</label>
+              <textarea
+                required
+                rows={3}
+                value={editNoticeTitle}
+                onChange={(e) => setEditNoticeTitle(e.target.value)}
+                className="w-full rounded-[var(--radius-md)] border border-[var(--color-border)] p-3 text-xs"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium">Tag Color</label>
+              <select
+                value={editNoticeColor}
+                onChange={(e) => setEditNoticeColor(e.target.value)}
+                className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+              >
+                <option value="#4C4AE6">Indigo (Academic)</option>
+                <option value="#2DD4BF">Teal (General)</option>
+                <option value="#FACC15">Amber (Reminder)</option>
+                <option value="#EC4899">Pink (Urgent)</option>
+              </select>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => setEditingNotice(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" variant="primary">
+                Save Changes
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

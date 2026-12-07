@@ -26,6 +26,7 @@ import {
   Search,
   Settings2,
   ShieldAlert,
+  Trash2,
   Undo2,
   UserCheck,
   UserPlus,
@@ -147,6 +148,7 @@ interface StudentsModuleProps {
   onAddBehaviourNote: (item: StudentBehaviourItem) => void
   onPromoteStudent: (studentId: string, nextClass: string, nextStream?: string) => void
   onBulkUpdateStudents: (staged: StagedStudentChangesMap) => number
+  onDeleteStudent?: (id: string) => void
   onOpenPolicySettings?: () => void
   onOpenAttendance: () => void
   onOpenFees: () => void
@@ -206,6 +208,7 @@ export function StudentsModule({
   onAddBehaviourNote,
   onPromoteStudent,
   onBulkUpdateStudents,
+  onDeleteStudent,
   onOpenPolicySettings,
   onOpenAttendance,
   onOpenFees,
@@ -253,6 +256,7 @@ export function StudentsModule({
   // Modals
   const [letterOpen, setLetterOpen] = useState(false)
   const [dossierOpen, setDossierOpen] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<ManagedStudent | null>(null)
   const [promoteOpen, setPromoteOpen] = useState(false)
   const [promoteNextClass, setPromoteNextClass] = useState('')
   const [promoteNextStream, setPromoteNextStream] = useState(defaultStream)
@@ -1261,6 +1265,19 @@ export function StudentsModule({
                                       onOpenFees()
                                     },
                                   },
+                                  ...(onDeleteStudent
+                                    ? [
+                                        {
+                                          id: 'delete-student',
+                                          label: `Delete ${terms.learnerSingular}`,
+                                          icon: Trash2,
+                                          tone: 'danger' as const,
+                                          inMenu: true,
+                                          dividerBefore: true,
+                                          onClick: () => setDeleteTarget(student),
+                                        },
+                                      ]
+                                    : []),
                                 ]}
                               />
                             </td>
@@ -1573,6 +1590,19 @@ export function StudentsModule({
                       inMenu: true,
                       onClick: onOpenFees,
                     },
+                    ...(onDeleteStudent
+                      ? [
+                          {
+                            id: 'delete-student',
+                            label: `Delete ${terms.learnerSingular}`,
+                            icon: Trash2,
+                            tone: 'danger' as const,
+                            inMenu: true,
+                            dividerBefore: true,
+                            onClick: () => setDeleteTarget(selected),
+                          },
+                        ]
+                      : []),
                   ]}
                 />
               </div>
@@ -3028,6 +3058,44 @@ export function StudentsModule({
               </div>
             )
           })()}
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Student Confirmation Modal */}
+      <Dialog open={Boolean(deleteTarget)} onOpenChange={(o) => !o && setDeleteTarget(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Delete {terms.learnerSingular} Record</DialogTitle>
+            <DialogDescription>
+              Remove {deleteTarget?.name} ({deleteTarget?.studentNumber}) and associated academic,
+              enrollment, and activity records from the active roster?
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" size="sm" variant="outline" onClick={() => setDeleteTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="primary"
+              className="bg-[var(--color-danger)] hover:bg-[var(--color-danger)]/90"
+              onClick={() => {
+                if (!deleteTarget || !onDeleteStudent) return
+                const targetName = deleteTarget.name
+                const targetNum = deleteTarget.studentNumber
+                onDeleteStudent(deleteTarget.id)
+                if (viewMode === 'record' && selected?.id === deleteTarget.id) {
+                  setViewMode('list')
+                }
+                setDeleteTarget(null)
+                onNotice(`Deleted ${targetName} (${targetNum}) from ${terms.learnerPlural.toLowerCase()}.`)
+              }}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Confirm Delete
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
     </div>
