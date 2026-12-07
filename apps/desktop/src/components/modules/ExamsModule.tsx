@@ -1,4 +1,12 @@
-import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type ChangeEvent,
+  type Dispatch,
+  type FormEvent,
+  type SetStateAction,
+} from 'react'
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -77,6 +85,9 @@ interface ExamsModuleProps {
   courses?: SubjectCourse[]
   enrollments?: EnrollmentRecord[]
   academicRecords?: AcademicTermRecord[]
+  marks?: StudentMarkRow[]
+  onChangeMarks?: Dispatch<SetStateAction<StudentMarkRow[]>>
+  initialSubject?: string
   onSaveStudentCourseEnrollment?: (
     studentId: string,
     courseCodes: string[],
@@ -128,6 +139,9 @@ export function ExamsModule({
   courses = [],
   enrollments = [],
   academicRecords = [],
+  marks: controlledMarks,
+  onChangeMarks,
+  initialSubject,
   onSaveStudentCourseEnrollment,
   onPromoteStudent,
   onOpenGradeSettings,
@@ -138,8 +152,16 @@ export function ExamsModule({
   const schema = school.assessmentSchema
   const passMark = school.passMark
 
-  const [marks, setMarks] = useState<StudentMarkRow[]>(INITIAL_MARKS)
-  const [selectedSubject, setSelectedSubject] = useState<string>('ALL')
+  const [internalMarks, setInternalMarks] = useState<StudentMarkRow[]>(INITIAL_MARKS)
+  const marks = controlledMarks ?? internalMarks
+  const setMarks: Dispatch<SetStateAction<StudentMarkRow[]>> = onChangeMarks ?? setInternalMarks
+
+  const [selectedSubject, setSelectedSubject] = useState<string>(initialSubject || 'ALL')
+  useEffect(() => {
+    if (initialSubject) {
+      setSelectedSubject(initialSubject)
+    }
+  }, [initialSubject])
   const [markSearch, setMarkSearch] = useState('')
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
 

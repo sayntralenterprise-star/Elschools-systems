@@ -29,6 +29,7 @@ export interface NavigationOptions {
   commTab?: 'notices' | 'broadcast' | 'inquiries'
   settingsTab?: SettingsTabId
   platformTab?: PlatformTabId
+  gradingSubject?: string
 }
 
 interface TopbarProps {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { LoginScreen, SetupWizardView } from '@/components/AuthScreens'
 import { CreateAttendanceModal } from '@/components/CreateAttendanceModal'
 import { DesktopChrome, type DesktopReminderItem } from '@/components/DesktopChrome'
@@ -9,7 +9,6 @@ import {
   type MdiWindowMode,
 } from '@/components/MdiWindowFrame'
 import { OverviewDashboard } from '@/components/OverviewDashboard'
-import { Sidebar } from '@/components/Sidebar'
 import type { NavigationOptions } from '@/components/Topbar'
 import { AcademicsModule } from '@/components/modules/AcademicsModule'
 import { AdmissionsModule } from '@/components/modules/AdmissionsModule'
@@ -48,6 +47,7 @@ import {
   INITIAL_ACTIVITY_EVENTS,
   INITIAL_APPLICANTS,
   INITIAL_ENROLLMENTS,
+  INITIAL_MARKS,
   INITIAL_PERMISSION_REQUESTS,
   INITIAL_STAFF,
   INITIAL_STUDENTS,
@@ -63,6 +63,7 @@ import {
   type StudentActivityCategory,
   type StudentActivityEvent,
   type StudentBehaviourItem,
+  type StudentMarkRow,
   type StudentStatus,
   type SubjectCourse,
 } from '@/data/mockSchoolCore'
@@ -80,6 +81,10 @@ import {
 } from '@/lib/bulkEditEngine'
 import { normalizeAdmissionStage } from '@/lib/admissionLetter'
 import {
+  applyAssignmentScoreToMarks,
+  type GradebookSyncPayload,
+} from '@/lib/gradebookSync'
+import {
   evaluateEnrollmentEligibility,
   generateStudentId,
   type CreateEnrollmentInput,
@@ -89,7 +94,7 @@ import type { AuthSession, BootstrapStatus, EntitlementSnapshot } from '@/servic
 import type { AttendanceByYear, AttendanceCode, MonthName } from '@/types/attendance'
 
 export function App() {
-  const { school, terms, updateSchool, setLockedEdition, isEmbedMode } = useSchoolConfig()
+  const { school, terms, updateSchool, setLockedEdition } = useSchoolConfig()
   const enabledModules = school.enabledModules
 
   const [bootStatus, setBootStatus] = useState<BootstrapStatus | null>(null)
@@ -101,9 +106,7 @@ export function App() {
   const [openWindows, setOpenWindows] = useState<SidebarItemId[]>(['dashboard'])
   const [minimizedWindows, setMinimizedWindows] = useState<SidebarItemId[]>([])
   const [windowMode, setWindowMode] = useState<MdiWindowMode>('maximized')
-  const [showOpenWindowsBar, setShowOpenWindowsBar] = useState(false)
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [showOpenWindowsBar, setShowOpenWindowsBar] = useState(true)
   const [selectedPeriodLabel, setSelectedPeriodLabel] = useState<string>(
     PERIOD_OPTIONS[0]?.label ?? 'April 2025'
   )
@@ -120,6 +123,7 @@ export function App() {
   const [commTab, setCommTab] = useState<'notices' | 'broadcast' | 'inquiries'>('broadcast')
   const [settingsTab, setSettingsTab] = useState<SettingsTabId>('branding')
   const [platformTab, setPlatformTab] = useState<PlatformTabId>('licensing')
+  const [gradingSubject, setGradingSubject] = useState<string>('ALL')
 
   // Shared Core School Operations State (persisted locally across reloads)
   const [applicants, setApplicants] = useState<Applicant[]>(() => {
@@ -178,6 +182,16 @@ export function App() {
       return INITIAL_ACTIVITY_EVENTS
     }
   })
+  const [marks, setMarks] = useState<StudentMarkRow[]>(() => {
+    try {
+      const raw = localStorage.getItem('emp_marks_v1')
+      return raw ? (JSON.parse(raw) as StudentMarkRow[]) : INITIAL_MARKS
+    } catch {
+      return INITIAL_MARKS
+    }
+  })
+  const marksRef = useRef<StudentMarkRow[]>(marks)
+  marksRef.current = marks
 
   useEffect(() => {
     try {
@@ -234,6 +248,14 @@ export function App() {
       // ignore storage quota errors
     }
   }, [activityLog])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('emp_marks_v1', JSON.stringify(marks))
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [marks])
 
   const logStudentActivity = (
     studentId: string,
@@ -371,11 +393,7 @@ export function App() {
   useEffect(() => {
     const handleShortcuts = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return
-      const key = e.key.toLowerCase()
-      if (key === 'b') {
-        e.preventDefault()
-        setSidebarCollapsed((prev) => !prev)
-      } else if (key === 'k') {
+      if (e.key.toLowerCase() === 'k') {
         e.preventDefault()
         window.dispatchEvent(new Event('emp:focus-search'))
       }
@@ -404,6 +422,7 @@ export function App() {
     if (options?.commTab) setCommTab(options.commTab)
     if (options?.settingsTab) setSettingsTab(options.settingsTab)
     if (options?.platformTab) setPlatformTab(options.platformTab)
+    if (options?.gradingSubject) setGradingSubject(options.gradingSubject)
     setMinimizedWindows((prev) => prev.filter((id) => id !== navId))
     setOpenWindows((prev) => {
       if (prev.includes(navId)) return prev
@@ -638,6 +657,24 @@ export function App() {
         `${record.status} for ${school.currentSession}`,
         `${stu.classLevel} · ${courseCodes.length} ${terms.unitPlural.toLowerCase()}`
       )
+    }
+  }
+
+  const handleSyncAssignmentScoreToGradebook = (payload: GradebookSyncPayload) => {
+    const res = applyAssignmentScoreToMarks(
+      marksRef.current,
+      payload,
+      school.assessmentSchema
+    )
+    if (res.status !== 'locked') {
+      marksRef.current = res.nextMarks
+      setMarks(res.nextMarks)
+    }
+    return {
+      status: res.status,
+      scaledScore: res.scaledScore,
+      componentLabel: res.componentLabel,
+      maxMarks: res.maxMarks,
     }
   }
 
@@ -1056,6 +1093,10 @@ export function App() {
       case 'homework':
         return (
           <HomeworkModule
+            students={students}
+            courses={courses}
+            onSyncScoreToGradebook={handleSyncAssignmentScoreToGradebook}
+            onOpenGrading={(subject) => navigateTo('exam', { gradingSubject: subject || 'ALL' })}
             onNavigateHome={() => setActiveNav('dashboard')}
             onNotice={showNotice}
           />
@@ -1068,6 +1109,9 @@ export function App() {
             courses={courses}
             enrollments={enrollments}
             academicRecords={academicRecords}
+            marks={marks}
+            onChangeMarks={setMarks}
+            initialSubject={gradingSubject}
             onSaveStudentCourseEnrollment={handleSaveStudentCourseEnrollment}
             onPromoteStudent={(id, nextClass) => handlePromoteStudent(id, nextClass)}
             onOpenGradeSettings={() => navigateTo('website-setting', { settingsTab: 'academic' })}
@@ -1215,14 +1259,10 @@ export function App() {
     },
   ]
 
-  const sidebarBalances = {
-    outstandingFeesUsd: students.reduce((sum, s) => sum + s.feeBalance, 0),
-    pendingAdmissions: applicants.filter((a) => normalizeAdmissionStage(a.status) === 'Pending')
-      .length,
-    monthlyPayrollUsd: staff.reduce((sum, m) => sum + m.baseSalary + m.allowances, 0),
+  const desktopCapacity = {
     activeStudents: activeStudentsCount,
     capacityLimit: entitlements?.student_capacity_limit ?? 1000,
-    capacityStatus: entitlements?.capacity_status ?? 'ok',
+    capacityStatus: entitlements?.capacity_status ?? ('ok' as const),
   }
 
   const ecMode = isEarlyChildhoodMode(school.editionScope, school.activeLevelFilter)
@@ -1272,56 +1312,33 @@ export function App() {
         Skip to main content
       </a>
 
-      {!isEmbedMode && (
-        <DesktopChrome
-          activeNav={activeNav}
-          openWindows={openWindows}
-          minimizedWindows={minimizedWindows}
-          windowMode={windowMode}
-          enabledModules={enabledModules}
-          students={students}
-          reminders={desktopReminders}
-          sidebarCollapsed={sidebarCollapsed}
-          showOpenWindowsBar={showOpenWindowsBar}
-          canTileSplit={canTileSplit}
-          allMinimized={allMinimized}
-          onNavigate={navigateTo}
-          onSetWindowMode={handleSetWindowMode}
-          onMinimizeWindow={handleMinimizeWindow}
-          onRestoreAllMinimized={handleRestoreAllMinimized}
-          onCloseWindow={handleCloseWindow}
-          onCloseOtherWindows={handleCloseOtherWindows}
-          onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
-          onToggleOpenWindowsBar={() => setShowOpenWindowsBar((prev) => !prev)}
-          onOpenMobileMenu={() => setMobileMenuOpen(true)}
-          onFocusSearch={() => window.dispatchEvent(new Event('emp:focus-search'))}
-          onLogout={() => {
-            void empBridge.logout().then(() => setSession(null))
-          }}
-          onNotice={showNotice}
-        />
-      )}
+      <DesktopChrome
+        activeNav={activeNav}
+        openWindows={openWindows}
+        minimizedWindows={minimizedWindows}
+        windowMode={windowMode}
+        enabledModules={enabledModules}
+        students={students}
+        reminders={desktopReminders}
+        capacity={desktopCapacity}
+        showOpenWindowsBar={showOpenWindowsBar}
+        canTileSplit={canTileSplit}
+        allMinimized={allMinimized}
+        onNavigate={navigateTo}
+        onSetWindowMode={handleSetWindowMode}
+        onMinimizeWindow={handleMinimizeWindow}
+        onRestoreAllMinimized={handleRestoreAllMinimized}
+        onCloseWindow={handleCloseWindow}
+        onCloseOtherWindows={handleCloseOtherWindows}
+        onToggleOpenWindowsBar={() => setShowOpenWindowsBar((prev) => !prev)}
+        onFocusSearch={() => window.dispatchEvent(new Event('emp:focus-search'))}
+        onLogout={() => {
+          void empBridge.logout().then(() => setSession(null))
+        }}
+        onNotice={showNotice}
+      />
 
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        <Sidebar
-          activeItem={activeNav}
-          enabledModules={enabledModules}
-          openWindows={openWindows}
-          minimizedWindows={minimizedWindows}
-          balances={sidebarBalances}
-          onSelectItem={(id) => navigateTo(id)}
-          onNavigateWithOptions={navigateTo}
-          onCloseWindow={handleCloseWindow}
-          onManageSchools={() => navigateTo('website-setting', { settingsTab: 'embed' })}
-          collapsed={sidebarCollapsed}
-          onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
-          mobileOpen={mobileMenuOpen}
-          onCloseMobile={() => setMobileMenuOpen(false)}
-          onLogout={() => {
-            void empBridge.logout().then(() => setSession(null))
-          }}
-        />
-
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           {allMinimized ? (
             <main

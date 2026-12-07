@@ -5,10 +5,11 @@ import {
   Columns2,
   Compass,
   Copy,
-  Menu,
+  Home,
   MessageSquare,
   Minus,
   Search,
+  Settings,
   Square,
   User,
   X,
@@ -34,6 +35,7 @@ import {
   type EnabledModulesMap,
 } from '@/data/moduleRegistry'
 import { cn } from '@/lib/utils'
+import type { CapacityStatus } from '@/services/ipc'
 
 export interface DesktopReminderItem {
   id: string
@@ -41,6 +43,12 @@ export interface DesktopReminderItem {
   count: number
   targetNav: SidebarItemId
   tone: 'amber' | 'blue' | 'rose' | 'emerald'
+}
+
+export interface DesktopCapacitySummary {
+  activeStudents: number
+  capacityLimit: number
+  capacityStatus: CapacityStatus
 }
 
 interface DesktopChromeProps {
@@ -51,7 +59,7 @@ interface DesktopChromeProps {
   enabledModules: EnabledModulesMap
   students: ManagedStudent[]
   reminders: DesktopReminderItem[]
-  sidebarCollapsed: boolean
+  capacity: DesktopCapacitySummary
   showOpenWindowsBar: boolean
   canTileSplit: boolean
   allMinimized: boolean
@@ -61,9 +69,7 @@ interface DesktopChromeProps {
   onRestoreAllMinimized: () => void
   onCloseWindow: (id: SidebarItemId) => void
   onCloseOtherWindows: () => void
-  onToggleSidebar: () => void
   onToggleOpenWindowsBar: () => void
-  onOpenMobileMenu: () => void
   onFocusSearch: () => void
   onLogout: () => void
   onNotice: (message: string) => void
@@ -84,8 +90,47 @@ type MenuActionItem =
 interface MenuDefinition {
   id: string
   label: string
-  hideBelowMd?: boolean
   items: MenuActionItem[]
+}
+
+const WORKSPACE_OPTIONS: Array<{ id: ActiveWorkspaceId; label: string }> = [
+  { id: 'early_childhood', label: 'Early Childhood' },
+  { id: 'primary', label: 'Primary' },
+  { id: 'secondary', label: 'Secondary' },
+  { id: 'higher_ed', label: 'Higher Education' },
+]
+
+function getPrimaryMenuForNav(navId: SidebarItemId): string | null {
+  if (navId === 'my-institution' || navId === 'website-setting' || navId === 'platform-ops') {
+    return 'institution'
+  }
+  if (
+    navId === 'students' ||
+    navId === 'admission' ||
+    navId === 'registration' ||
+    navId === 'ec-pickup' ||
+    navId === 'ec-milestones' ||
+    navId === 'ec-care' ||
+    navId === 'ec-allergies'
+  ) {
+    return 'students'
+  }
+  if (
+    navId === 'academics' ||
+    navId === 'exam' ||
+    navId === 'homework' ||
+    navId === 'timetable' ||
+    navId === 'higher-ed'
+  ) {
+    return 'academics'
+  }
+  if (navId === 'attendance' || navId === 'health-sickbay' || navId === 'messaging') {
+    return 'operations'
+  }
+  if (navId === 'fees-collection') return 'finance'
+  if (navId === 'staff-hr') return 'teachers'
+  if (navId === 'reports' || navId === 'ai-assistant') return 'reports'
+  return null
 }
 
 const REMINDER_DOT_CLASS: Record<DesktopReminderItem['tone'], string> = {
@@ -117,7 +162,7 @@ export function DesktopChrome({
   enabledModules,
   students,
   reminders,
-  sidebarCollapsed,
+  capacity,
   showOpenWindowsBar,
   canTileSplit,
   allMinimized,
@@ -127,14 +172,13 @@ export function DesktopChrome({
   onRestoreAllMinimized,
   onCloseWindow,
   onCloseOtherWindows,
-  onToggleSidebar,
   onToggleOpenWindowsBar,
-  onOpenMobileMenu,
   onFocusSearch,
   onLogout,
   onNotice,
 }: DesktopChromeProps) {
-  const { school, terms, tenants, switchSchool, setActiveLevelFilter } = useSchoolConfig()
+  const { school, terms, tenants, switchSchool, setActiveLevelFilter, isEmbedMode } =
+    useSchoolConfig()
   const ecMode = isEarlyChildhoodMode(school.editionScope, school.activeLevelFilter)
 
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
@@ -230,13 +274,23 @@ export function DesktopChrome({
         kind: 'action',
         id: 'acad-classes',
         label: terms.cohortPlural,
+        checked: activeNav === 'academics',
         disabled: !isNavEnabled('academics'),
         onSelect: closeAnd(() => onNavigate('academics')),
       },
       {
         kind: 'action',
+        id: 'acad-homework',
+        label: 'Assignments',
+        checked: activeNav === 'homework',
+        disabled: !isNavEnabled('homework'),
+        onSelect: closeAnd(() => onNavigate('homework')),
+      },
+      {
+        kind: 'action',
         id: 'acad-exams',
         label: 'Grading',
+        checked: activeNav === 'exam',
         disabled: !isNavEnabled('exam'),
         onSelect: closeAnd(() => onNavigate('exam')),
       },
@@ -244,15 +298,9 @@ export function DesktopChrome({
         kind: 'action',
         id: 'acad-timetable',
         label: 'Timetable',
+        checked: activeNav === 'timetable',
         disabled: !isNavEnabled('timetable'),
         onSelect: closeAnd(() => onNavigate('timetable')),
-      },
-      {
-        kind: 'action',
-        id: 'acad-homework',
-        label: 'Assignments',
-        disabled: !isNavEnabled('homework'),
-        onSelect: closeAnd(() => onNavigate('homework')),
       },
       ...(isNavEnabled('higher-ed')
         ? [
@@ -261,6 +309,7 @@ export function DesktopChrome({
               kind: 'action',
               id: 'acad-he',
               label: 'Higher Education',
+              checked: activeNav === 'higher-ed',
               onSelect: closeAnd(() => onNavigate('higher-ed')),
             } as const,
           ]
@@ -311,13 +360,21 @@ export function DesktopChrome({
             kind: 'action',
             id: 'file-admission',
             label: 'New Admission Application...',
+            disabled: !isNavEnabled('admission'),
             onSelect: closeAnd(() => onNavigate('admission')),
           },
           {
             kind: 'action',
             id: 'file-register',
             label: `Direct ${terms.learnerSingular} Registration`,
+            disabled: !isNavEnabled('registration'),
             onSelect: closeAnd(() => onNavigate('registration')),
+          },
+          {
+            kind: 'action',
+            id: 'file-manage-schools',
+            label: 'Manage Schools & Embed...',
+            onSelect: closeAnd(() => onNavigate('website-setting', { settingsTab: 'embed' })),
           },
           {
             kind: 'action',
@@ -344,7 +401,6 @@ export function DesktopChrome({
       {
         id: 'edit',
         label: 'Edit',
-        hideBelowMd: true,
         items: [
           {
             kind: 'action',
@@ -390,10 +446,10 @@ export function DesktopChrome({
         items: [
           {
             kind: 'action',
-            id: 'view-sidebar',
-            label: sidebarCollapsed ? 'Expand Left Icon Bar' : 'Collapse Left Icon Bar',
-            shortcut: 'Ctrl+B',
-            onSelect: closeAnd(onToggleSidebar),
+            id: 'view-dashboard',
+            label: ecMode ? 'Early Childhood Home' : 'Home Dashboard',
+            checked: activeNav === 'dashboard',
+            onSelect: closeAnd(() => onNavigate('dashboard')),
           },
           {
             kind: 'action',
@@ -408,12 +464,12 @@ export function DesktopChrome({
       {
         id: 'lists',
         label: 'Lists',
-        hideBelowMd: true,
         items: [
           {
             kind: 'action',
             id: 'list-students',
             label: `${terms.learnerPlural} Directory`,
+            checked: activeNav === 'students',
             disabled: !isNavEnabled('students'),
             onSelect: closeAnd(() => onNavigate('students')),
           },
@@ -421,6 +477,7 @@ export function DesktopChrome({
             kind: 'action',
             id: 'list-cohorts',
             label: `${terms.cohortPlural} List`,
+            checked: activeNav === 'academics',
             disabled: !isNavEnabled('academics'),
             onSelect: closeAnd(() => onNavigate('academics')),
           },
@@ -428,6 +485,7 @@ export function DesktopChrome({
             kind: 'action',
             id: 'list-staff',
             label: `${terms.instructorPlural} & Staff Roster`,
+            checked: activeNav === 'staff-hr',
             disabled: !isNavEnabled('staff-hr'),
             onSelect: closeAnd(() => onNavigate('staff-hr')),
           },
@@ -435,6 +493,7 @@ export function DesktopChrome({
             kind: 'action',
             id: 'list-attendance',
             label: 'Attendance Matrix',
+            checked: activeNav === 'attendance',
             disabled: !isNavEnabled('attendance'),
             onSelect: closeAnd(() => onNavigate('attendance')),
           },
@@ -442,6 +501,7 @@ export function DesktopChrome({
             kind: 'action',
             id: 'list-fees',
             label: 'Fee Structures & Invoices',
+            checked: activeNav === 'fees-collection',
             disabled: !isNavEnabled('fees-collection'),
             onSelect: closeAnd(() => onNavigate('fees-collection')),
           },
@@ -453,12 +513,26 @@ export function DesktopChrome({
         items: [
           {
             kind: 'action',
+            id: 'inst-dashboard',
+            label: ecMode ? 'Early Childhood Home' : 'Home Dashboard',
+            checked: activeNav === 'dashboard',
+            onSelect: closeAnd(() => onNavigate('dashboard')),
+          },
+          {
+            kind: 'action',
             id: 'inst-home',
             label: 'My Institution',
             checked: activeNav === 'my-institution',
             onSelect: closeAnd(() => onNavigate('my-institution')),
           },
           { kind: 'separator', id: 'sep-inst-1' },
+          {
+            kind: 'action',
+            id: 'inst-settings',
+            label: 'All Institution Settings',
+            checked: activeNav === 'website-setting',
+            onSelect: closeAnd(() => onNavigate('website-setting')),
+          },
           {
             kind: 'action',
             id: 'inst-branding',
@@ -477,10 +551,19 @@ export function DesktopChrome({
             label: 'Users & Roles',
             onSelect: closeAnd(() => onNavigate('website-setting', { settingsTab: 'roles' })),
           },
+          { kind: 'separator', id: 'sep-inst-2' },
+          {
+            kind: 'action',
+            id: 'inst-platform',
+            label: 'Platform & Offline Ops',
+            checked: activeNav === 'platform-ops',
+            disabled: !isNavEnabled('platform-ops'),
+            onSelect: closeAnd(() => onNavigate('platform-ops')),
+          },
           {
             kind: 'action',
             id: 'inst-licence',
-            label: 'Licence & Capacity',
+            label: `Licence & Capacity (${capacity.activeStudents}/${capacity.capacityLimit})`,
             onSelect: closeAnd(() => onNavigate('platform-ops', { platformTab: 'licensing' })),
           },
         ],
@@ -493,6 +576,7 @@ export function DesktopChrome({
             kind: 'action',
             id: 'stu-directory',
             label: `${terms.learnerPlural} Directory`,
+            checked: activeNav === 'students',
             disabled: !isNavEnabled('students'),
             onSelect: closeAnd(() => onNavigate('students')),
           },
@@ -500,6 +584,7 @@ export function DesktopChrome({
             kind: 'action',
             id: 'stu-admissions',
             label: 'Admissions Pipeline',
+            checked: activeNav === 'admission',
             disabled: !isNavEnabled('admission'),
             onSelect: closeAnd(() => onNavigate('admission')),
           },
@@ -507,6 +592,7 @@ export function DesktopChrome({
             kind: 'action',
             id: 'stu-registration',
             label: `${terms.learnerSingular} Registration`,
+            checked: activeNav === 'registration',
             disabled: !isNavEnabled('registration'),
             onSelect: closeAnd(() => onNavigate('registration')),
           },
@@ -515,6 +601,7 @@ export function DesktopChrome({
             kind: 'action',
             id: 'stu-attendance',
             label: 'Attendance Register',
+            checked: activeNav === 'attendance',
             disabled: !isNavEnabled('attendance'),
             onSelect: closeAnd(() => onNavigate('attendance')),
           },
@@ -522,6 +609,7 @@ export function DesktopChrome({
             kind: 'action',
             id: 'stu-health',
             label: 'Health & Sickbay',
+            checked: activeNav === 'health-sickbay',
             disabled: !isNavEnabled('health-sickbay'),
             onSelect: closeAnd(() => onNavigate('health-sickbay')),
           },
@@ -532,6 +620,7 @@ export function DesktopChrome({
                   kind: 'action' as const,
                   id: 'stu-ec-pickup',
                   label: 'Pickup Gate',
+                  checked: activeNav === 'ec-pickup',
                   disabled: !isNavEnabled('ec-pickup'),
                   onSelect: closeAnd(() => onNavigate('ec-pickup')),
                 },
@@ -539,6 +628,7 @@ export function DesktopChrome({
                   kind: 'action' as const,
                   id: 'stu-ec-milestones',
                   label: 'Milestones',
+                  checked: activeNav === 'ec-milestones',
                   disabled: !isNavEnabled('ec-milestones'),
                   onSelect: closeAnd(() => onNavigate('ec-milestones')),
                 },
@@ -546,6 +636,7 @@ export function DesktopChrome({
                   kind: 'action' as const,
                   id: 'stu-ec-care',
                   label: 'Daily Care',
+                  checked: activeNav === 'ec-care',
                   disabled: !isNavEnabled('ec-care'),
                   onSelect: closeAnd(() => onNavigate('ec-care')),
                 },
@@ -553,6 +644,7 @@ export function DesktopChrome({
                   kind: 'action' as const,
                   id: 'stu-ec-allergies',
                   label: 'Allergies & Safety',
+                  checked: activeNav === 'ec-allergies',
                   disabled: !isNavEnabled('ec-allergies'),
                   onSelect: closeAnd(() => onNavigate('ec-allergies')),
                 },
@@ -560,6 +652,7 @@ export function DesktopChrome({
                   kind: 'action' as const,
                   id: 'stu-ec-playgroups',
                   label: terms.cohortPlural,
+                  checked: activeNav === 'academics',
                   disabled: !isNavEnabled('academics'),
                   onSelect: closeAnd(() => onNavigate('academics')),
                 },
@@ -575,6 +668,7 @@ export function DesktopChrome({
             kind: 'action',
             id: 'tea-roster',
             label: 'Teachers & Staff Roster',
+            checked: activeNav === 'staff-hr',
             disabled: !isNavEnabled('staff-hr'),
             onSelect: closeAnd(() => onNavigate('staff-hr')),
           },
@@ -592,6 +686,7 @@ export function DesktopChrome({
                   kind: 'action' as const,
                   id: 'tea-timetable',
                   label: 'Timetable',
+                  checked: activeNav === 'timetable',
                   disabled: !isNavEnabled('timetable'),
                   onSelect: closeAnd(() => onNavigate('timetable')),
                 },
@@ -599,6 +694,7 @@ export function DesktopChrome({
                   kind: 'action' as const,
                   id: 'tea-homework',
                   label: 'Assignments',
+                  checked: activeNav === 'homework',
                   disabled: !isNavEnabled('homework'),
                   onSelect: closeAnd(() => onNavigate('homework')),
                 },
@@ -606,6 +702,7 @@ export function DesktopChrome({
                   kind: 'action' as const,
                   id: 'tea-exams',
                   label: 'Grading',
+                  checked: activeNav === 'exam',
                   disabled: !isNavEnabled('exam'),
                   onSelect: closeAnd(() => onNavigate('exam')),
                 },
@@ -618,7 +715,6 @@ export function DesktopChrome({
             {
               id: 'academics',
               label: 'Academics',
-              hideBelowMd: true,
               items: academicsItems,
             },
           ]
@@ -626,12 +722,12 @@ export function DesktopChrome({
       {
         id: 'operations',
         label: 'Operations',
-        hideBelowMd: true,
         items: [
           {
             kind: 'action',
             id: 'ops-attendance',
             label: 'Attendance Register',
+            checked: activeNav === 'attendance',
             disabled: !isNavEnabled('attendance'),
             onSelect: closeAnd(() => onNavigate('attendance')),
           },
@@ -639,6 +735,7 @@ export function DesktopChrome({
             kind: 'action',
             id: 'ops-health',
             label: 'Health & Sickbay',
+            checked: activeNav === 'health-sickbay',
             disabled: !isNavEnabled('health-sickbay'),
             onSelect: closeAnd(() => onNavigate('health-sickbay')),
           },
@@ -647,6 +744,7 @@ export function DesktopChrome({
             kind: 'action',
             id: 'ops-notices',
             label: 'Notice Board & Circulars',
+            checked: activeNav === 'messaging',
             disabled: !isNavEnabled('messaging'),
             onSelect: closeAnd(() => onNavigate('messaging', { commTab: 'notices' })),
           },
@@ -662,12 +760,12 @@ export function DesktopChrome({
       {
         id: 'finance',
         label: 'Finance',
-        hideBelowMd: true,
         items: [
           {
             kind: 'action',
             id: 'fin-fees',
             label: 'Fees Collection & Ledger',
+            checked: activeNav === 'fees-collection',
             disabled: !isNavEnabled('fees-collection'),
             onSelect: closeAnd(() => onNavigate('fees-collection')),
           },
@@ -675,6 +773,7 @@ export function DesktopChrome({
             kind: 'action',
             id: 'fin-payroll',
             label: `${terms.instructorPlural} & Payroll`,
+            checked: activeNav === 'staff-hr',
             disabled: !isNavEnabled('staff-hr'),
             onSelect: closeAnd(() => onNavigate('staff-hr')),
           },
@@ -683,12 +782,12 @@ export function DesktopChrome({
       {
         id: 'reports',
         label: 'Reports',
-        hideBelowMd: true,
         items: [
           {
             kind: 'action',
             id: 'rep-hub',
             label: 'Reports & Analytics Center',
+            checked: activeNav === 'reports',
             disabled: !isNavEnabled('reports'),
             onSelect: closeAnd(() => onNavigate('reports')),
           },
@@ -696,6 +795,7 @@ export function DesktopChrome({
             kind: 'action',
             id: 'rep-ai',
             label: 'AI Intelligence Assistant',
+            checked: activeNav === 'ai-assistant',
             disabled: !isNavEnabled('ai-assistant'),
             onSelect: closeAnd(() => onNavigate('ai-assistant')),
           },
@@ -703,6 +803,7 @@ export function DesktopChrome({
             kind: 'action',
             id: 'rep-audit',
             label: 'Platform Audit & Sync',
+            checked: activeNav === 'platform-ops',
             disabled: !isNavEnabled('platform-ops'),
             onSelect: closeAnd(() => onNavigate('platform-ops')),
           },
@@ -781,7 +882,6 @@ export function DesktopChrome({
       {
         id: 'help',
         label: 'Help',
-        hideBelowMd: true,
         items: [
           {
             kind: 'action',
@@ -792,7 +892,7 @@ export function DesktopChrome({
           {
             kind: 'action',
             id: 'help-licence',
-            label: 'Licence & Capacity Status',
+            label: `Licence & Capacity Status (${capacity.activeStudents}/${capacity.capacityLimit})`,
             onSelect: closeAnd(() => onNavigate('platform-ops', { platformTab: 'licensing' })),
           },
           {
@@ -814,6 +914,8 @@ export function DesktopChrome({
   }, [
     activeNav,
     activeWorkspace,
+    capacity.activeStudents,
+    capacity.capacityLimit,
     ecMode,
     editionTitle,
     enabledModules,
@@ -828,105 +930,153 @@ export function DesktopChrome({
     onRestoreAllMinimized,
     onSetWindowMode,
     onToggleOpenWindowsBar,
-    onToggleSidebar,
     openWindows,
     school,
     setActiveLevelFilter,
     showOpenWindowsBar,
-    sidebarCollapsed,
     switchSchool,
     tenants,
     terms,
     windowMode,
   ])
 
+  const activeMenuId = getPrimaryMenuForNav(activeNav)
+  const isCapBlocked = capacity.capacityStatus === 'blocked_over_110'
+  const isCapWarn = capacity.capacityStatus !== 'ok'
+
   return (
     <div ref={chromeRef} className="no-print relative z-50 shrink-0 select-none">
-      {/* Row 1: Native Desktop Title Bar */}
-      <div className="flex h-8 items-center justify-between bg-[#0F2744] px-3 text-white">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#16A34A] text-[9px] font-extrabold tracking-tight text-white shadow-xs">
-            EM
-          </span>
-          <span className="hidden text-[11px] font-semibold text-white/80 sm:inline">
-            {school.shortCode}
-          </span>
+      {/* Row 1: Native Desktop Title Bar (hidden in embed mode) */}
+      {!isEmbedMode && (
+        <div className="flex h-8 items-center justify-between bg-[#0F2744] px-3 text-white">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#16A34A] text-[9px] font-extrabold tracking-tight text-white shadow-xs">
+              EM
+            </span>
+            <span className="hidden text-[11px] font-semibold text-white/80 sm:inline">
+              {school.shortCode}
+            </span>
+            <button
+              type="button"
+              onClick={() => onNavigate('platform-ops', { platformTab: 'licensing' })}
+              title="View Licence & Capacity"
+              className="hidden items-center gap-1.5 rounded bg-white/10 px-2 py-0.5 text-[10px] font-medium text-white/85 transition-colors hover:bg-white/20 lg:inline-flex"
+            >
+              <span
+                className={cn(
+                  'h-1.5 w-1.5 shrink-0 rounded-full',
+                  isCapBlocked
+                    ? 'bg-[#EF4444]'
+                    : isCapWarn
+                      ? 'bg-[#F59E0B]'
+                      : 'bg-[#10B981]'
+                )}
+                aria-hidden="true"
+              />
+              <span>{isCapWarn ? 'Cap Alert' : 'Licence Active'}</span>
+              <span className="tabular-nums text-white/70">
+                {capacity.activeStudents}/{capacity.capacityLimit}
+              </span>
+            </button>
+          </div>
+
+          <p className="min-w-0 truncate px-3 text-center text-[12px] font-medium tracking-tight text-white/95">
+            {school.schoolName} - EduManage Pro: {editionTitle} ({school.currentSession})
+          </p>
+
+          <div className="flex shrink-0 items-center gap-0.5">
+            <button
+              type="button"
+              disabled={allMinimized}
+              onClick={() => onMinimizeWindow(activeNav)}
+              title="Minimize Active Window"
+              aria-label="Minimize active window"
+              className={cn(
+                'inline-flex h-6 w-7 items-center justify-center rounded transition-colors',
+                allMinimized
+                  ? 'cursor-not-allowed text-white/35'
+                  : 'text-white/80 hover:bg-white/15 hover:text-white'
+              )}
+            >
+              <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleFullscreen}
+              title="Toggle Fullscreen"
+              aria-label="Toggle fullscreen"
+              className="inline-flex h-6 w-7 items-center justify-center rounded text-white/80 transition-colors hover:bg-white/15 hover:text-white"
+            >
+              <Square className="h-3 w-3" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={onLogout}
+              title="Sign Out / Lock Session"
+              aria-label="Sign out"
+              className="inline-flex h-6 w-7 items-center justify-center rounded text-white/80 transition-colors hover:bg-[#DC2626] hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
         </div>
+      )}
 
-        <p className="min-w-0 truncate px-3 text-center text-[12px] font-medium tracking-tight text-white/95">
-          {school.schoolName} - EduManage Pro: {editionTitle} ({school.currentSession})
-        </p>
-
-        <div className="flex shrink-0 items-center gap-0.5">
+      {/* Row 2: Classic Desktop Menu Bar + Quick Utilities + MDI Window Controls */}
+      <div className="flex min-h-8 flex-wrap items-center justify-between gap-y-0.5 border-b border-[var(--color-border)] bg-[#F3F5F8] px-2 py-0.5 text-[12px] text-[var(--color-ink)]">
+        <div className="flex min-w-0 flex-wrap items-center gap-0.5">
           <button
             type="button"
-            onClick={onToggleSidebar}
-            title={sidebarCollapsed ? 'Expand Sidebar (Ctrl+B)' : 'Collapse Sidebar (Ctrl+B)'}
-            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="inline-flex h-6 w-7 items-center justify-center rounded text-white/80 transition-colors hover:bg-white/15 hover:text-white"
+            onClick={() => {
+              setOpenMenuId(null)
+              setRemindersOpen(false)
+              onNavigate('dashboard')
+            }}
+            title={ecMode ? 'Early Childhood Home' : 'Home Dashboard'}
+            aria-label={ecMode ? 'Early Childhood Home' : 'Home Dashboard'}
+            aria-current={activeNav === 'dashboard' ? 'page' : undefined}
+            className={cn(
+              'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] transition-colors',
+              activeNav === 'dashboard'
+                ? 'bg-[#DCE6F5] text-[#0F2744]'
+                : 'text-[#1F2937] hover:bg-[#E5E9F0]'
+            )}
           >
-            <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={handleToggleFullscreen}
-            title="Toggle Fullscreen"
-            aria-label="Toggle fullscreen"
-            className="inline-flex h-6 w-7 items-center justify-center rounded text-white/80 transition-colors hover:bg-white/15 hover:text-white"
-          >
-            <Square className="h-3 w-3" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={onLogout}
-            title="Sign Out / Lock Session"
-            aria-label="Sign out"
-            className="inline-flex h-6 w-7 items-center justify-center rounded text-white/80 transition-colors hover:bg-[#DC2626] hover:text-white"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-
-      {/* Row 2: Classic Desktop Menu Bar + Reminders + MDI Window Controls */}
-      <div className="flex h-8 items-center justify-between border-b border-[var(--color-border)] bg-[#F3F5F8] px-2 text-[12px] text-[var(--color-ink)]">
-        <div className="flex min-w-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={onOpenMobileMenu}
-            aria-label="Open navigation menu"
-            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-[var(--color-body)] hover:bg-[#E5E9F0] lg:hidden"
-          >
-            <Menu className="h-3.5 w-3.5" aria-hidden="true" />
+            <Home className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
 
-          <nav aria-label="Application menu bar" className="flex min-w-0 items-center gap-0.5">
-          {menus.map((menu) => {
-            const isOpen = openMenuId === menu.id
-            return (
-              <div key={menu.id} className={cn('relative', menu.hideBelowMd && 'hidden md:block')}>
-                <button
-                  type="button"
-                  aria-expanded={isOpen}
-                  aria-haspopup="menu"
-                  onClick={() => {
-                    setRemindersOpen(false)
-                    setOpenMenuId((prev) => (prev === menu.id ? null : menu.id))
-                  }}
-                  onMouseEnter={() => {
-                    if (openMenuId && openMenuId !== menu.id) {
-                      setOpenMenuId(menu.id)
-                    }
-                  }}
-                  className={cn(
-                    'rounded-[4px] px-2 py-1 text-[12px] leading-none transition-colors',
-                    isOpen
-                      ? 'bg-[#DCE6F5] font-medium text-[#0F2744]'
-                      : 'text-[#1F2937] hover:bg-[#E5E9F0]'
-                  )}
-                >
-                  {menu.label}
-                </button>
+          <div className="mx-0.5 h-3.5 w-px bg-[var(--color-border)]" aria-hidden="true" />
+
+          <nav aria-label="Application menu bar" className="flex min-w-0 flex-wrap items-center gap-0.5">
+            {menus.map((menu) => {
+              const isOpen = openMenuId === menu.id
+              const isActiveGroup = activeMenuId === menu.id
+              return (
+                <div key={menu.id} className="relative">
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    aria-haspopup="menu"
+                    onClick={() => {
+                      setRemindersOpen(false)
+                      setOpenMenuId((prev) => (prev === menu.id ? null : menu.id))
+                    }}
+                    onMouseEnter={() => {
+                      if (openMenuId && openMenuId !== menu.id) {
+                        setOpenMenuId(menu.id)
+                      }
+                    }}
+                    className={cn(
+                      'rounded-[4px] px-2 py-1 text-[12px] leading-none transition-colors',
+                      isOpen
+                        ? 'bg-[#DCE6F5] font-medium text-[#0F2744]'
+                        : isActiveGroup
+                          ? 'bg-[#E5EDF8]/80 font-medium text-[#0F2744] underline decoration-[#2563EB] decoration-2 underline-offset-[5px]'
+                          : 'text-[#1F2937] hover:bg-[#E5E9F0]'
+                    )}
+                  >
+                    {menu.label}
+                  </button>
 
                 {isOpen && (
                   <div
@@ -982,8 +1132,26 @@ export function DesktopChrome({
           </nav>
         </div>
 
-        {/* Utility, Reminders Badge & MDI Child Window Controls */}
+        {/* Utility, Edition Switcher, Reminders Badge & MDI Child Window Controls */}
         <div className="relative flex shrink-0 items-center gap-1 pr-0.5">
+          {!isEmbedMode && school.editionScope === 'institution_suite' && (
+            <select
+              aria-label="Switch edition"
+              value={activeWorkspace}
+              onChange={(e) => {
+                setActiveLevelFilter(e.target.value as ActiveWorkspaceId)
+                onNavigate('dashboard')
+              }}
+              className="hidden h-6 rounded-[4px] border border-[var(--color-border)] bg-[var(--color-surface)] px-1.5 text-[11px] font-medium text-[#0F2744] focus:border-[var(--color-accent)] focus:outline-none xl:inline-flex"
+            >
+              {WORKSPACE_OPTIONS.map((ws) => (
+                <option key={ws.id} value={ws.id}>
+                  {ws.label}
+                </option>
+              ))}
+            </select>
+          )}
+
           <button
             type="button"
             onClick={() => setQuickFindOpen(true)}
@@ -999,9 +1167,29 @@ export function DesktopChrome({
             onClick={() => onNavigate('messaging', { commTab: 'inquiries' })}
             title="Messages & Parent Inquiries"
             aria-label="Open messages and inquiries"
-            className="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--color-muted)] transition-colors hover:bg-[#E5E9F0] hover:text-[var(--color-ink)]"
+            className={cn(
+              'inline-flex h-6 w-6 items-center justify-center rounded transition-colors',
+              activeNav === 'messaging'
+                ? 'bg-[#DCE6F5] text-[#0F2744]'
+                : 'text-[var(--color-muted)] hover:bg-[#E5E9F0] hover:text-[var(--color-ink)]'
+            )}
           >
             <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('website-setting')}
+            title="Institution Settings"
+            aria-label="Institution settings"
+            className={cn(
+              'inline-flex h-6 w-6 items-center justify-center rounded transition-colors',
+              activeNav === 'website-setting'
+                ? 'bg-[#DCE6F5] text-[#0F2744]'
+                : 'text-[var(--color-muted)] hover:bg-[#E5E9F0] hover:text-[var(--color-ink)]'
+            )}
+          >
+            <Settings className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
 
           <button
@@ -1152,7 +1340,7 @@ export function DesktopChrome({
       </div>
 
       {/* Row 3: QuickBooks-style Open Windows Tab Strip */}
-      {showOpenWindowsBar && (
+      {showOpenWindowsBar && openWindows.length > 1 && (
         <div
           aria-label="Open windows"
           className="flex h-8 items-center justify-between gap-2 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface)] px-3"
@@ -1308,7 +1496,6 @@ export function DesktopChrome({
           <div className="space-y-2 text-xs">
             {[
               ['Ctrl + K', 'Focus global module & learner search'],
-              ['Ctrl + B', 'Expand / collapse the left navigation bar'],
               ['Ctrl + P', 'Print the active report or register'],
               ['Esc', 'Close open menus or reminder popovers'],
             ].map(([keys, desc]) => (
