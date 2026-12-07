@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { Inbox, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 export function DataTableShell({
@@ -15,7 +16,7 @@ export function DataTableShell({
         className
       )}
     >
-      {children}
+      <div className="w-full overflow-x-auto">{children}</div>
     </div>
   )
 }
@@ -95,17 +96,31 @@ export function DataTableRow({
 export function DataTableEmpty({
   colSpan,
   message,
+  description,
+  icon: Icon = Inbox,
+  action,
 }: {
   colSpan: number
   message: string
+  description?: string
+  icon?: LucideIcon
+  action?: React.ReactNode
 }) {
   return (
     <tr>
-      <td
-        colSpan={colSpan}
-        className="px-4 py-10 text-center text-xs text-[var(--color-muted)]"
-      >
-        {message}
+      <td colSpan={colSpan} className="px-4 py-10 text-center">
+        <div className="mx-auto flex max-w-sm flex-col items-center justify-center">
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--color-surface-muted)] text-[var(--color-muted)]">
+            <Icon className="h-4 w-4" aria-hidden="true" />
+          </div>
+          <p className="mt-2.5 text-xs font-semibold text-[var(--color-ink)]">{message}</p>
+          {description && (
+            <p className="mt-1 text-[11px] leading-relaxed text-[var(--color-muted)]">
+              {description}
+            </p>
+          )}
+          {action && <div className="mt-3 flex flex-wrap justify-center gap-2">{action}</div>}
+        </div>
       </td>
     </tr>
   )

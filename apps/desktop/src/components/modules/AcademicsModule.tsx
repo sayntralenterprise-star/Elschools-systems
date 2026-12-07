@@ -16,6 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { EmptyState } from '@/components/ui/empty-state'
 import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
 import { TableRowActions, type RowActionItem } from '@/components/ui/row-actions'
 import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
@@ -335,9 +336,19 @@ export function AcademicsModule({
                 </div>
               ))}
               {classes.length === 0 && (
-                <p className="col-span-full py-8 text-center text-xs text-[var(--color-muted)]">
-                  No {terms.cohortPlural.toLowerCase()} created yet.
-                </p>
+                <EmptyState
+                  className="col-span-full"
+                  bordered
+                  icon={Layers}
+                  title={`No ${terms.cohortPlural.toLowerCase()} created yet`}
+                  description={`Create your first ${terms.cohortSingular.toLowerCase()} to assign teachers and enroll learners.`}
+                  action={
+                    <Button type="button" size="sm" variant="primary" onClick={openCreateClass}>
+                      <Plus className="h-3.5 w-3.5" />
+                      Add {terms.cohortSingular}
+                    </Button>
+                  }
+                />
               )}
             </div>
           </SurfaceCard>
@@ -526,9 +537,19 @@ export function AcademicsModule({
                 </div>
               ))}
               {calendarEvents.length === 0 && (
-                <p className="py-6 text-center text-xs text-[var(--color-muted)]">
-                  No academic calendar events scheduled.
-                </p>
+                <EmptyState
+                  compact
+                  bordered
+                  icon={Calendar}
+                  title="No academic calendar events scheduled"
+                  description="Add term dates, exams, or holidays to keep staff and parents aligned."
+                  action={
+                    <Button type="button" size="sm" variant="outline" onClick={openCreateEvent}>
+                      <Plus className="h-3.5 w-3.5" />
+                      Add Event
+                    </Button>
+                  }
+                />
               )}
             </div>
           </SurfaceCard>

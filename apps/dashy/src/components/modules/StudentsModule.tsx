@@ -50,6 +50,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { EmptyState } from '@/components/ui/empty-state'
 import { IconActionTooltipButton, TableRowActions } from '@/components/ui/row-actions'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
 import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
@@ -954,10 +955,10 @@ export function StudentsModule({
           {/* Live Table + Optional Sticky Side-Panel Split */}
           <div
             className={cn(
-              panelState.open && 'grid grid-cols-1 items-start gap-4 lg:grid-cols-12'
+              panelState.open && 'grid grid-cols-1 items-start gap-4 @3xl:grid-cols-12'
             )}
           >
-            <div className={cn(panelState.open && 'min-w-0 lg:col-span-8')}>
+            <div className={cn(panelState.open && 'min-w-0 @3xl:col-span-8')}>
               {/* Full-Width ERP Data Table */}
               <DataTableShell>
                 <DataTable>
@@ -1399,7 +1400,15 @@ export function StudentsModule({
                     {filtered.length === 0 && (
                       <DataTableEmpty
                         colSpan={panelState.open ? 5 : 6}
+                        icon={UserPlus}
                         message={`No ${terms.learnerPlural.toLowerCase()} match your current filters.`}
+                        description={`Try clearing the search or filter selections, or register a new ${terms.learnerSingular.toLowerCase()}.`}
+                        action={
+                          <Button type="button" size="sm" variant="primary" onClick={openDirectRegister}>
+                            <Plus className="h-3.5 w-3.5" />
+                            Add {terms.learnerSingular}
+                          </Button>
+                        }
                       />
                     )}
                   </tbody>
@@ -1409,7 +1418,7 @@ export function StudentsModule({
 
             {/* Sticky Side-Panel Editor (Table Remains Visible) */}
             {panelState.open && (
-              <div className="lg:col-span-4">
+              <div className="@3xl:col-span-4">
                 <StudentBulkEditPanel
                   mode={panelState.mode}
                   scopedStudents={panelScopedStudents}
@@ -2007,9 +2016,13 @@ export function StudentsModule({
                     </div>
                   ))}
                   {selectedBehaviour.length === 0 && (
-                    <p className="py-6 text-center text-xs text-[var(--color-muted)]">
-                      No conduct or behaviour notes recorded for {selected.name} yet.
-                    </p>
+                    <EmptyState
+                      compact
+                      bordered
+                      icon={ShieldAlert}
+                      title={`No conduct notes recorded for ${selected.name} yet`}
+                      description="Use the form above to log commendations, punctuality notes, or behavioural observations."
+                    />
                   )}
                 </div>
               </SurfaceCard>
@@ -2056,9 +2069,13 @@ export function StudentsModule({
                     </div>
                   ))}
                   {selectedActivity.length === 0 && (
-                    <p className="py-8 text-center text-xs text-[var(--color-muted)]">
-                      Audit events will appear automatically as changes occur on this record.
-                    </p>
+                    <EmptyState
+                      compact
+                      bordered
+                      icon={Activity}
+                      title="No activity recorded yet"
+                      description="Lifecycle changes, enrollment updates, and assessment logs will appear here automatically."
+                    />
                   )}
                 </div>
               </SurfaceCard>

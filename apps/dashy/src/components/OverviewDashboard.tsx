@@ -230,8 +230,8 @@ export function OverviewDashboard({
       </KpiCardGrid>
 
       {/* Rearranged Middle Analytics Row: Earnings (5 cols) + Expenses (4 cols) + Students Donut (3 cols) */}
-      <section aria-label="Financial and enrollment analytics" className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        <SurfaceCard className="xl:col-span-5">
+      <section aria-label="Financial and enrollment analytics" className="grid grid-cols-1 gap-4 @3xl:grid-cols-2 @5xl:grid-cols-12">
+        <SurfaceCard className="@3xl:col-span-2 @5xl:col-span-5">
           <SurfaceCardHeader
             title="Earnings"
             onMenuClick={() => onNotice('Earnings report up to date.')}
@@ -290,14 +290,14 @@ export function OverviewDashboard({
           title="Expenses"
           items={expenseItems}
           onMenuClick={() => onNotice('Showing Q1 2019 expense breakdown.')}
-          className="xl:col-span-4"
+          className="@5xl:col-span-4"
         />
 
         <DonutBreakdownCard
           title={terms.learnerPlural}
           ariaLabel="Students gender split donut chart"
           onMenuClick={() => onNotice('150,000 total enrolled students.')}
-          className="xl:col-span-3"
+          className="@5xl:col-span-3"
           segments={[
             {
               label: 'Female Students',
@@ -316,7 +316,7 @@ export function OverviewDashboard({
       </section>
 
       {/* Rearranged Bottom Operations & Updates Row: Event Calendar + Notice Board + Website Traffic */}
-      <section aria-label="Schedule, notices, and traffic" className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <section aria-label="Schedule, notices, and traffic" className="grid grid-cols-1 gap-4 @2xl:grid-cols-2 @4xl:grid-cols-3">
         <MiniCalendarCard onMenuClick={() => onNotice('Event calendar synced.')} />
 
         <NoticeFeedCard

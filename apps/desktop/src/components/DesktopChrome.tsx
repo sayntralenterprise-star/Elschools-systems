@@ -9,6 +9,7 @@ import {
   Home,
   MessageSquare,
   Minus,
+  MoreHorizontal,
   Search,
   Settings,
   Sparkles,
@@ -206,9 +207,27 @@ export function DesktopChrome({
   const [quickFindQuery, setQuickFindQuery] = useState('')
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
+  const [barWidth, setBarWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280
+  )
 
   const chromeRef = useRef<HTMLDivElement>(null)
+  const menuBarRef = useRef<HTMLDivElement>(null)
   const quickFindInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    const el = menuBarRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    setBarWidth(el.clientWidth || window.innerWidth)
+    const ro = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width
+      if (typeof width === 'number' && width > 0) {
+        setBarWidth(width)
+      }
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   useEffect(() => {
     const handlePointerDown = (e: MouseEvent) => {
@@ -1000,6 +1019,28 @@ export function DesktopChrome({
   const isCapBlocked = capacity.capacityStatus === 'blocked_over_110'
   const isCapWarn = capacity.capacityStatus !== 'ok'
 
+  const overflowMenuIds = useMemo(() => {
+    if (barWidth >= 1060) return new Set<string>()
+    if (barWidth >= 900) return new Set<string>(['lists', 'help'])
+    if (barWidth >= 760) return new Set<string>(['edit', 'lists', 'finance', 'reports', 'help'])
+    if (barWidth >= 600) {
+      return new Set<string>([
+        'edit',
+        'view',
+        'lists',
+        'teachers',
+        'operations',
+        'finance',
+        'reports',
+        'help',
+      ])
+    }
+    return new Set<string>(menus.filter((m) => m.id !== 'file').map((m) => m.id))
+  }, [barWidth, menus])
+
+  const visibleMenus = menus.filter((m) => !overflowMenuIds.has(m.id))
+  const overflowMenus = menus.filter((m) => overflowMenuIds.has(m.id))
+
   return (
     <div ref={chromeRef} className="no-print relative z-50 shrink-0 select-none">
       {/* Row 1: Native Desktop Title Bar (hidden in embed mode) */}
@@ -1012,11 +1053,28 @@ export function DesktopChrome({
             <span className="hidden text-[11px] font-semibold text-white/80 sm:inline">
               {school.shortCode}
             </span>
+            {school.editionScope === 'institution_suite' && (
+              <select
+                aria-label="Switch edition"
+                value={activeWorkspace}
+                onChange={(e) => {
+                  setActiveLevelFilter(e.target.value as ActiveWorkspaceId)
+                  onNavigate('dashboard')
+                }}
+                className="hidden h-5 rounded-[var(--radius-sm)] border border-white/20 bg-white/10 px-1.5 text-[11px] font-medium text-white focus:border-[#7DD3FC] focus:outline-none md:inline-flex"
+              >
+                {WORKSPACE_OPTIONS.map((ws) => (
+                  <option key={ws.id} value={ws.id} className="bg-[#0F2744] text-white">
+                    {ws.label}
+                  </option>
+                ))}
+              </select>
+            )}
             <button
               type="button"
               onClick={() => onNavigate('platform-ops', { platformTab: 'licensing' })}
               title="View Licence & Capacity"
-              className="hidden items-center gap-1.5 rounded bg-white/10 px-2 py-0.5 text-[10px] font-medium text-white/85 transition-colors hover:bg-white/20 lg:inline-flex"
+              className="hidden items-center gap-1.5 rounded bg-white/10 px-2 py-0.5 text-[10px] font-medium text-white/85 transition-colors hover:bg-white/20 xl:inline-flex"
             >
               <span
                 className={cn(
@@ -1078,9 +1136,12 @@ export function DesktopChrome({
         </div>
       )}
 
-      {/* Row 2: Classic Desktop Menu Bar + Quick Utilities + MDI Window Controls */}
-      <div className="flex min-h-8 flex-wrap items-center justify-between gap-y-0.5 border-b border-[var(--color-border)] bg-[#F3F5F8] px-2 py-0.5 text-[12px] text-[var(--color-ink)]">
-        <div className="flex min-w-0 flex-wrap items-center gap-0.5">
+      {/* Row 2: Single-Line Responsive Desktop Menu Bar + Quick Utilities + MDI Window Controls */}
+      <div
+        ref={menuBarRef}
+        className="flex h-8 flex-nowrap items-center justify-between gap-2 border-b border-[var(--color-border)] bg-[#F3F5F8] px-2 text-[12px] text-[var(--color-ink)]"
+      >
+        <div className="flex min-w-0 flex-nowrap items-center gap-0.5">
           <button
             type="button"
             onClick={() => {
@@ -1101,14 +1162,14 @@ export function DesktopChrome({
             <Home className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
 
-          <div className="mx-0.5 h-3.5 w-px bg-[var(--color-border)]" aria-hidden="true" />
+          <div className="mx-0.5 h-3.5 w-px shrink-0 bg-[var(--color-border)]" aria-hidden="true" />
 
-          <nav aria-label="Application menu bar" className="flex min-w-0 flex-wrap items-center gap-0.5">
-            {menus.map((menu) => {
+          <nav aria-label="Application menu bar" className="flex min-w-0 flex-nowrap items-center gap-0.5">
+            {visibleMenus.map((menu) => {
               const isOpen = openMenuId === menu.id
               const isActiveGroup = activeMenuId === menu.id
               return (
-                <div key={menu.id} className="relative">
+                <div key={menu.id} className="relative shrink-0">
                   <button
                     type="button"
                     aria-expanded={isOpen}
@@ -1123,7 +1184,7 @@ export function DesktopChrome({
                       }
                     }}
                     className={cn(
-                      'rounded-[4px] px-2 py-1 text-[12px] leading-none transition-colors',
+                      'whitespace-nowrap rounded-[4px] px-1.5 py-1 text-[12px] leading-none transition-colors',
                       isOpen
                         ? 'bg-[#DCE6F5] font-medium text-[#0F2744]'
                         : isActiveGroup
@@ -1186,6 +1247,78 @@ export function DesktopChrome({
             )
           })}
 
+          {overflowMenus.length > 0 && (
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                aria-expanded={openMenuId === '__overflow__'}
+                aria-haspopup="menu"
+                aria-label="More menus"
+                title="More menus"
+                onClick={() => {
+                  setRemindersOpen(false)
+                  setOpenMenuId((prev) => (prev === '__overflow__' ? null : '__overflow__'))
+                }}
+                className={cn(
+                  'inline-flex h-6 w-6 items-center justify-center rounded-[4px] transition-colors',
+                  openMenuId === '__overflow__'
+                    ? 'bg-[#DCE6F5] text-[#0F2744]'
+                    : 'text-[#1F2937] hover:bg-[#E5E9F0]'
+                )}
+              >
+                <MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+
+              {openMenuId === '__overflow__' && (
+                <div
+                  role="menu"
+                  aria-label="More application menus"
+                  className="absolute left-0 top-full z-50 mt-0.5 max-h-[70vh] min-w-[240px] overflow-y-auto rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] py-1.5 shadow-xl"
+                >
+                  {overflowMenus.map((menu, menuIdx) => (
+                    <div
+                      key={menu.id}
+                      className={cn(
+                        menuIdx > 0 && 'mt-1 border-t border-[var(--color-border-subtle)] pt-1'
+                      )}
+                    >
+                      <p className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-muted)]">
+                        {menu.label}
+                      </p>
+                      {menu.items.map((item) => {
+                        if (item.kind === 'separator') return null
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            role="menuitem"
+                            disabled={item.disabled}
+                            onClick={item.onSelect}
+                            className={cn(
+                              'flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-xs transition-colors',
+                              item.disabled
+                                ? 'cursor-not-allowed text-[var(--color-muted)] opacity-55'
+                                : 'text-[var(--color-ink)] hover:bg-[var(--color-accent-soft)] hover:text-[var(--color-accent)]'
+                            )}
+                          >
+                            <span className="flex min-w-0 items-center gap-2">
+                              <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center">
+                                {item.checked ? (
+                                  <Check className="h-3.5 w-3.5 text-[var(--color-accent)]" />
+                                ) : null}
+                              </span>
+                              <span className="truncate">{item.label}</span>
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {isNavEnabled('ai-assistant') && (
             <button
               type="button"
@@ -1198,7 +1331,7 @@ export function DesktopChrome({
               aria-label="Open elshad.ai"
               aria-current={activeNav === 'ai-assistant' ? 'page' : undefined}
               className={cn(
-                'inline-flex items-center gap-1 rounded-[4px] px-2 py-1 text-[12px] leading-none transition-colors',
+                'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[4px] px-1.5 py-1 text-[12px] leading-none transition-colors',
                 activeNav === 'ai-assistant'
                   ? 'bg-[#E5EDF8]/80 font-medium text-[#0F2744] underline decoration-[#2563EB] decoration-2 underline-offset-[5px]'
                   : 'text-[#1F2937] hover:bg-[#E5E9F0]'
@@ -1211,26 +1344,8 @@ export function DesktopChrome({
           </nav>
         </div>
 
-        {/* Utility, Edition Switcher, Reminders Badge & MDI Child Window Controls */}
-        <div className="relative flex shrink-0 items-center gap-1 pr-0.5">
-          {!isEmbedMode && school.editionScope === 'institution_suite' && (
-            <select
-              aria-label="Switch edition"
-              value={activeWorkspace}
-              onChange={(e) => {
-                setActiveLevelFilter(e.target.value as ActiveWorkspaceId)
-                onNavigate('dashboard')
-              }}
-              className="hidden h-6 rounded-[4px] border border-[var(--color-border)] bg-[var(--color-surface)] px-1.5 text-[11px] font-medium text-[#0F2744] focus:border-[var(--color-accent)] focus:outline-none xl:inline-flex"
-            >
-              {WORKSPACE_OPTIONS.map((ws) => (
-                <option key={ws.id} value={ws.id}>
-                  {ws.label}
-                </option>
-              ))}
-            </select>
-          )}
-
+        {/* Utility, Reminders Badge & MDI Child Window Controls */}
+        <div className="relative flex shrink-0 flex-nowrap items-center gap-1 pr-0.5">
           <button
             type="button"
             onClick={() => setQuickFindOpen(true)}
@@ -1247,7 +1362,7 @@ export function DesktopChrome({
             title="Messages & Parent Inquiries"
             aria-label="Open messages and inquiries"
             className={cn(
-              'inline-flex h-6 w-6 items-center justify-center rounded transition-colors',
+              'hidden h-6 w-6 items-center justify-center rounded transition-colors sm:inline-flex',
               activeNav === 'messaging'
                 ? 'bg-[#DCE6F5] text-[#0F2744]'
                 : 'text-[var(--color-muted)] hover:bg-[#E5E9F0] hover:text-[var(--color-ink)]'
@@ -1262,7 +1377,7 @@ export function DesktopChrome({
             title="Institution Settings"
             aria-label="Institution settings"
             className={cn(
-              'inline-flex h-6 w-6 items-center justify-center rounded transition-colors',
+              'hidden h-6 w-6 items-center justify-center rounded transition-colors sm:inline-flex',
               activeNav === 'website-setting'
                 ? 'bg-[#DCE6F5] text-[#0F2744]'
                 : 'text-[var(--color-muted)] hover:bg-[#E5E9F0] hover:text-[var(--color-ink)]'

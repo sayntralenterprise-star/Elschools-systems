@@ -106,7 +106,7 @@ export function ModuleHeader({
   return (
     <div
       className={cn(
-        'flex flex-col justify-between gap-3 sm:flex-row sm:items-center',
+        'flex flex-col justify-between gap-3 @md:flex-row @md:items-center',
         className
       )}
     >

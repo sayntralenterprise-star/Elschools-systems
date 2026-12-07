@@ -464,7 +464,7 @@ export function SettingsModule({
               <Layers className="h-3.5 w-3.5 text-[var(--color-accent)]" />
               Institution Blueprint (Adapts Terminology, Grading, Workflow & Modules in 1 Click)
             </p>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="grid grid-cols-1 gap-2 @md:grid-cols-2 @4xl:grid-cols-5">
               {INSTITUTION_BLUEPRINTS.map((bp) => {
                 const active = school.institutionType === bp.id
                 return (
@@ -512,8 +512,8 @@ export function SettingsModule({
 
         {/* 1. Branding & Theme */}
         <TabsContent value="branding" className="mt-4">
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-            <section className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5 lg:col-span-7">
+          <div className="grid grid-cols-1 gap-5 @3xl:grid-cols-12">
+            <section className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5 @3xl:col-span-7">
               <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--color-ink)]">
                 <Building2 className="h-4 w-4 text-[var(--color-accent)]" />
                 Institution Identity
@@ -578,7 +578,7 @@ export function SettingsModule({
               </div>
             </section>
 
-            <section className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5 lg:col-span-5">
+            <section className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5 @3xl:col-span-5">
               <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--color-ink)]">
                 <Palette className="h-4 w-4 text-[var(--color-accent)]" />
                 Theme Colors & Corners
@@ -730,7 +730,7 @@ export function SettingsModule({
 
         {/* 3. Academic, Pluggable Grading & Workflow Stages */}
         <TabsContent value="academic" className="mt-4 space-y-5">
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 @3xl:grid-cols-2">
             <section className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5">
               <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--color-ink)]">
                 <GraduationCap className="h-4 w-4 text-[var(--color-accent)]" />
@@ -917,7 +917,7 @@ export function SettingsModule({
           </div>
 
           {/* Composable Gradebook Schema Builder + Configurable Workflow Stages */}
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 @3xl:grid-cols-2">
             <section className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5">
               <div className="flex items-center justify-between">
                 <div>
@@ -1078,7 +1078,7 @@ export function SettingsModule({
             <h3 className="text-xs font-bold uppercase tracking-wide text-[var(--color-muted)]">
               ERP Student ID &amp; Institutional Enrollment Policies
             </h3>
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-5 @3xl:grid-cols-2">
               {/* Student ID Policy Builder */}
               <section className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1477,7 +1477,7 @@ export function SettingsModule({
             <h3 className="text-xs font-bold uppercase tracking-wide text-[var(--color-muted)]">
               ERP Master Data, Institutional Taxonomies &amp; Custom Grading Scale
             </h3>
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-5 @3xl:grid-cols-2">
               {/* Academic Years & Periods Registry */}
               <section className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5">
                 <div>
@@ -1835,7 +1835,7 @@ export function SettingsModule({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-1 gap-2 @md:grid-cols-2 @3xl:grid-cols-3">
                 {bandsDraft.map((band, idx) => (
                   <div
                     key={`${band.grade}-${idx}`}
@@ -1914,10 +1914,10 @@ export function SettingsModule({
 
         {/* 4. Metadata-Driven Custom Fields Builder */}
         <TabsContent value="fields" className="mt-4">
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <div className="grid grid-cols-1 gap-5 @3xl:grid-cols-12">
             <form
               onSubmit={handleAddCustomField}
-              className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5 lg:col-span-5"
+              className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5 @3xl:col-span-5"
             >
               <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--color-ink)]">
                 <FormInput className="h-4 w-4 text-[var(--color-accent)]" />
@@ -1993,7 +1993,7 @@ export function SettingsModule({
               </Button>
             </form>
 
-            <section className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5 lg:col-span-7">
+            <section className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5 @3xl:col-span-7">
               <h2 className="text-sm font-bold text-[var(--color-ink)]">
                 Active Custom Fields ({school.customFields.length})
               </h2>
@@ -2274,8 +2274,8 @@ export function SettingsModule({
 
         {/* 8. Multi-School & Embed */}
         <TabsContent value="embed" className="mt-4">
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-            <section className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5 lg:col-span-5">
+          <div className="grid grid-cols-1 gap-5 @3xl:grid-cols-12">
+            <section className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5 @3xl:col-span-5">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-[var(--color-ink)]">
                   Registered Institutions ({tenants.length})
@@ -2465,8 +2465,8 @@ export function SettingsModule({
 
         {/* 10. AI Assistant Configuration, Guardrails & Credits */}
         <TabsContent value="ai" className="mt-4">
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-            <section className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5 lg:col-span-7">
+          <div className="grid grid-cols-1 gap-5 @3xl:grid-cols-12">
+            <section className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5 @3xl:col-span-7">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--color-ink)]">
                   <Sparkles className="h-4 w-4 text-[var(--color-accent)]" />
@@ -2560,7 +2560,7 @@ export function SettingsModule({
               </div>
             </section>
 
-            <section className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5 text-xs lg:col-span-5">
+            <section className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5 text-xs @3xl:col-span-5">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--color-ink)]">
                   <Coins className="h-4 w-4 text-[var(--color-accent)]" />

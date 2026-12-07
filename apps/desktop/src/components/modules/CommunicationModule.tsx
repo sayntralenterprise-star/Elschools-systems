@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { EmptyState } from '@/components/ui/empty-state'
 import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
 import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -472,9 +473,13 @@ export function CommunicationModule({
                   </article>
                 ))}
                 {notices.length === 0 && (
-                  <p className="py-8 text-center text-xs text-[var(--color-muted)]">
-                    No notices published yet.
-                  </p>
+                  <EmptyState
+                    compact
+                    bordered
+                    icon={Megaphone}
+                    title="No notices published yet"
+                    description="Publish circulars, exam dates, or PTA announcements for staff and parents."
+                  />
                 )}
               </div>
             </div>

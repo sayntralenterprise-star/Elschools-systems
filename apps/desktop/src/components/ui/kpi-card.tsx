@@ -36,15 +36,15 @@ export function KpiCard({
     <>
       <div
         className={cn(
-          'flex h-12 w-12 shrink-0 items-center justify-center rounded-full',
+          'flex h-10 w-10 shrink-0 items-center justify-center rounded-full @2xl:h-11 @2xl:w-11',
           TONE_CLASSES[tone]
         )}
       >
-        <Icon className="h-5 w-5" aria-hidden="true" />
+        <Icon className="h-4 w-4 @2xl:h-5 @2xl:w-5" aria-hidden="true" />
       </div>
-      <div className="min-w-0 text-right">
+      <div className="min-w-0 flex-1 text-right">
         <p className="truncate text-xs font-medium text-[var(--color-muted)]">{label}</p>
-        <p className="mt-1 text-lg font-bold tracking-tight tabular-nums text-[var(--color-ink)]">
+        <p className="mt-0.5 truncate text-base font-bold tracking-tight tabular-nums text-[var(--color-ink)] @2xl:text-lg">
           {value}
         </p>
       </div>
@@ -52,7 +52,7 @@ export function KpiCard({
   )
 
   const baseClass =
-    'flex items-center justify-between gap-4 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] px-5 py-4'
+    'flex items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] px-4 py-3.5'
 
   if (onClick) {
     return (
@@ -84,7 +84,7 @@ export function KpiCardGrid({ ariaLabel = 'Key metrics', className, children }: 
   return (
     <section
       aria-label={ariaLabel}
-      className={cn('grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4', className)}
+      className={cn('grid grid-cols-1 gap-3 @lg:grid-cols-2 @4xl:grid-cols-4 @4xl:gap-4', className)}
     >
       {children}
     </section>

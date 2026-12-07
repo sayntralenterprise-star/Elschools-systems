@@ -101,8 +101,8 @@ export function MdiWindowFrame({
       </div>
 
       {/* Scrollable Window Workspace Body */}
-      <div className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
-        <div className="mx-auto w-full min-w-0 max-w-[1440px] p-4 sm:p-5">{children}</div>
+      <div className="@container min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
+        <div className="mx-auto w-full min-w-0 max-w-[1440px] p-3 @sm:p-4 @2xl:p-5">{children}</div>
       </div>
     </section>
   )
@@ -264,8 +264,8 @@ export function FloatingWindowFrame({
         </div>
       </div>
 
-      <div className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
-        <div className="mx-auto w-full min-w-0 p-4 sm:p-5">{children}</div>
+      <div className="@container min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
+        <div className="mx-auto w-full min-w-0 p-3 @sm:p-4 @2xl:p-5">{children}</div>
       </div>
     </section>
   )

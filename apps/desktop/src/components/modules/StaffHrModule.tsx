@@ -26,6 +26,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { EmptyState } from '@/components/ui/empty-state'
 import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
 import { TableRowActions, type RowActionItem } from '@/components/ui/row-actions'
 import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
@@ -290,7 +291,18 @@ export function StaffHrModule({
                     )
                   })}
                   {staff.length === 0 && (
-                    <DataTableEmpty colSpan={6} message="No staff records yet." />
+                    <DataTableEmpty
+                      colSpan={6}
+                      icon={UsersRound}
+                      message="No staff records yet."
+                      description="Add teachers and administrative staff to manage workload, leave, and payroll."
+                      action={
+                        <Button type="button" size="sm" variant="primary" onClick={openCreateStaff}>
+                          <Plus className="h-3.5 w-3.5" />
+                          Add Staff
+                        </Button>
+                      }
+                    />
                   )}
                 </tbody>
               </DataTable>
@@ -396,9 +408,24 @@ export function StaffHrModule({
                 </div>
               ))}
               {leaves.length === 0 && (
-                <p className="py-6 text-center text-xs text-[var(--color-muted)]">
-                  No leave requests recorded.
-                </p>
+                <EmptyState
+                  compact
+                  bordered
+                  icon={Clock}
+                  title="No leave requests recorded"
+                  description="Staff leave requests and approvals will appear here."
+                  action={
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setLeaveDialogOpen(true)}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Log Leave Request
+                    </Button>
+                  }
+                />
               )}
             </div>
           </SurfaceCard>
@@ -445,7 +472,12 @@ export function StaffHrModule({
                     </DataTableRow>
                   ))}
                   {staff.length === 0 && (
-                    <DataTableEmpty colSpan={5} message="No payroll records available." />
+                    <DataTableEmpty
+                      colSpan={5}
+                      icon={Banknote}
+                      message="No payroll records available."
+                      description="Add staff members in the Staff & Workload tab to manage compensation."
+                    />
                   )}
                 </tbody>
               </DataTable>

@@ -1540,9 +1540,9 @@ export function App() {
           ) : windowMode === 'maximized' ? (
             <main
               id="main-content"
-              className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden"
+              className="@container min-w-0 flex-1 overflow-y-auto overflow-x-hidden"
             >
-              <div className="mx-auto w-full min-w-0 max-w-[1440px] p-4 sm:p-6">
+              <div className="mx-auto w-full min-w-0 max-w-[1440px] p-3 @sm:p-4 @2xl:p-6">
                 <div role="status" aria-live="polite" className="mb-3 empty:hidden">
                   {statusMessage && (
                     <div className="no-print flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-xs text-[var(--color-body)] shadow-xs">
@@ -1618,7 +1618,7 @@ export function App() {
                 </div>
               )}
 
-              <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-hidden xl:grid-cols-2">
+              <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto lg:grid-cols-2 lg:overflow-hidden">
                 <MdiWindowFrame
                   title={getWindowLabel(primaryTileId)}
                   isActive={activeNav === primaryTileId}

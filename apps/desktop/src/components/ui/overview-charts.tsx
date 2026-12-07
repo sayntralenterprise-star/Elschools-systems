@@ -292,11 +292,11 @@ export function BarComparisonCard({
     <SurfaceCard className={className}>
       <SurfaceCardHeader title={title} onMenuClick={onMenuClick} />
 
-      <div className="mt-4 grid grid-cols-3 gap-2">
+      <div className="mt-4 grid grid-cols-1 gap-2.5 @xs:grid-cols-3">
         {items.map((bar) => (
-          <div key={bar.label}>
-            <p className="text-[11px] text-[var(--color-muted)]">{bar.label}</p>
-            <p className="mt-0.5 text-xs font-bold tabular-nums text-[var(--color-ink)]">
+          <div key={bar.label} className="min-w-0">
+            <p className="truncate text-[11px] text-[var(--color-muted)]">{bar.label}</p>
+            <p className="mt-0.5 truncate text-xs font-bold tabular-nums text-[var(--color-ink)]">
               {bar.amountLabel}
             </p>
             <div className="mt-1.5 h-1 w-8 rounded-full" style={{ backgroundColor: bar.color }} />

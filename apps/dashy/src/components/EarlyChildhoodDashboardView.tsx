@@ -232,9 +232,9 @@ export function EarlyChildhoodDashboardView({
 
       <section
         aria-label="Early childhood developmental and gate analytics"
-        className="grid grid-cols-1 gap-4 xl:grid-cols-12"
+        className="grid grid-cols-1 gap-4 @3xl:grid-cols-2 @5xl:grid-cols-12"
       >
-        <SurfaceCard className="min-w-0 space-y-4 xl:col-span-4">
+        <SurfaceCard className="min-w-0 space-y-4 @5xl:col-span-4">
           <SurfaceCardHeader
             title="Developmental Domain Mastery"
             subtitle="Progress across early learning areas"
@@ -278,7 +278,7 @@ export function EarlyChildhoodDashboardView({
           )}
         </SurfaceCard>
 
-        <SurfaceCard className="min-w-0 space-y-4 xl:col-span-5">
+        <SurfaceCard className="min-w-0 space-y-4 @5xl:col-span-5">
           <SurfaceCardHeader
             title="Playgroup Distribution"
             subtitle={`${terms.learnerPlural} across early years cohorts`}
@@ -292,7 +292,7 @@ export function EarlyChildhoodDashboardView({
           title="Pickup Verification Mix"
           ariaLabel="Pickup verification split"
           onMenuClick={() => onNavigate('ec-pickup')}
-          className="min-w-0 xl:col-span-3"
+          className="min-w-0 @3xl:col-span-2 @5xl:col-span-3"
           segments={[
             {
               label: 'Authorised Roster',
@@ -312,9 +312,9 @@ export function EarlyChildhoodDashboardView({
 
       <section
         aria-label="Recent gate activity and care alerts"
-        className="grid grid-cols-1 gap-4 lg:grid-cols-12"
+        className="grid grid-cols-1 gap-4 @4xl:grid-cols-12"
       >
-        <SurfaceCard className="min-w-0 space-y-4 lg:col-span-7">
+        <SurfaceCard className="min-w-0 space-y-4 @4xl:col-span-7">
           <SurfaceCardHeader
             title="Recent Pickup Gate Log"
             subtitle="Latest guardian check-ins and releases"
@@ -379,7 +379,7 @@ export function EarlyChildhoodDashboardView({
           </DataTableShell>
         </SurfaceCard>
 
-        <SurfaceCard className="min-w-0 space-y-4 lg:col-span-5">
+        <SurfaceCard className="min-w-0 space-y-4 @4xl:col-span-5">
           <SurfaceCardHeader
             title="Care & Allergy Watch"
             subtitle="Active medical safety plans & daily wellbeing"

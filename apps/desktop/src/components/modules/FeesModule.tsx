@@ -13,6 +13,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
 import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
 import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
 import {
@@ -670,10 +671,16 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
                   Match Statement CSV
                 </Button>
               </div>
-              <div className="space-y-2 text-xs lg:col-span-6">
+              <div className="space-y-2 text-xs @3xl:col-span-6">
                 <p className="font-semibold text-[var(--color-ink)]">Reconciliation Output</p>
                 {reconResults.length === 0 ? (
-                  <p className="text-[var(--color-muted)]">Paste MoMo/Bank statement CSV lines and click Match Statement CSV.</p>
+                  <EmptyState
+                    compact
+                    bordered
+                    icon={FileSpreadsheet}
+                    title="No statement lines matched yet"
+                    description="Paste MoMo or Bank statement CSV lines and click Match Statement CSV."
+                  />
                 ) : (
                   <div className="space-y-1.5">
                     {reconResults.map((row) => (
@@ -820,9 +827,24 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
                 </div>
               ))}
               {feeStructures.length === 0 && (
-                <p className="col-span-full py-8 text-center text-xs text-[var(--color-muted)]">
-                  No fee structures configured yet.
-                </p>
+                <EmptyState
+                  className="col-span-full"
+                  bordered
+                  icon={Wallet}
+                  title="No fee structures configured yet"
+                  description="Create a fee structure to define tuition, boarding, and levy breakdowns."
+                  action={
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="primary"
+                      onClick={openCreateFeeStructure}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add Fee Structure
+                    </Button>
+                  }
+                />
               )}
             </div>
           </SurfaceCard>
