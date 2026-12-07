@@ -20,6 +20,8 @@ import {
   Upload,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ReportCardDocument, resolveLearnerReportLines } from '@/components/modules/ReportCardDocument'
+import { SubjectEnrollmentPanel } from '@/components/modules/SubjectEnrollmentPanel'
 import {
   DataTable,
   DataTableEmpty,
@@ -47,7 +49,9 @@ import {
   type AcademicTermRecord,
   type ManagedStudent,
   type StudentMarkRow,
+  type SubjectCourse,
 } from '@/data/mockSchoolCore'
+import type { EnrollmentRecord } from '@/lib/studentLifecycle'
 import {
   UGANDA_DRAFT_RULE_PACKS,
   computeRowTotal,
@@ -70,7 +74,15 @@ import { empBridge } from '@/services/empBridge'
 
 interface ExamsModuleProps {
   students?: ManagedStudent[]
+  courses?: SubjectCourse[]
+  enrollments?: EnrollmentRecord[]
   academicRecords?: AcademicTermRecord[]
+  onSaveStudentCourseEnrollment?: (
+    studentId: string,
+    courseCodes: string[],
+    enrollmentType: string,
+    overrideReason?: string
+  ) => void
   onPromoteStudent?: (id: string, nextClass: string) => void
   onOpenGradeSettings?: () => void
   onNavigateHome?: () => void
@@ -113,7 +125,10 @@ function buildCsvRowValues(line: string): string[] {
 
 export function ExamsModule({
   students = [],
+  courses = [],
+  enrollments = [],
   academicRecords = [],
+  onSaveStudentCourseEnrollment,
   onPromoteStudent,
   onOpenGradeSettings,
   onNavigateHome,
@@ -128,9 +143,11 @@ export function ExamsModule({
   const [markSearch, setMarkSearch] = useState('')
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
 
-  // Report Cards state
+  // Report Cards state & editable per-learner remarks
   const [selectedStudentId, setSelectedStudentId] = useState(() => students[0]?.id ?? '2150')
   const [reportClassFilter, setReportClassFilter] = useState<string>('ALL')
+  const [teacherRemarks, setTeacherRemarks] = useState<Record<string, string>>({})
+  const [headRemarks, setHeadRemarks] = useState<Record<string, string>>({})
 
   // Promotion tab state
   const [promoClassFilter, setPromoClassFilter] = useState<string>('ALL')
@@ -602,45 +619,76 @@ export function ExamsModule({
   }
 
   const selectedReportLearner = reportLearnerOptions.find((l) => l.id === selectedStudentId)
-  const reportMarks = marks.filter((m) => m.studentId === selectedStudentId)
-  const presentReportMarks = reportMarks.filter((m) => !m.absent)
-  const avgTotal =
-    presentReportMarks.length > 0
-      ? Math.round(
-          presentReportMarks.reduce(
-            (acc, m) => acc + computeRowTotal(m.scores, m, schema, m.absent).total,
-            0
-          ) / presentReportMarks.length
-        )
-      : 0
+  const selectedStudentRecord = students.find((s) => s.id === selectedStudentId)
+
+  const getDefaultTeacherRemark = (avg: number, standing: PromotionStanding): string => {
+    if (standing === 'Not Eligible' || avg < effectivePolicy.probationMinScore) {
+      return 'Needs focused remedial support across core subjects next session.'
+    }
+    if (standing === 'Probation' || avg < passMark) {
+      return 'Satisfactory effort; must strengthen continuous assessment and attendance.'
+    }
+    if (avg >= 85) {
+      return 'Outstanding academic performance and exemplary classroom engagement.'
+    }
+    return 'Steady academic progress; encouraged to maintain focus.'
+  }
+
+  const getDefaultHeadRemark = (standing: PromotionStanding): string => {
+    if (standing === 'Promoted' || standing === 'Eligible') {
+      return `Approved for progression. Keep upholding ${school.schoolName} standards.`
+    }
+    if (standing === 'Probation') {
+      return 'Conditional review — placed on academic probation monitoring.'
+    }
+    return 'Recommended to repeat current level with guardian academic conference.'
+  }
 
   const buildReportSectionForLearner = (learner: {
     id: string
     name: string
     classLevel: string
   }): ExportSection => {
-    const learnerRows = marks.filter((m) => m.studentId === learner.id)
-    const present = learnerRows.filter((m) => !m.absent)
+    const stu = students.find((s) => s.id === learner.id)
+    const { activeEnrollment, lines } = resolveLearnerReportLines(
+      learner.id,
+      marks,
+      courses,
+      enrollments,
+      school.currentSession
+    )
+    const graded = lines.filter((l) => l.markRow && !l.markRow.absent)
     const avg =
-      present.length > 0
+      graded.length > 0
         ? Math.round(
-            present.reduce(
-              (acc, m) => acc + computeRowTotal(m.scores, m, schema, m.absent).total,
+            graded.reduce(
+              (acc, l) => acc + computeRowTotal(l.markRow!.scores, l.markRow!, schema, false).total,
               0
-            ) / present.length
+            ) / graded.length
           )
         : 0
-    const decision = avg >= passMark ? 'Promoted' : 'Academic Review'
+    const evalStanding =
+      allEvaluations.find((ev) => ev.student.id === learner.id)?.standing ??
+      (avg >= passMark ? 'Eligible' : 'Probation')
+    const tRemark = teacherRemarks[learner.id] ?? getDefaultTeacherRemark(avg, evalStanding)
+    const hRemark = headRemarks[learner.id] ?? getDefaultHeadRemark(evalStanding)
 
     return {
-      heading: `${learner.name} (ID: ${learner.id})`,
+      heading: `${learner.name} (${stu?.studentNumber ?? `ID: ${learner.id}`})`,
       meta: [
-        { label: terms.cohortSingular, value: learner.classLevel },
-        { label: 'Session', value: school.currentSession },
+        { label: terms.cohortSingular, value: stu ? `${stu.classLevel} · ${stu.stream}` : learner.classLevel },
+        {
+          label: 'Enrollment',
+          value: activeEnrollment
+            ? `${activeEnrollment.status} (${activeEnrollment.enrollmentType})`
+            : 'Not Enrolled',
+        },
+        { label: 'Subjects Taken', value: lines.map((l) => l.code).join(', ') || 'None' },
         { label: 'Average', value: `${avg}%` },
-        { label: 'Decision', value: decision },
+        { label: 'Standing', value: evalStanding },
       ],
       headers: [
+        'Code',
         terms.unitSingular,
         ...schema.map((c) => `${c.label} (${c.maxMarks})`),
         'Total',
@@ -649,8 +697,20 @@ export function ExamsModule({
         'Remark',
       ],
       rows:
-        learnerRows.length > 0
-          ? learnerRows.map((m) => {
+        lines.length > 0
+          ? lines.map((l) => {
+              const m = l.markRow
+              if (!m) {
+                return [
+                  l.code,
+                  l.subjectName,
+                  ...schema.map(() => '-'),
+                  '-',
+                  '-',
+                  '-',
+                  'Enrolled (Pending marks)',
+                ]
+              }
               const { total } = computeRowTotal(m.scores, m, schema, m.absent)
               const evalRes = gradingPlugin.evaluate(total, m.absent, passMark)
               const cols = schema.map((col, cIdx) =>
@@ -659,7 +719,8 @@ export function ExamsModule({
                   : resolveComponentScore(m.scores, m, col, cIdx, schema.length)
               )
               return [
-                m.subject,
+                l.code,
+                l.subjectName,
                 ...cols,
                 m.absent ? 'ABS' : `${total}%`,
                 evalRes.grade,
@@ -667,8 +728,18 @@ export function ExamsModule({
                 m.remark || evalRes.remark,
               ]
             })
-          : [['No graded marks recorded for this session', ...schema.map(() => '-'), '-', '-', '-', '-']],
-      footerNote: `Promotion Decision: ${decision} (Pass Mark >= ${passMark}%)`,
+          : [
+              [
+                '-',
+                'No enrolled subjects or marks recorded for this session',
+                ...schema.map(() => '-'),
+                '-',
+                '-',
+                '-',
+                '-',
+              ],
+            ],
+      footerNote: `Class ${terms.instructorSingular}: ${tRemark} | Head / Principal: ${hRemark}`,
     }
   }
 
@@ -677,8 +748,8 @@ export function ExamsModule({
     const res = exportDocument(
       {
         filenameBase: `report-card-${selectedReportLearner.id.toLowerCase()}`,
-        title: `${school.schoolName} — Official Academic Transcript`,
-        subtitle: `${school.currentSession} · ${gradingPlugin.name}`,
+        title: `${school.schoolName} — Official Academic Report Card`,
+        subtitle: `${school.currentSession} · ${school.motto || gradingPlugin.name}`,
         sheetName: selectedReportLearner.name,
         sections: [buildReportSectionForLearner(selectedReportLearner)],
       },
@@ -935,9 +1006,10 @@ export function ExamsModule({
       <Tabs defaultValue="marks">
         <TabsList className="border-b-0 pb-0" aria-label="Grading sections">
           <TabsTrigger value="marks">Marks Upload &amp; Entry</TabsTrigger>
+          <TabsTrigger value="enrollment">{terms.unitSingular} Enrollment</TabsTrigger>
           <TabsTrigger value="report-cards">Report Generation</TabsTrigger>
           <TabsTrigger value="promotion">{terms.learnerSingular} Promotion</TabsTrigger>
-          <TabsTrigger value="grading">Grading Scale ({gradingPlugin.name})</TabsTrigger>
+          <TabsTrigger value="grading">Grading Scale</TabsTrigger>
         </TabsList>
 
         <TabsContent value="marks" className="mt-4">
@@ -1192,10 +1264,21 @@ export function ExamsModule({
           </SurfaceCard>
         </TabsContent>
 
+        <TabsContent value="enrollment" className="mt-4">
+          <SubjectEnrollmentPanel
+            students={students}
+            courses={courses}
+            enrollments={enrollments}
+            onSaveStudentCourseEnrollment={onSaveStudentCourseEnrollment}
+            onOpenPolicySettings={onOpenGradeSettings}
+            onNotice={onNotice}
+          />
+        </TabsContent>
+
         <TabsContent value="report-cards" className="mt-4">
           <SurfaceCard as="section">
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="no-print flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <select
                     aria-label={`Select ${terms.learnerSingular} for report card`}
@@ -1256,72 +1339,45 @@ export function ExamsModule({
                 </div>
               </div>
 
-              <div className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-stripe)] p-5">
-                <div className="mb-4 flex items-center justify-between border-b border-[var(--color-border-subtle)] pb-3">
-                  <div>
-                    <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--color-ink)]">
-                      <FileSpreadsheet className="h-4 w-4 text-[var(--color-accent)]" />
-                      {school.schoolName} · Official Academic Transcript
-                    </h3>
-                    <p className="text-xs text-[var(--color-muted)]">
-                      {school.currentSession} · {terms.learnerSingular}:{' '}
-                      {selectedReportLearner?.name ?? terms.learnerSingular} · Average: {avgTotal}%
-                    </p>
-                  </div>
-                  <span
-                    className={cn(
-                      'rounded-full px-3 py-1 text-xs font-semibold',
-                      avgTotal >= passMark
-                        ? 'bg-[#DCFCE7] text-[#15803D]'
-                        : 'bg-[#FEF3C7] text-[#B45309]'
-                    )}
-                  >
-                    Decision: {avgTotal >= passMark ? 'Promoted' : 'Academic Review'}
-                  </span>
-                </div>
+              {selectedReportLearner &&
+                (() => {
+                  const ev = allEvaluations.find(
+                    (item) => item.student.id === selectedReportLearner.id
+                  )
+                  const standing = ev?.standing ?? 'Eligible'
+                  const avg = ev?.averageScore ?? 0
+                  const teacherRemarkVal =
+                    teacherRemarks[selectedReportLearner.id] ??
+                    getDefaultTeacherRemark(avg, standing)
+                  const headRemarkVal =
+                    headRemarks[selectedReportLearner.id] ?? getDefaultHeadRemark(standing)
 
-                <div className="space-y-2">
-                  {reportMarks.map((m) => {
-                    const { total } = computeRowTotal(m.scores, m, schema, m.absent)
-                    const evalRes = gradingPlugin.evaluate(total, m.absent, passMark)
-                    return (
-                      <div
-                        key={m.subject}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded bg-[var(--color-surface)] px-3 py-2 text-xs"
-                      >
-                        <div>
-                          <span className="font-semibold text-[var(--color-ink)]">{m.subject}</span>
-                          {m.remark && (
-                            <span className="ml-2 text-[11px] text-[var(--color-muted)]">
-                              ({m.remark})
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-[var(--color-muted)]">
-                          {schema
-                            .map((col, cIdx) => {
-                              const v =
-                                m.absent && col.isExam
-                                  ? 'ABS'
-                                  : resolveComponentScore(m.scores, m, col, cIdx, schema.length)
-                              return `${col.label} ${v}`
-                            })
-                            .join(' + ')}
-                        </span>
-                        <span className="font-bold text-[var(--color-accent)]">
-                          {m.absent ? 'ABS' : `${total}%`} ({evalRes.grade} · {gradingPlugin.pointsLabel}{' '}
-                          {evalRes.points} · {evalRes.remark})
-                        </span>
-                      </div>
-                    )
-                  })}
-                  {reportMarks.length === 0 && (
-                    <p className="py-6 text-center text-xs text-[var(--color-muted)]">
-                      No graded marks recorded yet for {selectedReportLearner?.name ?? 'this learner'}.
-                    </p>
-                  )}
-                </div>
-              </div>
+                  return (
+                    <ReportCardDocument
+                      learner={selectedReportLearner}
+                      studentRecord={selectedStudentRecord}
+                      marks={marks}
+                      courses={courses}
+                      enrollments={enrollments}
+                      attendanceRate={ev?.attendanceRate ?? 92}
+                      promotionStanding={standing}
+                      teacherRemark={teacherRemarkVal}
+                      headRemark={headRemarkVal}
+                      onChangeTeacherRemark={(val) =>
+                        setTeacherRemarks((prev) => ({
+                          ...prev,
+                          [selectedReportLearner.id]: val,
+                        }))
+                      }
+                      onChangeHeadRemark={(val) =>
+                        setHeadRemarks((prev) => ({
+                          ...prev,
+                          [selectedReportLearner.id]: val,
+                        }))
+                      }
+                    />
+                  )
+                })()}
             </div>
           </SurfaceCard>
         </TabsContent>

@@ -586,6 +586,61 @@ export function App() {
     }
   }
 
+  const handleSaveStudentCourseEnrollment = (
+    studentId: string,
+    courseCodes: string[],
+    enrollmentType: string,
+    overrideReason?: string
+  ) => {
+    const stu = students.find((s) => s.id === studentId)
+    if (!stu) return
+    const activeExisting = enrollments.find(
+      (e) =>
+        e.studentId === studentId &&
+        e.period === school.currentSession &&
+        (e.status === 'Enrolled' || e.status === 'Pending Approval')
+    )
+    if (activeExisting) {
+      setEnrollments((prev) =>
+        prev.map((e) =>
+          e.id === activeExisting.id
+            ? {
+                ...e,
+                enrolledCourses: courseCodes,
+                enrollmentType: enrollmentType || e.enrollmentType,
+                ...(overrideReason ? { overrideUsed: true, overrideReason } : {}),
+              }
+            : e
+        )
+      )
+      logStudentActivity(
+        studentId,
+        'enrollment',
+        `Updated ${terms.unitPlural} (${courseCodes.length})`,
+        `${school.currentSession} · ${courseCodes.join(', ') || 'No units'}`
+      )
+    } else {
+      const record = createEnrollmentRecord({
+        studentId,
+        period: school.currentSession,
+        classLevel: stu.classLevel,
+        stream: stu.stream,
+        department: stu.department,
+        enrollmentType,
+        enrolledCourses: courseCodes,
+        overrideReason,
+        notes: 'Enrolled via Grading Subject Enrollment',
+      })
+      setEnrollments((prev) => [record, ...prev])
+      logStudentActivity(
+        studentId,
+        'enrollment',
+        `${record.status} for ${school.currentSession}`,
+        `${stu.classLevel} · ${courseCodes.length} ${terms.unitPlural.toLowerCase()}`
+      )
+    }
+  }
+
   const handleBulkEnroll = (
     studentIds: string[],
     period: string,
@@ -1010,7 +1065,10 @@ export function App() {
         return (
           <ExamsModule
             students={students}
+            courses={courses}
+            enrollments={enrollments}
             academicRecords={academicRecords}
+            onSaveStudentCourseEnrollment={handleSaveStudentCourseEnrollment}
             onPromoteStudent={(id, nextClass) => handlePromoteStudent(id, nextClass)}
             onOpenGradeSettings={() => navigateTo('website-setting', { settingsTab: 'academic' })}
             onNavigateHome={() => setActiveNav('dashboard')}
