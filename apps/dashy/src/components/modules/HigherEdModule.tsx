@@ -266,7 +266,7 @@ export function HigherEdModule({ students, onNotice }: HigherEdModuleProps) {
                 </div>
               </div>
 
-              <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
+              <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]">
@@ -486,7 +486,7 @@ export function HigherEdModule({ students, onNotice }: HigherEdModuleProps) {
                       CGPA {formatFixedX100(transcript.cgpa_x100)}
                     </span>
                   </div>
-                  <pre className="mt-3 overflow-x-auto rounded-[var(--radius-sm)] bg-[var(--color-surface-stripe)] p-3 font-mono text-[11px] text-[var(--color-body)]">
+                  <pre className="mt-3 whitespace-pre-wrap break-all rounded-[var(--radius-sm)] bg-[var(--color-surface-stripe)] p-3 font-mono text-[11px] text-[var(--color-body)]">
                     {transcript.snapshot_json}
                   </pre>
                 </div>

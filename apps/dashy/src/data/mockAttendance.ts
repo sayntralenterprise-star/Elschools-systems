@@ -63,6 +63,7 @@ export const BEHAVIOUR_RECORDS = [
 
 export type SidebarGroup =
   | 'Overview'
+  | 'Early Childhood'
   | 'Academics'
   | 'Operations'
   | 'Finance & HR'
@@ -70,9 +71,14 @@ export type SidebarGroup =
 
 export const SIDEBAR_ITEMS = [
   { id: 'dashboard', label: 'Dashboard', group: 'Overview' as SidebarGroup },
+  { id: 'my-institution', label: 'My Institution', group: 'Overview' as SidebarGroup },
+  { id: 'ec-pickup', label: 'Pickup Gate', group: 'Early Childhood' as SidebarGroup },
+  { id: 'ec-milestones', label: 'Milestones', group: 'Early Childhood' as SidebarGroup },
+  { id: 'ec-care', label: 'Daily Care', group: 'Early Childhood' as SidebarGroup },
+  { id: 'ec-allergies', label: 'Allergies & Safety', group: 'Early Childhood' as SidebarGroup },
   { id: 'admission', label: 'Admissions', group: 'Academics' as SidebarGroup },
+  { id: 'registration', label: 'Student Registration', group: 'Academics' as SidebarGroup },
   { id: 'students', label: 'Students', group: 'Academics' as SidebarGroup },
-  { id: 'early-childhood', label: 'Early Childhood Care', group: 'Academics' as SidebarGroup },
   { id: 'academics', label: 'Academics', group: 'Academics' as SidebarGroup },
   { id: 'higher-ed', label: 'Higher Education', group: 'Academics' as SidebarGroup },
   { id: 'timetable', label: 'Timetable', group: 'Academics' as SidebarGroup },

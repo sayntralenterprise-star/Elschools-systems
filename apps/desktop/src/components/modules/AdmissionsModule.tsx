@@ -1,6 +1,31 @@
 import { useState, type FormEvent } from 'react'
-import { AlertTriangle, ArrowRight, FileCheck2, FileText, Plus, Printer, UserPlus } from 'lucide-react'
+import {
+  AlertTriangle,
+  ArrowRight,
+  Check,
+  Clock,
+  Download,
+  Eye,
+  FileText,
+  Filter,
+  Plus,
+  Printer,
+  RotateCcw,
+  Search,
+  Settings2,
+  UserPlus,
+  X,
+} from 'lucide-react'
+import type { StudentRegistrationPayload } from '@/components/modules/RegistrationModule'
 import { Button } from '@/components/ui/button'
+import {
+  DataTable,
+  DataTableEmpty,
+  DataTableHead,
+  DataTableRow,
+  DataTableShell,
+  DataTableTh,
+} from '@/components/ui/data-table'
 import {
   Dialog,
   DialogContent,
@@ -8,76 +33,105 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
+import { TableRowActions, type RowActionItem } from '@/components/ui/row-actions'
+import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
+import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
 import { useSchoolConfig } from '@/context/SchoolConfigContext'
-import type { Applicant, ApplicantStatus } from '@/data/mockSchoolCore'
+import type { Applicant } from '@/data/mockSchoolCore'
+import {
+  buildAdmissionLetterHtml,
+  downloadAdmissionLetter,
+  generateAdmissionLetterRef,
+  normalizeAdmissionStage,
+  printAdmissionLetter,
+  type SimpleAdmissionStage,
+} from '@/lib/admissionLetter'
+import type { EnrollmentRecord } from '@/lib/studentLifecycle'
 import { cn } from '@/lib/utils'
 import type { CapacityStatus } from '@/services/ipc'
 
+export type { StudentRegistrationPayload }
+
 interface AdmissionsModuleProps {
   applicants: Applicant[]
+  enrollments: EnrollmentRecord[]
   capacityStatus?: CapacityStatus
   canCreateStudent?: boolean
   capacitySummary?: string
   onOpenLicensing?: () => void
+  onOpenPolicySettings?: () => void
+  onOpenRegistration?: (applicantId?: string) => void
+  onNavigateHome?: () => void
   onAddApplicant: (applicant: Applicant) => void
   onUpdateApplicant: (id: string, updater: (prev: Applicant) => Applicant) => void
-  onEnrollApplicant: (applicant: Applicant) => string
+  onViewStudent?: (studentId: string) => void
   onNotice: (message: string) => void
 }
 
-function getStageBadgeClass(status: string): string {
-  if (status === 'Enrolled') return 'bg-[#DCFCE7] text-[#15803D]'
-  if (status === 'Approved') return 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
-  if (status === 'Rejected') return 'bg-[#FEE2E2] text-[#B91C1C]'
-  if (status === 'Documents Verified') return 'bg-[#DBEAFE] text-[#1D4ED8]'
+function getStageBadgeClass(stage: SimpleAdmissionStage): string {
+  if (stage === 'Registered') return 'bg-[#DCFCE7] text-[#15803D]'
+  if (stage === 'Admitted') return 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+  if (stage === 'Rejected') return 'bg-[#FEE2E2] text-[#B91C1C]'
   return 'bg-[#FEF3C7] text-[#B45309]'
 }
 
 export function AdmissionsModule({
   applicants,
+  enrollments,
   capacityStatus = 'ok',
   canCreateStudent = true,
   capacitySummary,
   onOpenLicensing,
+  onOpenPolicySettings,
+  onOpenRegistration,
+  onNavigateHome,
   onAddApplicant,
   onUpdateApplicant,
-  onEnrollApplicant,
+  onViewStudent,
   onNotice,
 }: AdmissionsModuleProps) {
   const { school, terms } = useSchoolConfig()
-  const stages = school.admissionStages
-  const applicantCustomFields = school.customFields.filter((f) => f.entity === 'applicant')
+  const todayIso = new Date().toISOString().slice(0, 10)
 
-  const [statusFilter, setStatusFilter] = useState<'ALL' | ApplicantStatus>('ALL')
+  const [stageFilter, setStageFilter] = useState<'ALL' | SimpleAdmissionStage>('ALL')
+  const [searchQuery, setSearchQuery] = useState('')
+
+  // Stage 1: New Basic Application Modal
   const [newOpen, setNewOpen] = useState(false)
-  const [letterApplicant, setLetterApplicant] = useState<Applicant | null>(null)
-  const [verifyApplicantId, setVerifyApplicantId] = useState<string | null>(null)
-
   const [name, setName] = useState('')
   const [gender, setGender] = useState<'Male' | 'Female'>('Female')
-  const [dob, setDob] = useState('2010-05-10')
-  const [applyingFor, setApplyingFor] = useState(`${school.classLevels[0] ?? 'Grade 10'} - Science`)
+  const [applyingFor, setApplyingFor] = useState(school.classLevels[0] ?? 'Grade 10')
   const [guardianName, setGuardianName] = useState('')
   const [guardianPhone, setGuardianPhone] = useState('')
-  const [email, setEmail] = useState('')
-  const [transferFrom, setTransferFrom] = useState('')
-  const [customValues, setCustomValues] = useState<Record<string, string>>({})
+  const [basicNote, setBasicNote] = useState('')
 
-  const filtered =
-    statusFilter === 'ALL' ? applicants : applicants.filter((a) => a.status === statusFilter)
+  // Stage 2: Decision (Reject reason) & Official Admission Letter Modal
+  const [rejectTarget, setRejectTarget] = useState<Applicant | null>(null)
+  const [rejectReason, setRejectReason] = useState('')
+  const [letterApplicant, setLetterApplicant] = useState<Applicant | null>(null)
 
-  const verifyTarget = applicants.find((a) => a.id === verifyApplicantId) ?? null
-
-  const getNextStage = (currentStatus: string): string | null => {
-    const idx = stages.indexOf(currentStatus)
-    if (idx === -1) return stages[1] ?? 'Approved'
-    if (idx >= stages.length - 1) return null
-    const candidate = stages[idx + 1] ?? null
-    if (candidate === 'Enrolled') return null // Enrolled is triggered by the dedicated Enroll button
-    return candidate
+  const counts = {
+    pending: applicants.filter((a) => normalizeAdmissionStage(a.status) === 'Pending').length,
+    admitted: applicants.filter((a) => normalizeAdmissionStage(a.status) === 'Admitted').length,
+    registered: applicants.filter((a) => normalizeAdmissionStage(a.status) === 'Registered').length,
+    rejected: applicants.filter((a) => normalizeAdmissionStage(a.status) === 'Rejected').length,
   }
 
-  const handleCreate = (e: FormEvent) => {
+  const qNorm = searchQuery.trim().toLowerCase()
+  const filtered = applicants.filter((a) => {
+    const st = normalizeAdmissionStage(a.status)
+    if (stageFilter !== 'ALL' && st !== stageFilter) return false
+    if (!qNorm) return true
+    return (
+      a.name.toLowerCase().includes(qNorm) ||
+      a.id.toLowerCase().includes(qNorm) ||
+      a.guardianName.toLowerCase().includes(qNorm) ||
+      (a.admissionLetterRef ?? '').toLowerCase().includes(qNorm)
+    )
+  })
+
+  const handleCreateBasic = (e: FormEvent) => {
     e.preventDefault()
     if (!name.trim() || !guardianName.trim()) return
     const nextId = `APP-${101 + applicants.length}`
@@ -85,54 +139,163 @@ export function AdmissionsModule({
       id: nextId,
       name: name.trim(),
       gender,
-      dateOfBirth: dob,
+      dateOfBirth: '2010-01-01',
       applyingFor,
       guardianName: guardianName.trim(),
-      guardianPhone: guardianPhone.trim() || '+1 (555) 000-0000',
-      email: email.trim() || 'parent@example.com',
-      appliedDate: '2025-04-15',
-      status: stages[0] ?? 'Pending Review',
+      guardianPhone: guardianPhone.trim() || '+256 700 000000',
+      email: '',
+      appliedDate: todayIso,
+      status: 'Pending',
+      notes: basicNote.trim() || undefined,
+      transferFrom: basicNote.trim() || undefined,
       documents: {
-        birthCertificate: true,
-        previousTranscript: Boolean(transferFrom.trim()),
+        birthCertificate: false,
+        previousTranscript: false,
         immunizationRecord: false,
-        passportPhoto: true,
+        passportPhoto: false,
       },
-      transferFrom: transferFrom.trim() || undefined,
-      customFields: { ...customValues },
     })
     setName('')
     setGuardianName('')
     setGuardianPhone('')
-    setEmail('')
-    setTransferFrom('')
-    setCustomValues({})
+    setBasicNote('')
     setNewOpen(false)
-    onNotice(`Registered application ${nextId}.`)
+    onNotice(`Basic application ${nextId} submitted (Pending decision).`)
   }
 
+  const handleAdmitDecision = (app: Applicant) => {
+    const letterRef =
+      app.admissionLetterRef ?? generateAdmissionLetterRef(school.shortCode, app.id)
+    const updated: Applicant = {
+      ...app,
+      status: 'Admitted',
+      admissionLetterRef: letterRef,
+      decisionDate: todayIso,
+    }
+    onUpdateApplicant(app.id, () => updated)
+    setLetterApplicant(updated)
+    onNotice(`${app.name} admitted — Admission Letter ${letterRef} generated.`)
+  }
+
+  const handleConfirmReject = (e: FormEvent) => {
+    e.preventDefault()
+    if (!rejectTarget) return
+    const reason = rejectReason.trim()
+    onUpdateApplicant(rejectTarget.id, (prev) => ({
+      ...prev,
+      status: 'Rejected',
+      decisionDate: todayIso,
+      decisionNote: reason || 'Application declined by Admissions Committee.',
+    }))
+    onNotice(`Marked ${rejectTarget.name} (${rejectTarget.id}) as Rejected.`)
+    setRejectTarget(null)
+    setRejectReason('')
+  }
+
+  const buildLetterHtmlFor = (app: Applicant) =>
+    buildAdmissionLetterHtml({
+      letterRef:
+        app.admissionLetterRef ?? generateAdmissionLetterRef(school.shortCode, app.id),
+      decisionDate: app.decisionDate ?? app.appliedDate,
+      schoolName: school.schoolName,
+      schoolMotto: school.motto,
+      currentSession: school.currentSession,
+      applicantName: app.name,
+      applicationId: app.id,
+      classOrProgramme: app.applyingFor,
+      guardianName: app.guardianName,
+      guardianPhone: app.guardianPhone,
+      learnerTermSingular: terms.learnerSingular,
+      studentNumber: app.studentNumber,
+      decisionNote: app.decisionNote,
+    })
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-[var(--color-ink)]">
-            Admissions & Enrolment
-          </h1>
-          <p className="mt-1 text-xs text-[var(--color-muted)]">
-            Workflow pipeline: {stages.join(' → ')} ({terms.learnerPlural}).
-          </p>
-        </div>
+    <div className="space-y-4">
+      <ModuleHeader
+        title="Admissions"
+        count={applicants.length}
+        breadcrumb={{ current: 'Admissions', onHome: onNavigateHome }}
+        actions={
+          <>
+            {onOpenPolicySettings && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onOpenPolicySettings}
+                className="h-9 rounded-[var(--radius-md)]"
+              >
+                <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Configure ID &amp; Policy
+              </Button>
+            )}
+            {onOpenRegistration && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => onOpenRegistration()}
+                className="h-9 rounded-[var(--radius-md)]"
+              >
+                <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                Registration Queue{counts.admitted > 0 ? ` (${counts.admitted})` : ''}
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              variant="primary"
+              onClick={() => setNewOpen(true)}
+              className="h-9 whitespace-nowrap rounded-[var(--radius-md)] px-4 text-xs font-medium shadow-xs"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              New Application
+            </Button>
+          </>
+        }
+      />
 
-        <Button type="button" variant="primary" onClick={() => setNewOpen(true)}>
-          <span className="flex h-4 w-4 items-center justify-center rounded-full bg-white text-[var(--color-cta)]">
-            <Plus className="h-3 w-3 stroke-[2.75]" aria-hidden="true" />
-          </span>
-          New Application
-        </Button>
-      </div>
+      {/* 4 Admissions Pipeline KPIs */}
+      <KpiCardGrid ariaLabel="Admissions pipeline stages">
+        <KpiCard
+          label="Pending Review"
+          value={counts.pending}
+          helper="Awaiting decision"
+          icon={Clock}
+          tone="amber"
+          onClick={() => setStageFilter((prev) => (prev === 'Pending' ? 'ALL' : 'Pending'))}
+        />
+        <KpiCard
+          label="Admitted"
+          value={counts.admitted}
+          helper="Ready for registration"
+          icon={FileText}
+          tone="blue"
+          onClick={() => onOpenRegistration?.()}
+        />
+        <KpiCard
+          label={`Registered ${terms.learnerPlural}`}
+          value={counts.registered}
+          helper="Student ID issued"
+          icon={UserPlus}
+          tone="emerald"
+          onClick={() => setStageFilter((prev) => (prev === 'Registered' ? 'ALL' : 'Registered'))}
+        />
+        <KpiCard
+          label="Rejected"
+          value={counts.rejected}
+          helper="Declined applications"
+          icon={X}
+          tone="rose"
+          onClick={() => setStageFilter((prev) => (prev === 'Rejected' ? 'ALL' : 'Rejected'))}
+        />
+      </KpiCardGrid>
 
-      {/* Soft Capacity Enforcement Banner (LIC-005) */}
-      {(capacityStatus === 'warn_90' || capacityStatus === 'grace_100_to_110' || capacityStatus === 'blocked_over_110') && (
+      {/* Soft Capacity Enforcement Banner */}
+      {(capacityStatus === 'warn_90' ||
+        capacityStatus === 'grace_100_to_110' ||
+        capacityStatus === 'blocked_over_110') && (
         <div
           className={cn(
             'flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg)] border px-4 py-3 text-xs',
@@ -141,248 +304,323 @@ export function AdmissionsModule({
               : 'border-amber-200 bg-[#FEF3C7]/60 text-[#92400E]'
           )}
         >
-          <div className="flex items-center gap-2">
+          <span className="flex items-center gap-2 font-medium">
             <AlertTriangle className="h-4 w-4 shrink-0" />
-            <span>
-              <strong>Licence Capacity ({capacitySummary ?? capacityStatus}):</strong>{' '}
-              {capacityStatus === 'blocked_over_110'
-                ? 'Over +10% grace buffer — only new student enrolments are paused. Existing student records, marks, finance & FR-102 exports stay 100% open.'
-                : 'Approaching licensed student tier band (+10% soft grace buffer active).'}
-            </span>
-          </div>
+            {capacityStatus === 'blocked_over_110'
+              ? `Enrolment capacity exceeded (${capacitySummary ?? '110%+'}). Creating new ${terms.learnerSingular.toLowerCase()} profiles is paused until you upgrade.`
+              : `Approaching active licence capacity (${capacitySummary ?? '90%+'}). Plan a perpetual capacity upgrade.`}
+          </span>
           {onOpenLicensing && (
             <Button type="button" size="sm" variant="outline" onClick={onOpenLicensing}>
-              Manage Licence Band
+              Open Licensing &amp; Capacity
             </Button>
           )}
         </div>
       )}
 
-      {/* Pipeline KPIs */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {[
-          { label: 'Total Applications', value: applicants.length },
-          {
-            label: 'In Review Stages',
-            value: applicants.filter((a) => a.status !== 'Approved' && a.status !== 'Enrolled').length,
-          },
-          { label: 'Approved', value: applicants.filter((a) => a.status === 'Approved').length },
-          { label: 'Enrolled', value: applicants.filter((a) => a.status === 'Enrolled').length },
-        ].map((kpi) => (
-          <div
-            key={kpi.label}
-            className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] px-5 py-4"
-          >
-            <p className="text-xs text-[var(--color-muted)]">{kpi.label}</p>
-            <p className="mt-1 text-xl font-bold text-[var(--color-ink)]">{kpi.value}</p>
+      {/* Main Applications Workbench */}
+      <SurfaceCard as="section" className="space-y-4">
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div className="relative w-full sm:max-w-xs">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-muted)]"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search name, App ID, guardian, or ref..."
+              className="h-9 w-full rounded-[var(--radius-md)] bg-[var(--color-surface-muted)] pl-9 pr-3 text-xs"
+            />
           </div>
-        ))}
-      </div>
 
-      {/* Filter & Applications Table */}
-      <section className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-1.5">
-            {(['ALL', ...stages] as const).map((st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => setStatusFilter(st)}
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              value={stageFilter}
+              onValueChange={(v) => setStageFilter(v as 'ALL' | SimpleAdmissionStage)}
+            >
+              <SelectTrigger
+                aria-label="Filter applications by stage"
                 className={cn(
-                  'rounded-full px-3 py-1.5 text-xs font-medium transition-colors',
-                  statusFilter === st
-                    ? 'bg-[var(--color-accent)] text-white'
-                    : 'bg-[var(--color-surface-muted)] text-[var(--color-body)] hover:bg-[var(--color-border)]'
+                  'h-9 gap-2 px-3 text-xs font-medium',
+                  stageFilter !== 'ALL' &&
+                    'border-[var(--color-accent)] bg-[var(--color-accent-soft)]/60 text-[var(--color-accent)]'
                 )}
               >
-                {st === 'ALL' ? 'All Applications' : st}
-              </button>
-            ))}
+                <span className="inline-flex items-center gap-1.5">
+                  <Filter className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{stageFilter === 'ALL' ? 'All Applications' : stageFilter}</span>
+                </span>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Applications ({applicants.length})</SelectItem>
+                <SelectItem value="Pending">Pending ({counts.pending})</SelectItem>
+                <SelectItem value="Admitted">Admitted ({counts.admitted})</SelectItem>
+                <SelectItem value="Registered">Registered ({counts.registered})</SelectItem>
+                <SelectItem value="Rejected">Rejected ({counts.rejected})</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <span className="whitespace-nowrap text-xs text-[var(--color-muted)]">
+              Showing{' '}
+              <strong className="font-semibold text-[var(--color-ink)]">{filtered.length}</strong> of{' '}
+              {applicants.length}
+            </span>
+
+            {(stageFilter !== 'ALL' || searchQuery.trim() !== '') && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setStageFilter('ALL')
+                  setSearchQuery('')
+                }}
+                className="h-9 gap-1.5 px-2.5 text-xs text-[var(--color-muted)] hover:text-[var(--color-ink)]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                Reset
+              </Button>
+            )}
           </div>
         </div>
 
-        <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
-          <table className="w-full min-w-[780px] border-collapse text-left text-xs">
-            <thead>
-              <tr className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]">
-                <th scope="col" className="px-4 py-3 font-semibold text-[var(--color-ink)]">
-                  App ID
-                </th>
-                <th scope="col" className="px-4 py-3 font-semibold text-[var(--color-ink)]">
-                  Applicant
-                </th>
-                <th scope="col" className="px-4 py-3 font-semibold text-[var(--color-ink)]">
-                  Applying For ({terms.cohortSingular})
-                </th>
-                <th scope="col" className="px-4 py-3 font-semibold text-[var(--color-ink)]">
-                  {terms.guardianLabel}
-                </th>
-                <th scope="col" className="px-4 py-3 font-semibold text-[var(--color-ink)]">
-                  Docs
-                </th>
-                <th scope="col" className="px-4 py-3 font-semibold text-[var(--color-ink)]">
-                  Stage
-                </th>
-                <th scope="col" className="px-4 py-3 text-right font-semibold text-[var(--color-ink)]">
-                  Actions
-                </th>
-              </tr>
-            </thead>
+        <DataTableShell>
+          <DataTable>
+            <DataTableHead>
+              <DataTableTh>Applicant &amp; ID</DataTableTh>
+              <DataTableTh>{terms.cohortSingular}</DataTableTh>
+              <DataTableTh>{terms.guardianLabel}</DataTableTh>
+              <DataTableTh>Stage</DataTableTh>
+              <DataTableTh align="right">Actions</DataTableTh>
+            </DataTableHead>
             <tbody>
               {filtered.map((app) => {
-                const docsCount = Object.values(app.documents).filter(Boolean).length
-                const nextStage = getNextStage(app.status)
-                const customEntries = Object.entries(app.customFields ?? {}).filter(([, v]) => Boolean(v))
+                const stage = normalizeAdmissionStage(app.status)
+                const rowActions: RowActionItem[] = []
+                if (stage === 'Pending') {
+                  rowActions.push(
+                    {
+                      id: 'admit',
+                      label: 'Admit & Generate Letter',
+                      icon: Check,
+                      tone: 'success',
+                      onClick: () => handleAdmitDecision(app),
+                    },
+                    {
+                      id: 'reject',
+                      label: 'Reject Application',
+                      icon: X,
+                      tone: 'danger',
+                      onClick: () => {
+                        setRejectTarget(app)
+                        setRejectReason('')
+                      },
+                    }
+                  )
+                } else if (stage === 'Admitted') {
+                  rowActions.push(
+                    ...(onOpenRegistration
+                      ? [
+                          {
+                            id: 'register',
+                            label: canCreateStudent
+                              ? `Proceed to ${terms.learnerSingular} Registration`
+                              : 'Capacity Paused',
+                            icon: ArrowRight,
+                            tone: 'primary' as const,
+                            disabled: !canCreateStudent,
+                            onClick: () => onOpenRegistration(app.id),
+                          },
+                        ]
+                      : []),
+                    {
+                      id: 'letter',
+                      label: 'Preview Admission Letter',
+                      icon: FileText,
+                      tone: 'secondary',
+                      onClick: () => setLetterApplicant(app),
+                    },
+                    {
+                      id: 'print',
+                      label: 'Print Admission Letter',
+                      icon: Printer,
+                      inMenu: true,
+                      onClick: () => printAdmissionLetter(buildLetterHtmlFor(app)),
+                    },
+                    {
+                      id: 'download',
+                      label: 'Download Letter (.html)',
+                      icon: Download,
+                      inMenu: true,
+                      onClick: () =>
+                        downloadAdmissionLetter(
+                          buildLetterHtmlFor(app),
+                          `admission-letter-${app.id.toLowerCase()}.html`
+                        ),
+                    }
+                  )
+                } else if (stage === 'Registered') {
+                  if (app.studentId && onViewStudent) {
+                    rowActions.push({
+                      id: 'view-student',
+                      label: `Open ${terms.learnerSingular} Record`,
+                      icon: Eye,
+                      tone: 'primary',
+                      onClick: () => onViewStudent(app.studentId!),
+                    })
+                  }
+                  rowActions.push(
+                    {
+                      id: 'letter',
+                      label: 'Preview Admission Letter',
+                      icon: FileText,
+                      inMenu: true,
+                      onClick: () => setLetterApplicant(app),
+                    },
+                    {
+                      id: 'print',
+                      label: 'Print Admission Letter',
+                      icon: Printer,
+                      inMenu: true,
+                      onClick: () => printAdmissionLetter(buildLetterHtmlFor(app)),
+                    },
+                    {
+                      id: 'download',
+                      label: 'Download Letter (.html)',
+                      icon: Download,
+                      inMenu: true,
+                      onClick: () =>
+                        downloadAdmissionLetter(
+                          buildLetterHtmlFor(app),
+                          `admission-letter-${app.id.toLowerCase()}.html`
+                        ),
+                    }
+                  )
+                } else if (stage === 'Rejected') {
+                  rowActions.push({
+                    id: 'reopen',
+                    label: 'Reopen for Review',
+                    icon: RotateCcw,
+                    tone: 'secondary',
+                    onClick: () => {
+                      onUpdateApplicant(app.id, (prev) => ({
+                        ...prev,
+                        status: 'Pending',
+                        decisionNote: undefined,
+                      }))
+                      onNotice(`Reopened ${app.name} for admission review.`)
+                    },
+                  })
+                }
 
                 return (
-                  <tr
-                    key={app.id}
-                    className="border-b border-[var(--color-border-subtle)] last:border-b-0"
-                  >
-                    <td className="px-4 py-3 font-medium text-[var(--color-accent)]">
-                      {app.id}
-                      {app.studentNumber && (
-                        <div className="text-[10px] text-[var(--color-muted)]">
-                          {app.studentNumber}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
+                  <DataTableRow key={app.id}>
+                    <td className="px-3 py-3">
                       <p className="font-semibold text-[var(--color-ink)]">{app.name}</p>
-                      {app.transferFrom && (
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[10px] text-[var(--color-muted)]">
+                        <span className="font-mono font-semibold text-[var(--color-accent)]">
+                          {app.id}
+                        </span>
+                        {app.admissionLetterRef && (
+                          <span className="font-mono">· {app.admissionLetterRef}</span>
+                        )}
+                        {app.studentNumber && (
+                          <span className="font-mono font-semibold text-[#15803D]">
+                            · {app.studentNumber}
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-[10px] text-[var(--color-muted)]">
+                        {app.gender} · Applied {app.appliedDate}
+                      </p>
+                      {(app.notes || app.transferFrom) && (
                         <p className="text-[10px] text-[var(--color-muted)]">
-                          Transfer: {app.transferFrom}
-                        </p>
-                      )}
-                      {customEntries.length > 0 && (
-                        <p className="text-[10px] text-[var(--color-accent)]">
-                          {customEntries.map(([, val]) => val).join(' · ')}
+                          {app.notes ?? app.transferFrom}
                         </p>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-[var(--color-body)]">{app.applyingFor}</td>
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-3 text-[var(--color-body)]">{app.applyingFor}</td>
+                    <td className="px-3 py-3">
                       <p className="text-[var(--color-ink)]">{app.guardianName}</p>
                       <p className="text-[10px] text-[var(--color-muted)]">{app.guardianPhone}</p>
                     </td>
-                    <td className="px-4 py-3">
-                      <button
-                        type="button"
-                        onClick={() => setVerifyApplicantId(app.id)}
-                        className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] bg-[var(--color-surface-muted)] px-2 py-1 text-[11px] font-medium text-[var(--color-body)] hover:bg-[var(--color-border)]"
-                      >
-                        <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        {docsCount}/4
-                      </button>
-                    </td>
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-3">
                       <span
                         className={cn(
                           'inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
-                          getStageBadgeClass(app.status)
+                          getStageBadgeClass(stage)
                         )}
                       >
-                        {app.status}
+                        {stage}
                       </span>
+                      {stage === 'Registered' &&
+                        app.studentId &&
+                        (() => {
+                          const activeEnr = enrollments.find(
+                            (e) =>
+                              e.studentId === app.studentId &&
+                              (e.status === 'Enrolled' || e.status === 'Pending Approval')
+                          )
+                          return (
+                            <div className="mt-1">
+                              {activeEnr ? (
+                                <span className="inline-flex rounded-full bg-[#DBEAFE] px-2 py-0.5 text-[10px] font-semibold text-[#1D4ED8]">
+                                  {activeEnr.status} · {activeEnr.period}
+                                </span>
+                              ) : (
+                                <span className="inline-flex rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-medium text-[#B45309]">
+                                  Not Enrolled Yet
+                                </span>
+                              )}
+                            </div>
+                          )
+                        })()}
                     </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        {nextStage && app.status !== 'Approved' && app.status !== 'Enrolled' && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              onUpdateApplicant(app.id, (prev) => ({ ...prev, status: nextStage }))
-                              onNotice(`Moved ${app.name} to stage "${nextStage}".`)
-                            }}
-                          >
-                            {nextStage}
-                            <ArrowRight className="h-3.5 w-3.5 text-[var(--color-accent)]" />
-                          </Button>
-                        )}
-                        {(app.status === 'Approved' || app.status === 'Enrolled') && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setLetterApplicant(app)}
-                          >
-                            <FileText className="h-3.5 w-3.5" />
-                            Letter
-                          </Button>
-                        )}
-                        {app.status === 'Approved' && (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="primary"
-                            disabled={!canCreateStudent}
-                            className="h-8 px-3 text-xs"
-                            onClick={() => {
-                              const studentNo = onEnrollApplicant(app)
-                              onNotice(`Enrolled ${app.name} as ${studentNo}.`)
-                            }}
-                          >
-                            <UserPlus className="h-3.5 w-3.5" />
-                            {canCreateStudent ? 'Enroll' : 'Cap Paused'}
-                          </Button>
-                        )}
-                      </div>
+                    <td className="px-3 py-3 text-right">
+                      <TableRowActions
+                        menuLabel={`Actions for ${app.name}`}
+                        actions={rowActions}
+                      />
                     </td>
-                  </tr>
+                  </DataTableRow>
                 )
               })}
+              {filtered.length === 0 && (
+                <DataTableEmpty
+                  colSpan={5}
+                  message="No admission applications match this filter."
+                />
+              )}
             </tbody>
-          </table>
-        </div>
-      </section>
+          </DataTable>
+        </DataTableShell>
+      </SurfaceCard>
 
-      {/* New Application Modal */}
+      {/* Step 1: Minimal Basic Application Modal */}
       <Dialog open={newOpen} onOpenChange={setNewOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>New {terms.learnerSingular} Application</DialogTitle>
+            <DialogTitle>New Basic Application</DialogTitle>
             <DialogDescription>
-              Register a new applicant, transfer, or readmission candidate for {school.schoolName}.
+              Collect brief candidate details for admission decision at {school.schoolName}.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleCreate} className="space-y-3">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--color-body)]">
-                  Applicant Full Name
-                </label>
-                <input
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Liam N. Carter"
-                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--color-body)]">
-                  Applying For ({terms.cohortSingular})
-                </label>
-                <select
-                  value={applyingFor}
-                  onChange={(e) => setApplyingFor(e.target.value)}
-                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
-                >
-                  {school.classLevels.map((lvl) => (
-                    <option key={lvl} value={`${lvl} - Science`}>
-                      {lvl} - Science
-                    </option>
-                  ))}
-                  {school.classLevels.map((lvl) => (
-                    <option key={`${lvl}-arts`} value={`${lvl} - Arts`}>
-                      {lvl} - Arts
-                    </option>
-                  ))}
-                </select>
-              </div>
+          <form onSubmit={handleCreateBasic} className="space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[var(--color-body)]">
+                Applicant Full Name *
+              </label>
+              <input
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Grace N. Namukasa"
+                className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+              />
             </div>
+
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-medium text-[var(--color-body)]">
@@ -399,212 +637,225 @@ export function AdmissionsModule({
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-[var(--color-body)]">
-                  Date of Birth
+                  Applying For ({terms.cohortSingular})
                 </label>
-                <input
-                  type="date"
-                  value={dob}
-                  onChange={(e) => setDob(e.target.value)}
+                <select
+                  value={applyingFor}
+                  onChange={(e) => setApplyingFor(e.target.value)}
                   className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
-                />
+                >
+                  {school.classLevels.map((lvl) => (
+                    <option key={lvl} value={lvl}>
+                      {lvl}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+
+            <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-medium text-[var(--color-body)]">
-                  {terms.guardianLabel} Name
+                  {terms.guardianLabel} Name *
                 </label>
                 <input
                   required
                   value={guardianName}
                   onChange={(e) => setGuardianName(e.target.value)}
-                  placeholder="Parent or sponsor"
+                  placeholder="Parent / Guardian"
                   className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
                 />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-[var(--color-body)]">
-                  {terms.guardianLabel} Phone
+                  Contact Phone *
                 </label>
                 <input
+                  required
                   value={guardianPhone}
                   onChange={(e) => setGuardianPhone(e.target.value)}
-                  placeholder="+1 (555) 234-5678"
-                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--color-body)]">
-                  Email
-                </label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="guardian@example.com"
-                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--color-body)]">
-                  Previous Institution (if transfer)
-                </label>
-                <input
-                  value={transferFrom}
-                  onChange={(e) => setTransferFrom(e.target.value)}
-                  placeholder="Optional"
+                  placeholder="+256 772 000000"
                   className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
                 />
               </div>
             </div>
 
-            {/* Metadata-Driven Custom Fields */}
-            {applicantCustomFields.length > 0 && (
-              <div className="grid grid-cols-1 gap-3 border-t border-[var(--color-border-subtle)] pt-3 sm:grid-cols-2">
-                {applicantCustomFields.map((field) => (
-                  <div key={field.id}>
-                    <label className="mb-1 block text-xs font-medium text-[var(--color-body)]">
-                      {field.label} {field.required && '*'}
-                    </label>
-                    {field.fieldType === 'select' ? (
-                      <select
-                        required={field.required}
-                        value={customValues[field.id] ?? ''}
-                        onChange={(e) =>
-                          setCustomValues((prev) => ({ ...prev, [field.id]: e.target.value }))
-                        }
-                        className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
-                      >
-                        <option value="">Select...</option>
-                        {(field.options ?? []).map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        type={field.fieldType}
-                        required={field.required}
-                        value={customValues[field.id] ?? ''}
-                        onChange={(e) =>
-                          setCustomValues((prev) => ({ ...prev, [field.id]: e.target.value }))
-                        }
-                        className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
-                      />
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[var(--color-body)]">
+                Previous School / Brief Note (Optional)
+              </label>
+              <input
+                value={basicNote}
+                onChange={(e) => setBasicNote(e.target.value)}
+                placeholder="Optional note for admissions review"
+                className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+              />
+            </div>
 
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="outline" size="sm" onClick={() => setNewOpen(false)}>
                 Cancel
               </Button>
               <Button type="submit" variant="primary" size="sm" className="h-9 px-4">
-                Submit Application
+                Save Application
               </Button>
             </div>
           </form>
         </DialogContent>
       </Dialog>
 
-      {/* Document Verification Modal */}
-      <Dialog open={Boolean(verifyTarget)} onOpenChange={(open) => !open && setVerifyApplicantId(null)}>
-        <DialogContent>
+      {/* Step 2A: Reject Decision Confirmation Modal */}
+      <Dialog open={Boolean(rejectTarget)} onOpenChange={(open) => !open && setRejectTarget(null)}>
+        <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Document Verification</DialogTitle>
+            <DialogTitle>Decline Admission Application</DialogTitle>
             <DialogDescription>
-              {verifyTarget?.name} ({verifyTarget?.id})
+              Record rejection decision for {rejectTarget?.name} ({rejectTarget?.id}).
             </DialogDescription>
           </DialogHeader>
-          {verifyTarget && (
-            <div className="space-y-2.5">
-              {(
-                [
-                  ['birthCertificate', 'Birth Certificate'],
-                  ['previousTranscript', 'Previous Transcript'],
-                  ['immunizationRecord', 'Medical & Immunization Record'],
-                  ['passportPhoto', 'Passport Photograph'],
-                ] as const
-              ).map(([key, label]) => (
-                <label
-                  key={key}
-                  className="flex cursor-pointer items-center justify-between rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] px-3 py-2.5 text-xs"
-                >
-                  <span className="font-medium text-[var(--color-ink)]">{label}</span>
-                  <input
-                    type="checkbox"
-                    checked={verifyTarget.documents[key]}
-                    onChange={(e) =>
-                      onUpdateApplicant(verifyTarget.id, (prev) => {
-                        const updatedDocs = { ...prev.documents, [key]: e.target.checked }
-                        const allDone = Object.values(updatedDocs).every(Boolean)
-                        return {
-                          ...prev,
-                          documents: updatedDocs,
-                          status:
-                            prev.status === (stages[0] ?? 'Pending Review') &&
-                            allDone &&
-                            stages.includes('Documents Verified')
-                              ? 'Documents Verified'
-                              : prev.status,
-                        }
-                      })
-                    }
-                    className="h-4 w-4 accent-[var(--color-accent)]"
-                  />
-                </label>
-              ))}
-              <div className="flex justify-end pt-2">
-                <Button type="button" size="sm" variant="primary" onClick={() => setVerifyApplicantId(null)}>
-                  Done
-                </Button>
-              </div>
+          <form onSubmit={handleConfirmReject} className="space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[var(--color-body)]">
+                Reason / Decision Note (Optional)
+              </label>
+              <input
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                placeholder="e.g. Class capacity reached or missing entry requirements"
+                className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+              />
             </div>
-          )}
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setRejectTarget(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                className="h-9 bg-rose-600 px-4 text-white hover:bg-rose-700"
+              >
+                Confirm Reject
+              </Button>
+            </div>
+          </form>
         </DialogContent>
       </Dialog>
 
-      {/* Admission Letter Preview Modal */}
-      <Dialog open={Boolean(letterApplicant)} onOpenChange={(open) => !open && setLetterApplicant(null)}>
-        <DialogContent className="max-w-lg">
+      {/* Step 2B: Official Admission Letter Modal */}
+      <Dialog
+        open={Boolean(letterApplicant)}
+        onOpenChange={(open) => !open && setLetterApplicant(null)}
+      >
+        <DialogContent className="max-w-xl">
           <DialogHeader>
             <DialogTitle>Official Admission Letter</DialogTitle>
             <DialogDescription>
-              {school.schoolName} · {school.motto}
+              {school.schoolName} · {school.currentSession}
             </DialogDescription>
           </DialogHeader>
           {letterApplicant && (
-            <div className="space-y-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-stripe)] p-4 text-xs leading-relaxed text-[var(--color-body)]">
-              <p className="font-semibold text-[var(--color-ink)]">
-                Ref: {letterApplicant.id} · Date: {letterApplicant.appliedDate}
-              </p>
-              <p>Dear {letterApplicant.guardianName},</p>
-              <p>
-                We are pleased to offer <strong>{letterApplicant.name}</strong> provisional
-                admission into <strong>{letterApplicant.applyingFor}</strong> at{' '}
-                <strong>{school.schoolName}</strong> ({school.currentSession}).
-              </p>
-              {letterApplicant.studentNumber && (
-                <p className="font-semibold text-[var(--color-accent)]">
-                  Assigned {terms.learnerSingular} Number: {letterApplicant.studentNumber}
+            <div className="space-y-4">
+              <div className="space-y-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-stripe)] p-5 text-xs leading-relaxed text-[var(--color-body)]">
+                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[var(--color-border)] pb-3">
+                  <div>
+                    <p className="text-sm font-bold text-[var(--color-ink)]">
+                      {school.schoolName}
+                    </p>
+                    <p className="text-[11px] text-[var(--color-muted)]">{school.motto}</p>
+                  </div>
+                  <div className="text-right text-[11px]">
+                    <p className="font-semibold text-[var(--color-ink)]">
+                      Ref:{' '}
+                      {letterApplicant.admissionLetterRef ??
+                        generateAdmissionLetterRef(school.shortCode, letterApplicant.id)}
+                    </p>
+                    <p className="text-[var(--color-muted)]">
+                      Decision Date: {letterApplicant.decisionDate ?? letterApplicant.appliedDate}
+                    </p>
+                  </div>
+                </div>
+
+                <p>
+                  <strong>To:</strong> {letterApplicant.guardianName} ({letterApplicant.guardianPhone})
                 </p>
-              )}
-              <p>
-                Please complete orientation registration and fee settlement prior to opening day.
-              </p>
-              <div className="flex justify-end gap-2 pt-2">
-                <Button type="button" size="sm" variant="outline" onClick={() => window.print()}>
-                  <Printer className="h-3.5 w-3.5" />
-                  Print Letter
-                </Button>
-                <Button type="button" size="sm" variant="primary" onClick={() => setLetterApplicant(null)}>
-                  Close
-                </Button>
+
+                <p className="font-bold uppercase text-[var(--color-ink)] underline">
+                  RE: Offer of Admission into {letterApplicant.applyingFor}
+                </p>
+
+                <p>
+                  We are pleased to offer <strong>{letterApplicant.name}</strong> admission into{' '}
+                  <strong>{letterApplicant.applyingFor}</strong> at{' '}
+                  <strong>{school.schoolName}</strong> for <strong>{school.currentSession}</strong>.
+                </p>
+
+                {letterApplicant.studentNumber && (
+                  <p className="font-semibold text-[#15803D]">
+                    Assigned {terms.learnerSingular} Registration No: {letterApplicant.studentNumber}
+                  </p>
+                )}
+
+                <div className="rounded-[var(--radius-sm)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-3 text-[11px]">
+                  <p className="font-semibold text-[var(--color-ink)]">
+                    Next Step — Complete {terms.learnerSingular} Registration:
+                  </p>
+                  <p className="mt-1 text-[var(--color-muted)]">
+                    Proceed to the {terms.learnerSingular} Registration page to capture full biodata, stream placement, emergency contacts, and opening fee setup.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => printAdmissionLetter(buildLetterHtmlFor(letterApplicant))}
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    Print Letter
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      downloadAdmissionLetter(
+                        buildLetterHtmlFor(letterApplicant),
+                        `admission-letter-${letterApplicant.id.toLowerCase()}.html`
+                      )
+                    }
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Download
+                  </Button>
+                </div>
+
+                {normalizeAdmissionStage(letterApplicant.status) === 'Admitted' &&
+                  onOpenRegistration && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="primary"
+                      disabled={!canCreateStudent}
+                      onClick={() => {
+                        const target = letterApplicant
+                        setLetterApplicant(null)
+                        onOpenRegistration(target.id)
+                      }}
+                    >
+                      <UserPlus className="h-3.5 w-3.5" />
+                      Proceed to Registration
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
               </div>
             </div>
           )}

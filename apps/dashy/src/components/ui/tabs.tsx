@@ -11,7 +11,7 @@ export const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      'flex items-center gap-1 overflow-x-auto border-b border-[var(--color-border-subtle)] pb-3',
+      'flex flex-wrap items-center gap-1 border-b border-[var(--color-border-subtle)] pb-3',
       className
     )}
     {...props}

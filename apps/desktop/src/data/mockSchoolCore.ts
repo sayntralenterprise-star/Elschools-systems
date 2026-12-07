@@ -1,3 +1,27 @@
+export type { EnrollmentRecord, EnrollmentStatus } from '@/lib/studentLifecycle'
+export type {
+  AcademicTermRecord,
+  PromotionOutcome,
+  SubjectScoreEntry,
+} from '@/lib/studentAnalytics'
+export type {
+  StudentActivityCategory,
+  StudentActivityEvent,
+} from '@/lib/erpTaxonomy'
+import type { StudentActivityEvent } from '@/lib/erpTaxonomy'
+import type { AcademicTermRecord } from '@/lib/studentAnalytics'
+import type { EnrollmentRecord } from '@/lib/studentLifecycle'
+
+export interface StudentBehaviourItem {
+  id: string
+  studentId: string
+  date: string
+  category: string
+  note: string
+  recordedBy: string
+  points: string
+}
+
 export type ApplicantStatus = string
 
 export interface Applicant {
@@ -19,14 +43,28 @@ export interface Applicant {
   }
   transferFrom?: string
   studentNumber?: string
+  studentId?: string
+  admissionLetterRef?: string
+  decisionDate?: string
+  decisionNote?: string
+  notes?: string
   customFields?: Record<string, string>
 }
 
-export type StudentStatus = 'Active' | 'Graduated' | 'Transferred' | 'Suspended' | 'Withdrawn'
+export const DEFAULT_STUDENT_STATUSES = [
+  'Active',
+  'Graduated',
+  'Transferred',
+  'Suspended',
+  'Withdrawn',
+] as const
+
+export type StudentStatus = string
 
 export interface ManagedStudent {
   id: string
   studentNumber: string
+  admissionLetterRef?: string
   name: string
   gender: 'Male' | 'Female'
   dateOfBirth: string
@@ -272,7 +310,7 @@ export const INITIAL_APPLICANTS: Applicant[] = [
     guardianPhone: '+1 (555) 310-4421',
     email: 'david.okello@example.com',
     appliedDate: '2025-04-02',
-    status: 'Documents Verified',
+    status: 'Pending',
     documents: {
       birthCertificate: true,
       previousTranscript: true,
@@ -290,7 +328,7 @@ export const INITIAL_APPLICANTS: Applicant[] = [
     guardianPhone: '+1 (555) 482-9910',
     email: 'elena.vance@example.com',
     appliedDate: '2025-04-05',
-    status: 'Pending Review',
+    status: 'Pending',
     documents: {
       birthCertificate: true,
       previousTranscript: false,
@@ -298,6 +336,7 @@ export const INITIAL_APPLICANTS: Applicant[] = [
       passportPhoto: true,
     },
     transferFrom: 'Oakwood High School',
+    notes: 'Transferring from Oakwood High School',
   },
   {
     id: 'APP-103',
@@ -309,7 +348,9 @@ export const INITIAL_APPLICANTS: Applicant[] = [
     guardianPhone: '+1 (555) 619-2034',
     email: 'm.chen@example.com',
     appliedDate: '2025-03-28',
-    status: 'Approved',
+    status: 'Admitted',
+    admissionLetterRef: 'LM-ADM-2025-103',
+    decisionDate: '2025-03-30',
     documents: {
       birthCertificate: true,
       previousTranscript: true,
@@ -703,5 +744,483 @@ export const INITIAL_HOMEWORK_SUBMISSIONS: HomeworkSubmission[] = [
     submittedAt: '2025-04-16 08:05 AM',
     status: 'Late',
     score: '',
+  },
+]
+
+export const INITIAL_ENROLLMENTS: EnrollmentRecord[] = [
+  {
+    id: 'ENR-1001',
+    studentId: '2150',
+    academicYear: '2025',
+    period: '2025 - Term 1',
+    classLevel: 'Grade 11',
+    stream: 'Section A',
+    department: 'Science',
+    enrollmentType: 'Day',
+    enrolledCourses: ['PHY-301', 'CHM-302', 'BIO-304', 'MTH-305'],
+    status: 'Completed',
+    enrolledDate: '2025-01-13',
+    policyCadence: 'termly',
+    notes: 'Promoted cleanly to Term 2',
+  },
+  {
+    id: 'ENR-1002',
+    studentId: '2150',
+    academicYear: '2025',
+    period: '2025 - Term 2',
+    classLevel: 'Grade 11',
+    stream: 'Section A',
+    department: 'Science',
+    enrollmentType: 'Day',
+    enrolledCourses: ['PHY-301', 'CHM-302', 'BIO-304', 'MTH-305'],
+    status: 'Enrolled',
+    enrolledDate: '2025-04-07',
+    policyCadence: 'termly',
+  },
+  {
+    id: 'ENR-1003',
+    studentId: '2151',
+    academicYear: '2025',
+    period: '2025 - Term 1',
+    classLevel: 'Grade 11',
+    stream: 'Section A',
+    department: 'Science',
+    enrollmentType: 'Boarding',
+    enrolledCourses: ['PHY-301', 'CHM-302', 'BIO-304', 'MTH-305'],
+    status: 'Completed',
+    enrolledDate: '2025-01-14',
+    policyCadence: 'termly',
+    notes: 'Completed Term 1 — awaiting Term 2 enrollment confirmation',
+  },
+  {
+    id: 'ENR-1004',
+    studentId: '2148',
+    academicYear: '2024',
+    period: '2024 - Term 3',
+    classLevel: 'Grade 12',
+    stream: 'Section B',
+    department: 'Commerce',
+    enrollmentType: 'Day',
+    enrolledCourses: ['ACC-201'],
+    status: 'Completed',
+    enrolledDate: '2024-09-02',
+    policyCadence: 'termly',
+    notes: 'Graduated cohort',
+  },
+]
+
+export const INITIAL_ACADEMIC_RECORDS: AcademicTermRecord[] = [
+  // 2150 — Mitchell C. Shay (multi-year upward Honors trajectory: Grade 9 -> 10 -> 11)
+  {
+    id: 'ACR-2150-2023',
+    studentId: '2150',
+    academicYear: 2023,
+    period: '2023 - Term 3',
+    classLevel: 'Grade 9',
+    stream: 'Section A',
+    department: 'General',
+    averageScore: 84.0,
+    gpa: 3.45,
+    classRank: 7,
+    classSize: 42,
+    attendanceRate: 93,
+    homeworkCompletionRate: 90,
+    conductPoints: 5,
+    promotionDecision: 'Promoted',
+    teacherRemark: 'Strong foundational curiosity in laboratory sciences.',
+    subjects: [
+      { code: 'SCI-101', subject: 'Integrated Science', teacher: 'Ms. Hannah Patel', score: 87, grade: 'A-', classAverage: 74 },
+      { code: 'MTH-101', subject: 'Mathematics', teacher: 'Mr. David Park', score: 82, grade: 'B+', classAverage: 72 },
+      { code: 'ENG-101', subject: 'English Language', teacher: 'Mrs. Rachel Stone', score: 83, grade: 'B+', classAverage: 76 },
+    ],
+  },
+  {
+    id: 'ACR-2150-2024',
+    studentId: '2150',
+    academicYear: 2024,
+    period: '2024 - Term 3',
+    classLevel: 'Grade 10',
+    stream: 'Section A',
+    department: 'Science',
+    averageScore: 88.2,
+    gpa: 3.72,
+    classRank: 4,
+    classSize: 41,
+    attendanceRate: 95,
+    homeworkCompletionRate: 95,
+    conductPoints: 6,
+    promotionDecision: 'Promoted',
+    teacherRemark: 'Consistently leads lab sessions and peer study groups.',
+    subjects: [
+      { code: 'PHY-201', subject: 'Physics', teacher: 'Dr. Alan Grant', score: 90, grade: 'A', classAverage: 76 },
+      { code: 'CHM-202', subject: 'Chemistry', teacher: 'Prof. Marie Reid', score: 87, grade: 'A-', classAverage: 74 },
+      { code: 'BIO-204', subject: 'Biology', teacher: 'Ms. Hannah Patel', score: 91, grade: 'A', classAverage: 78 },
+      { code: 'MTH-205', subject: 'Mathematics', teacher: 'Mr. David Park', score: 85, grade: 'A-', classAverage: 75 },
+    ],
+  },
+  {
+    id: 'ACR-2150-2025-T1',
+    studentId: '2150',
+    academicYear: 2025,
+    period: '2025 - Term 1',
+    classLevel: 'Grade 11',
+    stream: 'Section A',
+    department: 'Science',
+    averageScore: 90.4,
+    gpa: 3.80,
+    classRank: 3,
+    classSize: 41,
+    attendanceRate: 96,
+    homeworkCompletionRate: 96,
+    conductPoints: 8,
+    promotionDecision: 'Continuing',
+    teacherRemark: 'Honors Roll standing entering upper school.',
+    subjects: [
+      { code: 'PHY-301', subject: 'Physics', teacher: 'Dr. Alan Grant', score: 92, grade: 'A', classAverage: 78 },
+      { code: 'CHM-302', subject: 'Chemistry', teacher: 'Prof. Marie Reid', score: 89, grade: 'A-', classAverage: 76 },
+      { code: 'BIO-304', subject: 'Biology', teacher: 'Ms. Hannah Patel', score: 93, grade: 'A', classAverage: 79 },
+      { code: 'MTH-305', subject: 'Calculus & Statistics', teacher: 'Mr. David Park', score: 87, grade: 'A-', classAverage: 75 },
+      { code: 'ENG-301', subject: 'Academic Writing', teacher: 'Mrs. Rachel Stone', score: 91, grade: 'A', classAverage: 77 },
+    ],
+  },
+  {
+    id: 'ACR-2150-2025-T2',
+    studentId: '2150',
+    academicYear: 2025,
+    period: '2025 - Term 2',
+    classLevel: 'Grade 11',
+    stream: 'Section A',
+    department: 'Science',
+    averageScore: 91.6,
+    gpa: 3.84,
+    classRank: 2,
+    classSize: 41,
+    attendanceRate: 97,
+    homeworkCompletionRate: 98,
+    conductPoints: 8,
+    promotionDecision: 'Continuing',
+    teacherRemark: 'Exemplary analytical writing and experimental rigor.',
+    subjects: [
+      { code: 'PHY-301', subject: 'Physics', teacher: 'Dr. Alan Grant', score: 94, grade: 'A', classAverage: 79 },
+      { code: 'CHM-302', subject: 'Chemistry', teacher: 'Prof. Marie Reid', score: 91, grade: 'A', classAverage: 77 },
+      { code: 'BIO-304', subject: 'Biology', teacher: 'Ms. Hannah Patel', score: 95, grade: 'A', classAverage: 80 },
+      { code: 'MTH-305', subject: 'Calculus & Statistics', teacher: 'Mr. David Park', score: 88, grade: 'A-', classAverage: 76 },
+      { code: 'ENG-301', subject: 'Academic Writing', teacher: 'Mrs. Rachel Stone', score: 90, grade: 'A', classAverage: 78 },
+    ],
+  },
+
+  // 2151 — Daniel T. Brooks (slight downward shift needing Chemistry/Calculus coaching)
+  {
+    id: 'ACR-2151-2023',
+    studentId: '2151',
+    academicYear: 2023,
+    period: '2023 - Term 3',
+    classLevel: 'Grade 9',
+    stream: 'Section A',
+    department: 'General',
+    averageScore: 79.0,
+    gpa: 3.20,
+    classRank: 12,
+    classSize: 42,
+    attendanceRate: 91,
+    homeworkCompletionRate: 86,
+    conductPoints: 3,
+    promotionDecision: 'Promoted',
+    teacherRemark: 'Solid conceptual grasp; encouraged to pace exam revision earlier.',
+    subjects: [
+      { code: 'SCI-101', subject: 'Integrated Science', teacher: 'Ms. Hannah Patel', score: 81, grade: 'B+', classAverage: 74 },
+      { code: 'MTH-101', subject: 'Mathematics', teacher: 'Mr. David Park', score: 78, grade: 'B', classAverage: 72 },
+      { code: 'ENG-101', subject: 'English Language', teacher: 'Mrs. Rachel Stone', score: 78, grade: 'B', classAverage: 76 },
+    ],
+  },
+  {
+    id: 'ACR-2151-2024',
+    studentId: '2151',
+    academicYear: 2024,
+    period: '2024 - Term 3',
+    classLevel: 'Grade 10',
+    stream: 'Section A',
+    department: 'Science',
+    averageScore: 75.5,
+    gpa: 3.05,
+    classRank: 16,
+    classSize: 41,
+    attendanceRate: 87,
+    homeworkCompletionRate: 80,
+    conductPoints: 2,
+    promotionDecision: 'Promoted',
+    teacherRemark: 'Good lab participation, but organic chemistry quizzes dipped.',
+    subjects: [
+      { code: 'PHY-201', subject: 'Physics', teacher: 'Dr. Alan Grant', score: 80, grade: 'B+', classAverage: 76 },
+      { code: 'CHM-202', subject: 'Chemistry', teacher: 'Prof. Marie Reid', score: 71, grade: 'B-', classAverage: 74 },
+      { code: 'BIO-204', subject: 'Biology', teacher: 'Ms. Hannah Patel', score: 78, grade: 'B', classAverage: 78 },
+      { code: 'MTH-205', subject: 'Mathematics', teacher: 'Mr. David Park', score: 73, grade: 'B-', classAverage: 75 },
+    ],
+  },
+  {
+    id: 'ACR-2151-2025-T1',
+    studentId: '2151',
+    academicYear: 2025,
+    period: '2025 - Term 1',
+    classLevel: 'Grade 11',
+    stream: 'Section A',
+    department: 'Science',
+    averageScore: 71.8,
+    gpa: 2.85,
+    classRank: 22,
+    classSize: 41,
+    attendanceRate: 83,
+    homeworkCompletionRate: 74,
+    conductPoints: 1,
+    promotionDecision: 'Continuing',
+    teacherRemark: 'Recommend weekly Calculus & Organic Chemistry tutoring clinic.',
+    subjects: [
+      { code: 'PHY-301', subject: 'Physics', teacher: 'Dr. Alan Grant', score: 78, grade: 'B', classAverage: 78 },
+      { code: 'CHM-302', subject: 'Chemistry', teacher: 'Prof. Marie Reid', score: 66, grade: 'C+', classAverage: 76 },
+      { code: 'BIO-304', subject: 'Biology', teacher: 'Ms. Hannah Patel', score: 77, grade: 'B', classAverage: 79 },
+      { code: 'MTH-305', subject: 'Calculus & Statistics', teacher: 'Mr. David Park', score: 66, grade: 'C+', classAverage: 75 },
+    ],
+  },
+
+  // 2148 — Nadia L. Hassan (Full 2022 -> 2024 Graduated Commerce Honors arc)
+  {
+    id: 'ACR-2148-2022',
+    studentId: '2148',
+    academicYear: 2022,
+    period: '2022 - Term 3',
+    classLevel: 'Grade 10',
+    stream: 'Section B',
+    department: 'Commerce',
+    averageScore: 87.5,
+    gpa: 3.65,
+    classRank: 3,
+    classSize: 38,
+    attendanceRate: 96,
+    homeworkCompletionRate: 95,
+    conductPoints: 6,
+    promotionDecision: 'Promoted',
+    teacherRemark: 'Sharp quantitative accuracy in Financial Accounting.',
+    subjects: [
+      { code: 'ACC-101', subject: 'Principles of Accounting', teacher: 'Mrs. Rachel Stone', score: 91, grade: 'A', classAverage: 74 },
+      { code: 'ECN-102', subject: 'Economics', teacher: 'Mr. David Park', score: 86, grade: 'A-', classAverage: 73 },
+      { code: 'BUS-103', subject: 'Business Studies', teacher: 'Mrs. Rachel Stone', score: 85, grade: 'A-', classAverage: 75 },
+    ],
+  },
+  {
+    id: 'ACR-2148-2023',
+    studentId: '2148',
+    academicYear: 2023,
+    period: '2023 - Term 3',
+    classLevel: 'Grade 11',
+    stream: 'Section B',
+    department: 'Commerce',
+    averageScore: 90.8,
+    gpa: 3.82,
+    classRank: 2,
+    classSize: 36,
+    attendanceRate: 98,
+    homeworkCompletionRate: 97,
+    conductPoints: 7,
+    promotionDecision: 'Promoted',
+    teacherRemark: 'Valedictorian candidate; exemplary leadership.',
+    subjects: [
+      { code: 'ACC-201', subject: 'Financial Accounting', teacher: 'Mrs. Rachel Stone', score: 94, grade: 'A', classAverage: 76 },
+      { code: 'ECN-202', subject: 'Macroeconomics', teacher: 'Mr. David Park', score: 89, grade: 'A-', classAverage: 74 },
+      { code: 'MTH-204', subject: 'Business Statistics', teacher: 'Mr. David Park', score: 89, grade: 'A-', classAverage: 73 },
+    ],
+  },
+  {
+    id: 'ACR-2148-2024',
+    studentId: '2148',
+    academicYear: 2024,
+    period: '2024 - Term 3',
+    classLevel: 'Grade 12',
+    stream: 'Section B',
+    department: 'Commerce',
+    averageScore: 93.4,
+    gpa: 3.92,
+    classRank: 1,
+    classSize: 36,
+    attendanceRate: 99,
+    homeworkCompletionRate: 100,
+    conductPoints: 10,
+    promotionDecision: 'Graduated',
+    teacherRemark: 'Top of graduating Commerce class with Distinction.',
+    subjects: [
+      { code: 'ACC-301', subject: 'Corporate Accounting', teacher: 'Mrs. Rachel Stone', score: 96, grade: 'A', classAverage: 77 },
+      { code: 'ECN-302', subject: 'Development Economics', teacher: 'Mr. David Park', score: 92, grade: 'A', classAverage: 76 },
+      { code: 'MTH-304', subject: 'Quantitative Methods', teacher: 'Mr. David Park', score: 92, grade: 'A', classAverage: 74 },
+    ],
+  },
+
+  // 2155 — Ethan J. Rivera (Transferred student with attendance flag)
+  {
+    id: 'ACR-2155-2024',
+    studentId: '2155',
+    academicYear: 2024,
+    period: '2024 - Term 3',
+    classLevel: 'Grade 9',
+    stream: 'Section C',
+    department: 'Arts',
+    averageScore: 68.4,
+    gpa: 2.55,
+    classRank: 27,
+    classSize: 39,
+    attendanceRate: 80,
+    homeworkCompletionRate: 72,
+    conductPoints: 1,
+    promotionDecision: 'Promoted',
+    teacherRemark: 'Strong creativity in Literature; attendance dips late in term.',
+    subjects: [
+      { code: 'LIT-101', subject: 'Literature in English', teacher: 'Mrs. Rachel Stone', score: 77, grade: 'B', classAverage: 73 },
+      { code: 'HIS-102', subject: 'Modern History', teacher: 'Ms. Hannah Patel', score: 68, grade: 'C+', classAverage: 72 },
+      { code: 'ART-103', subject: 'Visual Arts', teacher: 'Mrs. Rachel Stone', score: 60, grade: 'C', classAverage: 74 },
+    ],
+  },
+  {
+    id: 'ACR-2155-2025-T1',
+    studentId: '2155',
+    academicYear: 2025,
+    period: '2025 - Term 1',
+    classLevel: 'Grade 10',
+    stream: 'Section C',
+    department: 'Arts',
+    averageScore: 64.2,
+    gpa: 2.25,
+    classRank: 31,
+    classSize: 38,
+    attendanceRate: 74,
+    homeworkCompletionRate: 65,
+    conductPoints: 0,
+    promotionDecision: 'Transferred',
+    teacherRemark: 'Issued transfer clearance mid-year due to family relocation.',
+    subjects: [
+      { code: 'LIT-201', subject: 'World Literature', teacher: 'Mrs. Rachel Stone', score: 74, grade: 'B-', classAverage: 74 },
+      { code: 'HIS-202', subject: 'World History', teacher: 'Ms. Hannah Patel', score: 62, grade: 'C', classAverage: 72 },
+      { code: 'ART-203', subject: 'Studio Design', teacher: 'Mrs. Rachel Stone', score: 57, grade: 'D', classAverage: 75 },
+    ],
+  },
+]
+
+export const INITIAL_STUDENT_BEHAVIOUR: StudentBehaviourItem[] = [
+  {
+    id: 'BH-101',
+    studentId: '2150',
+    date: '2025-04-12',
+    category: 'Commendation',
+    note: 'Led the Science Fair robotics demonstration and mentored Grade 9 learners.',
+    recordedBy: 'Dr. Alan Grant',
+    points: '+5',
+  },
+  {
+    id: 'BH-102',
+    studentId: '2150',
+    date: '2025-02-05',
+    category: 'Lab Excellence',
+    note: 'Completed organic chemistry titration lab with zero safety infractions.',
+    recordedBy: 'Prof. Marie Reid',
+    points: '+3',
+  },
+  {
+    id: 'BH-201',
+    studentId: '2151',
+    date: '2025-03-19',
+    category: 'Punctuality Note',
+    note: 'Arrived 10 minutes late to morning homeroom due to transit delay.',
+    recordedBy: 'Mr. David Park',
+    points: '0',
+  },
+  {
+    id: 'BH-202',
+    studentId: '2151',
+    date: '2025-04-08',
+    category: 'Academic Coaching',
+    note: 'Attended extra Calculus problem-solving clinic voluntarily.',
+    recordedBy: 'Mr. David Park',
+    points: '+2',
+  },
+  {
+    id: 'BH-301',
+    studentId: '2148',
+    date: '2024-11-18',
+    category: 'Graduation Honors',
+    note: 'Awarded Commerce Department Gold Medal at 2024 Speech Day.',
+    recordedBy: 'Mrs. Rachel Stone',
+    points: '+10',
+  },
+  {
+    id: 'BH-401',
+    studentId: '2155',
+    date: '2025-02-20',
+    category: 'Attendance Notice',
+    note: 'Guardian contacted regarding three consecutive Friday morning absences.',
+    recordedBy: 'Ms. Hannah Patel',
+    points: '-2',
+  },
+]
+
+export const INITIAL_ACTIVITY_EVENTS: StudentActivityEvent[] = [
+  {
+    id: 'ACT-1',
+    studentId: '2150',
+    timestamp: '2025-04-07 09:15',
+    actor: 'Academic Registrar',
+    category: 'enrollment',
+    action: 'Enrolled for 2025 - Term 2',
+    detail: 'Grade 11 · Section A · Day · 4 courses assigned (PHY-301, CHM-302, BIO-304, MTH-305)',
+  },
+  {
+    id: 'ACT-2',
+    studentId: '2150',
+    timestamp: '2025-04-12 14:20',
+    actor: 'Dr. Alan Grant',
+    category: 'conduct',
+    action: 'Commendation Logged',
+    detail: 'Led Science Fair robotics demonstration (+5 pts)',
+  },
+  {
+    id: 'ACT-3',
+    studentId: '2150',
+    timestamp: '2023-09-04 08:30',
+    actor: 'Admissions Office',
+    category: 'registration',
+    action: 'Permanent Registration Created',
+    detail: 'Assigned Student ID LM-2025-2150 · Grade 9 Cohort',
+  },
+  {
+    id: 'ACT-4',
+    studentId: '2151',
+    timestamp: '2025-04-08 11:00',
+    actor: 'Mr. David Park',
+    category: 'conduct',
+    action: 'Academic Coaching',
+    detail: 'Attended extra Calculus clinic (+2 pts)',
+  },
+  {
+    id: 'ACT-5',
+    studentId: '2151',
+    timestamp: '2025-01-14 09:00',
+    actor: 'Academic Registrar',
+    category: 'enrollment',
+    action: 'Enrolled for 2025 - Term 1',
+    detail: 'Grade 11 · Section A · Boarding · 4 courses assigned',
+  },
+  {
+    id: 'ACT-6',
+    studentId: '2148',
+    timestamp: '2024-12-01 16:00',
+    actor: 'Senate / Examination Board',
+    category: 'promotion',
+    action: 'Graduated with Distinction',
+    detail: 'Completed Grade 12 Commerce · Final GPA 3.92',
+  },
+  {
+    id: 'ACT-7',
+    studentId: '2155',
+    timestamp: '2025-02-24 10:45',
+    actor: 'Student Affairs',
+    category: 'status',
+    action: 'Transfer Clearance Issued',
+    detail: 'Status changed to Transferred mid-term',
   },
 ]

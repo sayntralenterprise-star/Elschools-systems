@@ -50,7 +50,7 @@ export function AcademicInformationTabView({ student }: { student: StudentProfil
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
+      <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
         <table className="w-full border-collapse text-left text-xs">
           <thead>
             <tr className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]">

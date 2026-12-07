@@ -15,7 +15,7 @@ This directory contains the complete Phase 0 engineering specification pack deri
 | **EMP-SPEC-06B** | [ai-intelligence-layer.md](ai/ai-intelligence-layer.md) | Laravel AI Gateway, LiteLLM multi-provider router, `pgvector` tenant isolation, 6 modular agents, 4-domain adaptation, mandatory 6-step privacy flow, credit ledger |
 | **EMP-SPEC-SEC** | [threat-model-and-security-architecture.md](security/threat-model-and-security-architecture.md) | STRIDE threat model, OWASP ASVS/MASVS alignment, Uganda Data Protection and Privacy Act (2019) compliance |
 | **EMP-API-V1** | [emp-cloud-api.openapi.yaml](../shared/contracts/emp-cloud-api.openapi.yaml) | OpenAPI 3.1 contract for Licensing, Updates, Cloud Backups/Storage, Sync, Billing/Webhooks, and AI Gateway |
-| **EMP-UI-DASHY** | [design.md](../apps/dashy/design.md) / [0001-lmstick-attendance-dashboard.md](../apps/dashy/docs/specs/0001-lmstick-attendance-dashboard.md) | Unified `dashy` white-label dashboard design system, responsive tokens, and module specification shared across `apps/desktop` and portals |
+| **EMP-UI-DASHY** | [design.md](../apps/dashy/design.md) / [0001-lmstick-attendance-dashboard.md](../apps/dashy/docs/specs/0001-lmstick-attendance-dashboard.md) | Mandatory official `dashy` white-label UI design system, tokens, typography (`Inter`), and component conventions unified across `apps/dashy`, `apps/desktop`, `apps/admin-portal`, `apps/licensing-portal`, `apps/mobile`, and `apps/marketing` |
 
 ---
 

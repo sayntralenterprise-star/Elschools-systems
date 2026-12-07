@@ -20,7 +20,15 @@ import {
   type SchoolTenantConfig,
   type TerminologyMap,
 } from '@/data/schoolPresets'
+import {
+  getDefaultErpTaxonomy,
+  resolveEffectiveGradingPlugin,
+} from '@/lib/erpTaxonomy'
 import { GRADING_PLUGINS, type GradingPlugin } from '@/lib/gradingEngine'
+import {
+  getDefaultPoliciesForInstitution,
+  getEnrollmentPeriods,
+} from '@/lib/studentLifecycle'
 
 const STORAGE_KEY_TENANTS = 'lmstick.multiSchoolTenants.v3'
 const STORAGE_KEY_ACTIVE = 'lmstick.activeSchoolId.v3'
@@ -85,6 +93,13 @@ function normalizeTenant(raw: Partial<SchoolTenantConfig>): SchoolTenantConfig {
   const scope = raw.editionScope ?? inferEditionScope(raw.institutionType)
   const levelFilter: LevelFilter =
     raw.activeLevelFilter ?? (scope === 'institution_suite' ? 'all' : scope)
+  const policyDefaults = getDefaultPoliciesForInstitution(
+    raw.institutionType ?? DEFAULT_TENANT.institutionType
+  )
+  const taxDefaults = getDefaultErpTaxonomy(
+    raw.institutionType ?? DEFAULT_TENANT.institutionType,
+    raw.sessionType ?? DEFAULT_TENANT.sessionType
+  )
   return {
     ...DEFAULT_TENANT,
     ...raw,
@@ -106,6 +121,64 @@ function normalizeTenant(raw: Partial<SchoolTenantConfig>): SchoolTenantConfig {
         : DEFAULT_TENANT.roleNames,
     enabledModules: { ...DEFAULT_TENANT.enabledModules, ...(raw.enabledModules ?? {}) },
     rolesMatrix: { ...DEFAULT_TENANT.rolesMatrix, ...(raw.rolesMatrix ?? {}) },
+    studentIdPolicy: {
+      ...policyDefaults.studentIdPolicy,
+      ...(raw.studentIdPolicy ?? {}),
+    },
+    enrollmentPolicy: {
+      ...policyDefaults.enrollmentPolicy,
+      ...(raw.enrollmentPolicy ?? {}),
+      customPeriods: Array.isArray(raw.enrollmentPolicy?.customPeriods)
+        ? raw.enrollmentPolicy.customPeriods
+        : policyDefaults.enrollmentPolicy.customPeriods,
+      enrollmentTypes:
+        Array.isArray(raw.enrollmentPolicy?.enrollmentTypes) &&
+        raw.enrollmentPolicy.enrollmentTypes.length > 0
+          ? raw.enrollmentPolicy.enrollmentTypes
+          : policyDefaults.enrollmentPolicy.enrollmentTypes,
+    },
+    erpTaxonomy: {
+      academicYears:
+        Array.isArray(raw.erpTaxonomy?.academicYears) &&
+        raw.erpTaxonomy.academicYears.length > 0
+          ? raw.erpTaxonomy.academicYears
+          : taxDefaults.academicYears,
+      academicPeriods:
+        Array.isArray(raw.erpTaxonomy?.academicPeriods) &&
+        raw.erpTaxonomy.academicPeriods.length > 0
+          ? raw.erpTaxonomy.academicPeriods
+          : taxDefaults.academicPeriods,
+      departments:
+        Array.isArray(raw.erpTaxonomy?.departments) &&
+        raw.erpTaxonomy.departments.length > 0
+          ? raw.erpTaxonomy.departments
+          : taxDefaults.departments,
+      streams:
+        Array.isArray(raw.erpTaxonomy?.streams) && raw.erpTaxonomy.streams.length > 0
+          ? raw.erpTaxonomy.streams
+          : taxDefaults.streams,
+      studentStatuses:
+        Array.isArray(raw.erpTaxonomy?.studentStatuses) &&
+        raw.erpTaxonomy.studentStatuses.length > 0
+          ? raw.erpTaxonomy.studentStatuses
+          : taxDefaults.studentStatuses,
+      enrollmentStatuses:
+        Array.isArray(raw.erpTaxonomy?.enrollmentStatuses) &&
+        raw.erpTaxonomy.enrollmentStatuses.length > 0
+          ? raw.erpTaxonomy.enrollmentStatuses
+          : taxDefaults.enrollmentStatuses,
+      promotionOutcomes:
+        Array.isArray(raw.erpTaxonomy?.promotionOutcomes) &&
+        raw.erpTaxonomy.promotionOutcomes.length > 0
+          ? raw.erpTaxonomy.promotionOutcomes
+          : taxDefaults.promotionOutcomes,
+      behaviourCategories:
+        Array.isArray(raw.erpTaxonomy?.behaviourCategories) &&
+        raw.erpTaxonomy.behaviourCategories.length > 0
+          ? raw.erpTaxonomy.behaviourCategories
+          : taxDefaults.behaviourCategories,
+    },
+    customGradeBands: Array.isArray(raw.customGradeBands) ? raw.customGradeBands : undefined,
   }
 }
 
@@ -131,6 +204,7 @@ interface SchoolConfigContextValue {
   fromDisplayAmount: (displayAmount: number) => number
   currencySymbol: string
   sessionOptions: string[]
+  enrollmentPeriods: string[]
 }
 
 const SchoolConfigContext = createContext<SchoolConfigContextValue | null>(null)
@@ -265,6 +339,9 @@ export function SchoolConfigProvider({ children }: { children: ReactNode }) {
       roleNames: [...bp.roleNames],
       customFields: bp.customFields.map((f) => ({ ...f })),
       enabledModules: { ...bp.enabledModules },
+      ...getDefaultPoliciesForInstitution(bp.id),
+      erpTaxonomy: getDefaultErpTaxonomy(bp.id, bp.sessionType),
+      customGradeBands: undefined,
     })
   }
 
@@ -306,19 +383,45 @@ export function SchoolConfigProvider({ children }: { children: ReactNode }) {
     return `${currencyCfg.symbol}${converted.toLocaleString()}`
   }
 
-  const sessionOptions = useMemo(
-    () => getSessionOptions(school.sessionType),
-    [school.sessionType]
+  const enrollmentPeriods = useMemo(
+    () =>
+      getEnrollmentPeriods(
+        school.enrollmentPolicy,
+        school.sessionType,
+        school.currentSession,
+        school.erpTaxonomy
+      ),
+    [school.enrollmentPolicy, school.sessionType, school.currentSession, school.erpTaxonomy]
   )
 
-  const gradingPlugin =
+  const sessionOptions = useMemo(() => {
+    const presetSessions = getSessionOptions(school.sessionType)
+    return Array.from(new Set([...enrollmentPeriods, ...presetSessions]))
+  }, [enrollmentPeriods, school.sessionType])
+
+  const baseGradingPlugin =
     GRADING_PLUGINS[school.gradingPluginId] ?? GRADING_PLUGINS['letter-gpa-4']
+  const gradingPlugin = useMemo(
+    () => resolveEffectiveGradingPlugin(baseGradingPlugin, school.customGradeBands),
+    [baseGradingPlugin, school.customGradeBands]
+  )
+
+  const effectiveTerms = useMemo(() => {
+    if (
+      school.editionScope === 'institution_suite' &&
+      school.activeLevelFilter === 'early_childhood'
+    ) {
+      const ecBlueprint = INSTITUTION_BLUEPRINTS.find((b) => b.id === 'early-childhood')
+      if (ecBlueprint) return ecBlueprint.terminology
+    }
+    return school.terminology
+  }, [school.editionScope, school.activeLevelFilter, school.terminology])
 
   return (
     <SchoolConfigContext.Provider
       value={{
         school,
-        terms: school.terminology,
+        terms: effectiveTerms,
         gradingPlugin,
         tenants,
         lockedEdition,
@@ -338,6 +441,7 @@ export function SchoolConfigProvider({ children }: { children: ReactNode }) {
         fromDisplayAmount,
         currencySymbol: currencyCfg.symbol,
         sessionOptions,
+        enrollmentPeriods,
       }}
     >
       {children}

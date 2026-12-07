@@ -30,11 +30,23 @@ describe('5-Edition Dashy Unification & EMP Domain Rules', () => {
 
   it('scopes edition sidebar links cleanly without disabling shared core modules', () => {
     const enabled = getDefaultEnabledModules()
-    expect(isSidebarItemEnabled('early-childhood', enabled, 'early_childhood', 'early_childhood')).toBe(true)
-    expect(isSidebarItemEnabled('early-childhood', enabled, 'primary', 'primary')).toBe(false)
+    const ecPages = ['ec-pickup', 'ec-milestones', 'ec-care', 'ec-allergies'] as const
+    for (const page of ecPages) {
+      expect(isSidebarItemEnabled(page, enabled, 'early_childhood', 'early_childhood')).toBe(true)
+      expect(isSidebarItemEnabled(page, enabled, 'institution_suite', 'early_childhood')).toBe(true)
+      expect(isSidebarItemEnabled(page, enabled, 'primary', 'primary')).toBe(false)
+      expect(isSidebarItemEnabled(page, enabled, 'secondary', 'secondary')).toBe(false)
+      expect(isSidebarItemEnabled(page, enabled, 'higher_ed', 'higher_ed')).toBe(false)
+      expect(isSidebarItemEnabled(page, enabled, 'institution_suite', 'all')).toBe(false)
+    }
+
+    for (const nonEcPage of ['exam', 'homework', 'timetable', 'higher-ed'] as const) {
+      expect(isSidebarItemEnabled(nonEcPage, enabled, 'early_childhood', 'early_childhood')).toBe(false)
+      expect(isSidebarItemEnabled(nonEcPage, enabled, 'institution_suite', 'early_childhood')).toBe(false)
+    }
+
     expect(isSidebarItemEnabled('higher-ed', enabled, 'higher_ed', 'higher_ed')).toBe(true)
     expect(isSidebarItemEnabled('higher-ed', enabled, 'secondary', 'secondary')).toBe(false)
-    expect(isSidebarItemEnabled('early-childhood', enabled, 'institution_suite', 'all')).toBe(true)
     expect(isSidebarItemEnabled('higher-ed', enabled, 'institution_suite', 'all')).toBe(true)
   })
 

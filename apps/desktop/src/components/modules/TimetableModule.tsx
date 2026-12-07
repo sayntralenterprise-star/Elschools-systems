@@ -283,13 +283,13 @@ export function TimetableModule({ onNotice }: { onNotice: (message: string) => v
           </TabsList>
 
           <TabsContent value="weekly">
-            <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
-              <table className="w-full min-w-[820px] border-collapse text-left text-xs">
+            <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
+              <table className="w-full table-fixed border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]">
-                    <th className="px-3 py-3 font-semibold text-[var(--color-ink)]">Period</th>
+                    <th className="w-24 px-2.5 py-3 font-semibold text-[var(--color-ink)]">Period</th>
                     {TIMETABLE_WEEKDAYS.map((wd) => (
-                      <th key={wd} className="px-3 py-3 font-semibold text-[var(--color-ink)]">
+                      <th key={wd} className="px-2.5 py-3 font-semibold text-[var(--color-ink)]">
                         {wd}
                       </th>
                     ))}
@@ -303,11 +303,11 @@ export function TimetableModule({ onNotice }: { onNotice: (message: string) => v
                     >
                       <th
                         scope="row"
-                        className="whitespace-nowrap bg-[var(--color-surface-stripe)] px-3 py-3 font-medium text-[var(--color-muted)]"
+                        className="bg-[var(--color-surface-stripe)] px-2.5 py-3 font-medium text-[var(--color-muted)]"
                       >
                         <span className="inline-flex items-center gap-1">
-                          <Clock className="h-3 w-3" />
-                          {p}
+                          <Clock className="h-3 w-3 shrink-0" />
+                          <span className="truncate">{p}</span>
                         </span>
                       </th>
                       {TIMETABLE_WEEKDAYS.map((wd) => {
@@ -315,7 +315,7 @@ export function TimetableModule({ onNotice }: { onNotice: (message: string) => v
                           (s) => s.day === wd && s.period === p
                         )
                         return (
-                          <td key={`${wd}-${p}`} className="min-w-[140px] p-2 align-top">
+                          <td key={`${wd}-${p}`} className="p-1.5 align-top">
                             {cellSlots.length === 0 ? (
                               <div className="rounded border border-dashed border-[var(--color-border-subtle)] py-3 text-center text-[10px] text-[var(--color-muted)]/60">
                                 Free

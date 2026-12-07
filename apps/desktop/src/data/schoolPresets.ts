@@ -4,7 +4,13 @@ import {
   type EnabledModulesMap,
   type LevelFilter,
 } from '@/data/moduleRegistry'
-import type { AssessmentComponentSchema, GradingPluginId } from '@/lib/gradingEngine'
+import { getDefaultErpTaxonomy, type ErpTaxonomyConfig } from '@/lib/erpTaxonomy'
+import type { AssessmentComponentSchema, GradeScaleBand, GradingPluginId } from '@/lib/gradingEngine'
+import {
+  getDefaultPoliciesForInstitution,
+  type EnrollmentPolicy,
+  type StudentIdPolicy,
+} from '@/lib/studentLifecycle'
 
 export type CurrencyCode = 'USD' | 'UGX' | 'KES' | 'GBP' | 'EUR' | 'NGN'
 export type RadiusStyle = 'sharp' | 'balanced' | 'rounded'
@@ -68,6 +74,10 @@ export interface SchoolTenantConfig {
   roleNames: string[]
   enabledModules: EnabledModulesMap
   rolesMatrix: Record<string, boolean>
+  studentIdPolicy: StudentIdPolicy
+  enrollmentPolicy: EnrollmentPolicy
+  erpTaxonomy: ErpTaxonomyConfig
+  customGradeBands?: GradeScaleBand[]
 }
 
 export const CURRENCY_CONFIGS: Record<
@@ -410,6 +420,8 @@ export const INITIAL_SCHOOL_TENANTS: SchoolTenantConfig[] = [
     roleNames: INSTITUTION_BLUEPRINTS[0]!.roleNames,
     enabledModules: INSTITUTION_BLUEPRINTS[0]!.enabledModules,
     rolesMatrix: { ...DEFAULT_ROLES_MATRIX },
+    ...getDefaultPoliciesForInstitution('international-k12'),
+    erpTaxonomy: getDefaultErpTaxonomy('international-k12', '3 Terms'),
   },
   {
     id: 'little-sprouts-ec',
@@ -440,6 +452,8 @@ export const INITIAL_SCHOOL_TENANTS: SchoolTenantConfig[] = [
     roleNames: INSTITUTION_BLUEPRINTS[1]!.roleNames,
     enabledModules: INSTITUTION_BLUEPRINTS[1]!.enabledModules,
     rolesMatrix: { ...DEFAULT_ROLES_MATRIX },
+    ...getDefaultPoliciesForInstitution('early-childhood'),
+    erpTaxonomy: getDefaultErpTaxonomy('early-childhood', '3 Terms'),
   },
   {
     id: 'kampala-heritage',
@@ -474,6 +488,8 @@ export const INITIAL_SCHOOL_TENANTS: SchoolTenantConfig[] = [
     roleNames: INSTITUTION_BLUEPRINTS[2]!.roleNames,
     enabledModules: INSTITUTION_BLUEPRINTS[2]!.enabledModules,
     rolesMatrix: { ...DEFAULT_ROLES_MATRIX },
+    ...getDefaultPoliciesForInstitution('secondary-school'),
+    erpTaxonomy: getDefaultErpTaxonomy('secondary-school', '3 Terms'),
   },
   {
     id: 'sunrise-junior',
@@ -504,6 +520,8 @@ export const INITIAL_SCHOOL_TENANTS: SchoolTenantConfig[] = [
     roleNames: INSTITUTION_BLUEPRINTS[3]!.roleNames,
     enabledModules: INSTITUTION_BLUEPRINTS[3]!.enabledModules,
     rolesMatrix: { ...DEFAULT_ROLES_MATRIX },
+    ...getDefaultPoliciesForInstitution('primary-school'),
+    erpTaxonomy: getDefaultErpTaxonomy('primary-school', '3 Terms'),
   },
   {
     id: 'makerere-crest',
@@ -534,5 +552,7 @@ export const INITIAL_SCHOOL_TENANTS: SchoolTenantConfig[] = [
     roleNames: INSTITUTION_BLUEPRINTS[4]!.roleNames,
     enabledModules: INSTITUTION_BLUEPRINTS[4]!.enabledModules,
     rolesMatrix: { ...DEFAULT_ROLES_MATRIX },
+    ...getDefaultPoliciesForInstitution('university-college'),
+    erpTaxonomy: getDefaultErpTaxonomy('university-college', '2 Semesters'),
   },
 ]

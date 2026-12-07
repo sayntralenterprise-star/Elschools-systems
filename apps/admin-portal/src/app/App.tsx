@@ -438,7 +438,7 @@ export function App() {
             <button
               type="button"
               onClick={() => void refreshAll()}
-              className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--color-cta)] px-3 text-xs font-semibold text-white hover:bg-[var(--color-cta-hover)]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--color-cta)] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--color-cta-hover)]"
             >
               <RefreshCw className="h-3.5 w-3.5" /> Refresh
             </button>
@@ -636,7 +636,7 @@ export function App() {
                 </div>
                 <button
                   type="submit"
-                  className="h-9 rounded-[var(--radius-md)] bg-[var(--color-cta)] px-4 font-semibold text-white hover:bg-[var(--color-cta-hover)]"
+                  className="h-9 rounded-full bg-[var(--color-cta)] px-5 font-semibold text-white transition-colors hover:bg-[var(--color-cta-hover)]"
                 >
                   Issue Licence
                 </button>
@@ -718,7 +718,7 @@ export function App() {
                             <button
                               type="button"
                               onClick={() => void handleManualVerify(inv.id)}
-                              className="rounded-[var(--radius-sm)] bg-[var(--color-cta)] px-3 py-1 text-[11px] font-semibold text-white"
+                              className="rounded-full bg-[var(--color-cta)] px-3.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-[var(--color-cta-hover)]"
                             >
                               Verify Payment
                             </button>

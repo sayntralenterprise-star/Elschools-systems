@@ -1,6 +1,9 @@
 import { useState } from 'react'
-import { BarChart3, Download, Printer } from 'lucide-react'
+import { Award, CheckCircle2, Download, GraduationCap, Printer, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
+import { SegmentedBreakdownCard } from '@/components/ui/overview-charts'
+import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useSchoolConfig } from '@/context/SchoolConfigContext'
 
@@ -41,7 +44,12 @@ const STAFF_REPORT_ROWS = [
   { department: 'Arts & Humanities', headcount: 34, avgLoad: '20 / 24 periods', basePayrollUsd: 131800, rating: '4.7 / 5.0' },
 ] as const
 
-export function ReportsModule({ onNotice }: { onNotice: (message: string) => void }) {
+interface ReportsModuleProps {
+  onNavigateHome?: () => void
+  onNotice: (message: string) => void
+}
+
+export function ReportsModule({ onNavigateHome, onNotice }: ReportsModuleProps) {
   const { school, formatCurrency, sessionOptions } = useSchoolConfig()
   const [term, setTerm] = useState(school.currentSession)
   const [activeTab, setActiveTab] = useState<ReportTab>('institutional')
@@ -71,98 +79,86 @@ export function ReportsModule({ onNotice }: { onNotice: (message: string) => voi
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-[var(--color-ink)]">
-            Reports & Analytics
-          </h1>
-          <p className="mt-1 text-xs text-[var(--color-muted)]">
-            Academic, financial, attendance, staff, and institutional performance reports.
-          </p>
-        </div>
-
-        <div className="no-print flex flex-wrap items-center gap-2">
-          <select
-            aria-label="Select report period"
-            value={term}
-            onChange={(e) => setTerm(e.target.value)}
-            className="h-9 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-xs font-medium text-[var(--color-ink)]"
-          >
-            {sessionOptions.map((opt) => (
-              <option key={opt} value={opt}>
-                {opt}
-              </option>
-            ))}
-            <option>Full Year 2025</option>
-          </select>
-
-          <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => window.print()}>
-            <Printer className="h-3.5 w-3.5" />
-            Print
-          </Button>
-          <Button type="button" variant="primary" size="sm" className="h-9" onClick={handleExportCsv}>
-            <Download className="h-3.5 w-3.5" />
-            Export CSV
-          </Button>
-        </div>
-      </div>
-
-      <section className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5">
-        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as ReportTab)}>
-          <TabsList>
-            <TabsTrigger value="institutional">Institutional</TabsTrigger>
-            <TabsTrigger value="academic">Academic</TabsTrigger>
-            <TabsTrigger value="financial">Financial</TabsTrigger>
-            <TabsTrigger value="attendance">Attendance</TabsTrigger>
-            <TabsTrigger value="staff">Staff & HR</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="institutional" className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {INSTITUTIONAL_METRICS.map((m) => (
-                <div
-                  key={m.label}
-                  className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] p-4"
-                >
-                  <p className="text-xs text-[var(--color-muted)]">{m.label}</p>
-                  <p className="mt-1 text-xl font-bold text-[var(--color-ink)]">{m.value}</p>
-                  <p className="mt-1 text-[11px] font-medium text-[var(--color-accent)]">{m.delta}</p>
-                </div>
+    <div className="space-y-4">
+      <ModuleHeader
+        title="Reports &amp; Analytics"
+        breadcrumb={{ current: 'Reports & Analytics', onHome: onNavigateHome }}
+        actions={
+          <div className="no-print flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Select report period"
+              value={term}
+              onChange={(e) => setTerm(e.target.value)}
+              className="h-9 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-xs font-medium text-[var(--color-ink)]"
+            >
+              {sessionOptions.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
               ))}
-            </div>
+              <option>Full Year 2025</option>
+            </select>
 
-            <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] p-4">
-              <h2 className="mb-3 flex items-center gap-2 text-xs font-bold text-[var(--color-ink)]">
-                <BarChart3 className="h-4 w-4 text-[var(--color-accent)]" />
-                Department Enrollment Share ({term})
-              </h2>
-              <div className="space-y-3 text-xs">
-                {[
-                  { name: 'Science Department', pct: 48, color: '#4C4AE6' },
-                  { name: 'Commerce Department', pct: 31, color: '#2DD4BF' },
-                  { name: 'Arts & Humanities', pct: 21, color: '#F59E0B' },
-                ].map((d) => (
-                  <div key={d.name}>
-                    <div className="mb-1 flex justify-between">
-                      <span className="font-medium text-[var(--color-body)]">{d.name}</span>
-                      <span className="font-semibold text-[var(--color-ink)]">{d.pct}%</span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-surface-muted)]">
-                      <div
-                        className="h-full rounded-full"
-                        style={{ width: `${d.pct}%`, backgroundColor: d.color }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </TabsContent>
+            <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => window.print()}>
+              <Printer className="h-3.5 w-3.5" />
+              Print
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              className="h-9 rounded-[var(--radius-md)] px-4"
+              onClick={handleExportCsv}
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export CSV
+            </Button>
+          </div>
+        }
+      />
 
-          <TabsContent value="academic">
-            <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
-              <table className="w-full min-w-[560px] border-collapse text-left text-xs">
+      <KpiCardGrid ariaLabel="Institutional summary metrics">
+        {[
+          { ...INSTITUTIONAL_METRICS[0], icon: Users, tone: 'emerald' as const },
+          { ...INSTITUTIONAL_METRICS[1], icon: GraduationCap, tone: 'blue' as const },
+          { ...INSTITUTIONAL_METRICS[2], icon: CheckCircle2, tone: 'amber' as const },
+          { ...INSTITUTIONAL_METRICS[3], icon: Award, tone: 'rose' as const },
+        ].map((m) => (
+          <KpiCard
+            key={m.label}
+            label={m.label}
+            value={m.value}
+            helper={m.delta}
+            icon={m.icon}
+            tone={m.tone}
+          />
+        ))}
+      </KpiCardGrid>
+
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as ReportTab)}>
+        <TabsList className="border-b-0 pb-0" aria-label="Report categories">
+          <TabsTrigger value="institutional">Institutional</TabsTrigger>
+          <TabsTrigger value="academic">Academic</TabsTrigger>
+          <TabsTrigger value="financial">Financial</TabsTrigger>
+          <TabsTrigger value="attendance">Attendance</TabsTrigger>
+          <TabsTrigger value="staff">Staff &amp; HR</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="institutional" className="mt-4">
+          <SegmentedBreakdownCard
+            title={`Department Enrollment Share (${term})`}
+            items={[
+              { name: 'Science Department', percent: 48, color: '#4C4AE6' },
+              { name: 'Commerce Department', percent: 31, color: '#2DD4BF' },
+              { name: 'Arts & Humanities', percent: 21, color: '#F59E0B' },
+            ]}
+          />
+        </TabsContent>
+
+        <TabsContent value="academic" className="mt-4">
+          <SurfaceCard as="section">
+            <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
+              <table className="w-full border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]">
                     <th className="px-4 py-3 font-semibold">Subject</th>
@@ -188,11 +184,13 @@ export function ReportsModule({ onNotice }: { onNotice: (message: string) => voi
                 </tbody>
               </table>
             </div>
-          </TabsContent>
+          </SurfaceCard>
+        </TabsContent>
 
-          <TabsContent value="financial">
-            <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
-              <table className="w-full min-w-[500px] border-collapse text-left text-xs">
+        <TabsContent value="financial" className="mt-4">
+          <SurfaceCard as="section">
+            <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
+              <table className="w-full border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]">
                     <th className="px-4 py-3 font-semibold">Financial Line Item</th>
@@ -216,11 +214,13 @@ export function ReportsModule({ onNotice }: { onNotice: (message: string) => voi
                 </tbody>
               </table>
             </div>
-          </TabsContent>
+          </SurfaceCard>
+        </TabsContent>
 
-          <TabsContent value="attendance">
-            <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
-              <table className="w-full min-w-[540px] border-collapse text-left text-xs">
+        <TabsContent value="attendance" className="mt-4">
+          <SurfaceCard as="section">
+            <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
+              <table className="w-full border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]">
                     <th className="px-4 py-3 font-semibold">Grade Level</th>
@@ -246,11 +246,13 @@ export function ReportsModule({ onNotice }: { onNotice: (message: string) => voi
                 </tbody>
               </table>
             </div>
-          </TabsContent>
+          </SurfaceCard>
+        </TabsContent>
 
-          <TabsContent value="staff">
-            <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
-              <table className="w-full min-w-[600px] border-collapse text-left text-xs">
+        <TabsContent value="staff" className="mt-4">
+          <SurfaceCard as="section">
+            <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
+              <table className="w-full border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]">
                     <th className="px-4 py-3 font-semibold">Department</th>
@@ -280,9 +282,9 @@ export function ReportsModule({ onNotice }: { onNotice: (message: string) => voi
                 </tbody>
               </table>
             </div>
-          </TabsContent>
-        </Tabs>
-      </section>
+          </SurfaceCard>
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }

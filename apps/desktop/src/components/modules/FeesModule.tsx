@@ -1,6 +1,26 @@
 import { useState, type FormEvent } from 'react'
-import { Ban, CheckCircle2, CreditCard, FileSpreadsheet, Plus, Printer, Receipt } from 'lucide-react'
+import {
+  AlertCircle,
+  Ban,
+  CheckCircle2,
+  CreditCard,
+  FileSpreadsheet,
+  Plus,
+  Printer,
+  Receipt,
+  Wallet,
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
+import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
+import {
+  DataTable,
+  DataTableEmpty,
+  DataTableHead,
+  DataTableRow,
+  DataTableShell,
+  DataTableTh,
+} from '@/components/ui/data-table'
 import {
   Dialog,
   DialogContent,
@@ -8,6 +28,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { TableRowActions, type RowActionItem } from '@/components/ui/row-actions'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useSchoolConfig } from '@/context/SchoolConfigContext'
 import {
@@ -60,7 +81,12 @@ const INITIAL_EXPENSES: ExpenseItem[] = [
   },
 ]
 
-export function FeesModule({ onNotice }: { onNotice: (message: string) => void }) {
+interface FeesModuleProps {
+  onNavigateHome?: () => void
+  onNotice: (message: string) => void
+}
+
+export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
   const { school, formatCurrency, toDisplayAmount, fromDisplayAmount } = useSchoolConfig()
   const [invoices, setInvoices] = useState<StudentInvoice[]>(INITIAL_INVOICES)
   const [payments, setPayments] = useState<PaymentRecord[]>(INITIAL_PAYMENTS)
@@ -204,190 +230,237 @@ export function FeesModule({ onNotice }: { onNotice: (message: string) => void }
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-[var(--color-ink)]">
-            Fees & Financial Management
-          </h1>
-          <p className="mt-1 text-xs text-[var(--color-muted)]">
-            Fee structures, student invoices, Cash / Bank / Mobile Money payments, school expenses, and reconciliation.
-          </p>
-        </div>
-
-        <div className="no-print flex items-center gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={() => window.print()}>
-            <Printer className="h-3.5 w-3.5" />
-            Print Statement
-          </Button>
-          <Button type="button" variant="primary" size="sm" onClick={() => setExpenseOpen(true)}>
-            <Plus className="h-3.5 w-3.5" />
-            Log Expense
-          </Button>
-        </div>
-      </div>
+    <div className="space-y-4">
+      <ModuleHeader
+        title="Fees & Financial Management"
+        breadcrumb={{ current: 'Fees & Finance', onHome: onNavigateHome }}
+        actions={
+          <div className="no-print flex items-center gap-2">
+            <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => window.print()}>
+              <Printer className="h-3.5 w-3.5" />
+              Print Statement
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              className="h-9 rounded-[var(--radius-md)] px-4"
+              onClick={() => setExpenseOpen(true)}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Log Expense
+            </Button>
+          </div>
+        }
+      />
 
       {/* Finance KPIs */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] px-5 py-4">
-          <p className="text-xs text-[var(--color-muted)]">Net Billed (After Bursaries)</p>
-          <p className="mt-1 text-xl font-bold text-[var(--color-ink)]">{formatCurrency(totalBilled)}</p>
-        </div>
-        <div className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] px-5 py-4">
-          <p className="text-xs text-[var(--color-muted)]">Total Collected</p>
-          <p className="mt-1 text-xl font-bold text-[#15803D]">{formatCurrency(totalCollected)}</p>
-        </div>
-        <div className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] px-5 py-4">
-          <p className="text-xs text-[var(--color-muted)]">Outstanding Arrears</p>
-          <p className="mt-1 text-xl font-bold text-[var(--color-danger)]">{formatCurrency(totalArrears)}</p>
-        </div>
-        <div className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] px-5 py-4">
-          <p className="text-xs text-[var(--color-muted)]">School Expenses</p>
-          <p className="mt-1 text-xl font-bold text-[var(--color-accent)]">{formatCurrency(totalExpenses)}</p>
-        </div>
-      </div>
+      <KpiCardGrid ariaLabel="Finance metrics">
+        <KpiCard
+          label="Net Billed (After Bursaries)"
+          value={formatCurrency(totalBilled)}
+          icon={Receipt}
+          tone="blue"
+        />
+        <KpiCard
+          label="Total Collected"
+          value={formatCurrency(totalCollected)}
+          icon={CheckCircle2}
+          tone="emerald"
+        />
+        <KpiCard
+          label="Outstanding Arrears"
+          value={formatCurrency(totalArrears)}
+          icon={AlertCircle}
+          tone="rose"
+        />
+        <KpiCard
+          label="School Expenses"
+          value={formatCurrency(totalExpenses)}
+          icon={Wallet}
+          tone="amber"
+        />
+      </KpiCardGrid>
 
-      <section className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5">
-        <Tabs defaultValue="invoices">
-          <TabsList>
-            <TabsTrigger value="invoices">Invoices & Arrears</TabsTrigger>
-            <TabsTrigger value="payments">Payments & Reconciliation</TabsTrigger>
-            <TabsTrigger value="expenses">School Expenses</TabsTrigger>
-            <TabsTrigger value="structures">Fee Structures & Plans</TabsTrigger>
-          </TabsList>
+      <Tabs defaultValue="invoices">
+        <TabsList className="border-b-0 pb-0" aria-label="Fees and financial sections">
+          <TabsTrigger value="invoices">Invoices &amp; Arrears</TabsTrigger>
+          <TabsTrigger value="payments">Payments &amp; Reconciliation</TabsTrigger>
+          <TabsTrigger value="expenses">School Expenses</TabsTrigger>
+          <TabsTrigger value="structures">Fee Structures &amp; Plans</TabsTrigger>
+        </TabsList>
 
-          <TabsContent value="invoices">
-            <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
-              <table className="w-full min-w-[740px] border-collapse text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]">
-                    <th className="px-4 py-3 font-semibold">Invoice</th>
-                    <th className="px-4 py-3 font-semibold">Student</th>
-                    <th className="px-4 py-3 font-semibold">Billed</th>
-                    <th className="px-4 py-3 font-semibold">Scholarship / Disc.</th>
-                    <th className="px-4 py-3 font-semibold">Paid</th>
-                    <th className="px-4 py-3 font-semibold">Balance</th>
-                    <th className="px-4 py-3 font-semibold">Status</th>
-                    <th className="px-4 py-3 text-right font-semibold">Action</th>
-                  </tr>
-                </thead>
+        <TabsContent value="invoices" className="mt-4">
+          <SurfaceCard as="section">
+            <DataTableShell>
+              <DataTable>
+                <DataTableHead>
+                  <DataTableTh>Student &amp; Invoice</DataTableTh>
+                  <DataTableTh>Billed</DataTableTh>
+                  <DataTableTh>Paid</DataTableTh>
+                  <DataTableTh>Balance</DataTableTh>
+                  <DataTableTh>Status</DataTableTh>
+                  <DataTableTh align="right">Actions</DataTableTh>
+                </DataTableHead>
                 <tbody>
                   {invoices.map((inv) => {
                     const balance = Math.max(0, inv.totalBilled - inv.discount - inv.amountPaid)
+                    const invActions: RowActionItem[] = []
+                    if (inv.status !== 'Voided' && balance > 0) {
+                      invActions.push({
+                        id: 'pay',
+                        label: 'Record Payment',
+                        icon: CreditCard,
+                        tone: 'primary',
+                        onClick: () => {
+                          setPayModalInvoice(inv)
+                          setPayMethod(school.paymentMethods[0] ?? 'Mobile Money')
+                          setPayAmount(String(toDisplayAmount(balance)))
+                        },
+                      })
+                    }
+                    if (inv.status !== 'Voided') {
+                      invActions.push({
+                        id: 'void',
+                        label: 'Void Invoice',
+                        icon: Ban,
+                        tone: 'danger',
+                        inMenu: true,
+                        onClick: () =>
+                          setVoidTarget({
+                            kind: 'invoice',
+                            id: inv.id,
+                            label: `Invoice ${inv.id}`,
+                          }),
+                      })
+                    }
+
                     return (
-                      <tr
-                        key={inv.id}
-                        className="border-b border-[var(--color-border-subtle)] last:border-b-0"
-                      >
-                        <td className="px-4 py-3 font-medium text-[var(--color-accent)]">{inv.id}</td>
-                        <td className="px-4 py-3 font-semibold text-[var(--color-ink)]">
-                          {inv.studentName}
+                      <DataTableRow key={inv.id}>
+                        <td className="px-3 py-3">
+                          <p className="font-semibold text-[var(--color-ink)]">{inv.studentName}</p>
+                          <p className="font-mono text-[11px] font-medium text-[var(--color-accent)]">
+                            {inv.id}
+                          </p>
                         </td>
-                        <td className="px-4 py-3 text-[var(--color-body)]">{formatCurrency(inv.totalBilled)}</td>
-                        <td className="px-4 py-3 text-[var(--color-muted)]">-{formatCurrency(inv.discount)}</td>
-                        <td className="px-4 py-3 text-[#15803D]">{formatCurrency(inv.amountPaid)}</td>
-                        <td className="px-4 py-3 font-bold text-[var(--color-ink)]">{formatCurrency(balance)}</td>
-                        <td className="px-4 py-3">
+                        <td className="px-3 py-3 text-[var(--color-body)]">
+                          <p className="tabular-nums">{formatCurrency(inv.totalBilled)}</p>
+                          {inv.discount > 0 && (
+                            <p className="text-[10px] text-[var(--color-muted)]">
+                              Disc: -{formatCurrency(inv.discount)}
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-3 py-3 tabular-nums text-[#15803D]">
+                          {formatCurrency(inv.amountPaid)}
+                        </td>
+                        <td className="px-3 py-3 font-bold tabular-nums text-[var(--color-ink)]">
+                          {formatCurrency(balance)}
+                        </td>
+                        <td className="px-3 py-3">
                           <span
                             className={cn(
                               'rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
                               inv.status === 'Paid' && 'bg-[#DCFCE7] text-[#15803D]',
                               inv.status === 'Partial' && 'bg-[#FEF3C7] text-[#B45309]',
                               inv.status === 'Overdue' && 'bg-[#FEE2E2] text-[#B91C1C]',
-                              inv.status === 'Voided' && 'bg-[var(--color-surface-muted)] text-[var(--color-muted)] line-through'
+                              inv.status === 'Voided' &&
+                                'bg-[var(--color-surface-muted)] text-[var(--color-muted)] line-through'
                             )}
                           >
                             {inv.status}
                           </span>
                           {inv.voidReason && (
-                            <p className="mt-0.5 text-[10px] text-[var(--color-muted)]">Reason: {inv.voidReason}</p>
+                            <p className="mt-0.5 text-[10px] text-[var(--color-muted)]">
+                              Reason: {inv.voidReason}
+                            </p>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-right">
-                          <div className="inline-flex items-center gap-1.5">
-                            {inv.status !== 'Voided' && balance > 0 && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="primary"
-                                className="h-8 px-3 text-xs"
-                                onClick={() => {
-                                  setPayModalInvoice(inv)
-                                  setPayMethod(school.paymentMethods[0] ?? 'Mobile Money')
-                                  setPayAmount(String(toDisplayAmount(balance)))
-                                }}
-                              >
-                                <Plus className="h-3.5 w-3.5" />
-                                Record Payment
-                              </Button>
-                            )}
-                            {inv.status !== 'Voided' && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                className="h-8 px-2.5 text-xs text-[var(--color-danger)]"
-                                onClick={() =>
-                                  setVoidTarget({ kind: 'invoice', id: inv.id, label: `Invoice ${inv.id}` })
-                                }
-                              >
-                                <Ban className="h-3 w-3" />
-                                Void
-                              </Button>
-                            )}
-                          </div>
+                        <td className="px-3 py-3 text-right">
+                          <TableRowActions
+                            menuLabel={`Actions for ${inv.id}`}
+                            actions={invActions}
+                          />
                         </td>
-                      </tr>
+                      </DataTableRow>
                     )
                   })}
+                  {invoices.length === 0 && (
+                    <DataTableEmpty colSpan={6} message="No student invoices recorded yet." />
+                  )}
                 </tbody>
-              </table>
-            </div>
-          </TabsContent>
+              </DataTable>
+            </DataTableShell>
+          </SurfaceCard>
+        </TabsContent>
 
-          <TabsContent value="payments">
-            <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
-              <table className="w-full min-w-[680px] border-collapse text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]">
-                    <th className="px-4 py-3 font-semibold">Receipt No</th>
-                    <th className="px-4 py-3 font-semibold">Student</th>
-                    <th className="px-4 py-3 font-semibold">Method</th>
-                    <th className="px-4 py-3 font-semibold">Reference</th>
-                    <th className="px-4 py-3 font-semibold">Amount</th>
-                    <th className="px-4 py-3 text-right font-semibold">Reconciliation</th>
-                  </tr>
-                </thead>
+        <TabsContent value="payments" className="mt-4">
+          <SurfaceCard as="section">
+            <DataTableShell>
+              <DataTable>
+                <DataTableHead>
+                  <DataTableTh>Student &amp; Receipt</DataTableTh>
+                  <DataTableTh>Method &amp; Ref</DataTableTh>
+                  <DataTableTh>Amount</DataTableTh>
+                  <DataTableTh>Status</DataTableTh>
+                  <DataTableTh align="right">Actions</DataTableTh>
+                </DataTableHead>
                 <tbody>
-                  {payments.map((pay) => (
-                    <tr
-                      key={pay.id}
-                      className="border-b border-[var(--color-border-subtle)] last:border-b-0"
-                    >
-                      <td className="px-4 py-3 font-medium text-[var(--color-accent)]">
-                        <span className="inline-flex items-center gap-1.5">
-                          <Receipt className="h-3.5 w-3.5" />
-                          {pay.receiptNo}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 font-semibold text-[var(--color-ink)]">
-                        {pay.studentName}
-                      </td>
-                      <td className="px-4 py-3 text-[var(--color-body)]">{pay.method}</td>
-                      <td className="px-4 py-3 text-[var(--color-muted)]">{pay.reference}</td>
-                      <td className="px-4 py-3 font-bold text-[var(--color-ink)]">{formatCurrency(pay.amount)}</td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-2">
-                          <button
-                            type="button"
-                            disabled={pay.voided}
-                            onClick={() =>
+                  {payments.map((pay) => {
+                    const payActions: RowActionItem[] = pay.voided
+                      ? []
+                      : [
+                          {
+                            id: 'reconcile',
+                            label: pay.reconciled ? 'Mark Unreconciled' : 'Mark Reconciled',
+                            icon: CheckCircle2,
+                            tone: pay.reconciled ? 'secondary' : 'success',
+                            onClick: () => {
                               setPayments((prev) =>
                                 prev.map((p) =>
                                   p.id === pay.id ? { ...p, reconciled: !p.reconciled } : p
                                 )
                               )
-                            }
+                              onNotice(
+                                `Receipt ${pay.receiptNo} marked ${
+                                  pay.reconciled ? 'unreconciled' : 'reconciled'
+                                }.`
+                              )
+                            },
+                          },
+                          {
+                            id: 'void',
+                            label: 'Void Receipt',
+                            icon: Ban,
+                            tone: 'danger',
+                            inMenu: true,
+                            onClick: () =>
+                              setVoidTarget({
+                                kind: 'payment',
+                                id: pay.id,
+                                label: `Receipt ${pay.receiptNo}`,
+                              }),
+                          },
+                        ]
+
+                    return (
+                      <DataTableRow key={pay.id}>
+                        <td className="px-3 py-3">
+                          <p className="font-semibold text-[var(--color-ink)]">{pay.studentName}</p>
+                          <p className="mt-0.5 inline-flex items-center gap-1 font-mono text-[11px] font-medium text-[var(--color-accent)]">
+                            <Receipt className="h-3 w-3" />
+                            {pay.receiptNo}
+                          </p>
+                        </td>
+                        <td className="px-3 py-3">
+                          <p className="text-[var(--color-body)]">{pay.method}</p>
+                          <p className="text-[10px] text-[var(--color-muted)]">{pay.reference}</p>
+                        </td>
+                        <td className="px-3 py-3 font-bold tabular-nums text-[var(--color-ink)]">
+                          {formatCurrency(pay.amount)}
+                        </td>
+                        <td className="px-3 py-3">
+                          <span
                             className={cn(
                               'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
                               pay.voided
@@ -398,26 +471,28 @@ export function FeesModule({ onNotice }: { onNotice: (message: string) => void }
                             )}
                           >
                             <CheckCircle2 className="h-3 w-3" />
-                            {pay.voided ? 'Voided' : pay.reconciled ? 'Reconciled' : 'Unreconciled'}
-                          </button>
-                          {!pay.voided && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setVoidTarget({ kind: 'payment', id: pay.id, label: `Receipt ${pay.receiptNo}` })
-                              }
-                              className="text-[11px] font-semibold text-[var(--color-danger)] hover:underline"
-                            >
-                              Void
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                            {pay.voided
+                              ? 'Voided'
+                              : pay.reconciled
+                                ? 'Reconciled'
+                                : 'Unreconciled'}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3 text-right">
+                          <TableRowActions
+                            menuLabel={`Actions for receipt ${pay.receiptNo}`}
+                            actions={payActions}
+                          />
+                        </td>
+                      </DataTableRow>
+                    )
+                  })}
+                  {payments.length === 0 && (
+                    <DataTableEmpty colSpan={5} message="No payment receipts logged yet." />
+                  )}
                 </tbody>
-              </table>
-            </div>
+              </DataTable>
+            </DataTableShell>
 
             <div className="mt-5 grid grid-cols-1 gap-4 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] p-4 lg:grid-cols-12">
               <div className="space-y-2 lg:col-span-6">
@@ -458,49 +533,52 @@ export function FeesModule({ onNotice }: { onNotice: (message: string) => void }
                 )}
               </div>
             </div>
-          </TabsContent>
+          </SurfaceCard>
+        </TabsContent>
 
-          <TabsContent value="expenses">
-            <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
-              <table className="w-full min-w-[660px] border-collapse text-left text-xs">
-                <thead>
-                  <tr className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]">
-                    <th className="px-4 py-3 font-semibold">Expense ID</th>
-                    <th className="px-4 py-3 font-semibold">Category</th>
-                    <th className="px-4 py-3 font-semibold">Description</th>
-                    <th className="px-4 py-3 font-semibold">Vendor</th>
-                    <th className="px-4 py-3 font-semibold">Date</th>
-                    <th className="px-4 py-3 text-right font-semibold">Amount</th>
-                  </tr>
-                </thead>
+        <TabsContent value="expenses" className="mt-4">
+          <SurfaceCard as="section">
+            <DataTableShell>
+              <DataTable>
+                <DataTableHead>
+                  <DataTableTh>Expense ID &amp; Vendor</DataTableTh>
+                  <DataTableTh>Category</DataTableTh>
+                  <DataTableTh>Description</DataTableTh>
+                  <DataTableTh>Date</DataTableTh>
+                  <DataTableTh align="right">Amount</DataTableTh>
+                </DataTableHead>
                 <tbody>
                   {expenses.map((exp) => (
-                    <tr
-                      key={exp.id}
-                      className="border-b border-[var(--color-border-subtle)] last:border-b-0"
-                    >
-                      <td className="px-4 py-3 font-medium text-[var(--color-accent)]">{exp.id}</td>
-                      <td className="px-4 py-3">
+                    <DataTableRow key={exp.id}>
+                      <td className="px-3 py-3">
+                        <p className="font-mono font-medium text-[var(--color-accent)]">{exp.id}</p>
+                        <p className="text-[11px] text-[var(--color-muted)]">{exp.vendor}</p>
+                      </td>
+                      <td className="px-3 py-3">
                         <span className="rounded-full bg-[var(--color-surface-muted)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--color-body)]">
                           {exp.category}
                         </span>
                       </td>
-                      <td className="px-4 py-3 font-semibold text-[var(--color-ink)]">
+                      <td className="px-3 py-3 font-semibold text-[var(--color-ink)]">
                         {exp.description}
                       </td>
-                      <td className="px-4 py-3 text-[var(--color-body)]">{exp.vendor}</td>
-                      <td className="px-4 py-3 text-[var(--color-muted)]">{exp.date}</td>
-                      <td className="px-4 py-3 text-right font-bold text-[var(--color-ink)]">
+                      <td className="px-3 py-3 text-[var(--color-muted)]">{exp.date}</td>
+                      <td className="px-3 py-3 text-right font-bold tabular-nums text-[var(--color-ink)]">
                         {formatCurrency(exp.amount)}
                       </td>
-                    </tr>
+                    </DataTableRow>
                   ))}
+                  {expenses.length === 0 && (
+                    <DataTableEmpty colSpan={5} message="No school expenses recorded yet." />
+                  )}
                 </tbody>
-              </table>
-            </div>
-          </TabsContent>
+              </DataTable>
+            </DataTableShell>
+          </SurfaceCard>
+        </TabsContent>
 
-          <TabsContent value="structures">
+        <TabsContent value="structures" className="mt-4">
+          <SurfaceCard as="section">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               {FEE_STRUCTURES.map((fs) => (
                 <div
@@ -513,7 +591,7 @@ export function FeesModule({ onNotice }: { onNotice: (message: string) => void }
                   </div>
                   <div className="mt-3 space-y-1 text-[var(--color-body)]">
                     <p>Tuition: {formatCurrency(fs.tuition)}</p>
-                    <p>Lab & Library: {formatCurrency(fs.labAndLibrary)}</p>
+                    <p>Lab &amp; Library: {formatCurrency(fs.labAndLibrary)}</p>
                     <p>Transport: {formatCurrency(fs.transport)}</p>
                   </div>
                   <div className="mt-3 flex items-center justify-between border-t border-[var(--color-border-subtle)] pt-2">
@@ -523,9 +601,9 @@ export function FeesModule({ onNotice }: { onNotice: (message: string) => void }
                 </div>
               ))}
             </div>
-          </TabsContent>
-        </Tabs>
-      </section>
+          </SurfaceCard>
+        </TabsContent>
+      </Tabs>
 
       <Dialog open={Boolean(payModalInvoice)} onOpenChange={(o) => !o && setPayModalInvoice(null)}>
         <DialogContent>

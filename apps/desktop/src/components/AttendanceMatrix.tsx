@@ -163,15 +163,15 @@ export function AttendanceMatrix({
       </div>
 
       {/* 31 x 12 Attendance Matrix Table */}
-      <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
-        <table className="w-full min-w-[880px] border-collapse text-left text-xs">
+      <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
+        <table className="w-full table-fixed border-collapse text-center text-xs">
           <thead>
             <tr className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface)]">
               <th
                 scope="col"
-                className="sticky left-0 z-10 bg-[var(--color-surface)] px-3 py-3 font-semibold text-[var(--color-ink)]"
+                className="w-12 bg-[var(--color-surface)] px-1.5 py-2.5 text-left text-[11px] font-semibold text-[var(--color-ink)]"
               >
-                Date | Month
+                Day
               </th>
               {effectiveMonths.map((month) => {
                 const isSelectedMonth = month === selectedMonth
@@ -179,12 +179,13 @@ export function AttendanceMatrix({
                   <th
                     key={month}
                     scope="col"
+                    title={month}
                     className={cn(
-                      'px-2.5 py-3 font-semibold text-[var(--color-ink)]',
+                      'px-1 py-2.5 text-[11px] font-semibold text-[var(--color-ink)]',
                       isSelectedMonth && 'bg-[var(--color-accent-soft)]/50 text-[var(--color-accent)]'
                     )}
                   >
-                    {month}
+                    {month.slice(0, 3)}
                   </th>
                 )
               })}
@@ -214,7 +215,7 @@ export function AttendanceMatrix({
                   <th
                     scope="row"
                     className={cn(
-                      'sticky left-0 z-10 px-3 py-2 font-medium text-[var(--color-muted)]',
+                      'px-1.5 py-2 text-left text-[11px] font-medium tabular-nums text-[var(--color-muted)]',
                       idx % 2 === 0
                         ? 'bg-[var(--color-surface-stripe)]'
                         : 'bg-[var(--color-surface)]'
@@ -234,7 +235,7 @@ export function AttendanceMatrix({
                       <td
                         key={`${month}-${day}`}
                         className={cn(
-                          'px-2.5 py-2 text-[11px] transition-opacity',
+                          'px-1 py-2 text-[11px] transition-opacity',
                           isSelectedMonth && 'bg-[var(--color-accent-soft)]/30',
                           code ? CODE_STYLES[code] : 'text-[var(--color-muted)]/40',
                           isDimmed && 'opacity-20'

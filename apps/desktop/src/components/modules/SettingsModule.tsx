@@ -46,11 +46,23 @@ import {
   type RadiusStyle,
   type SessionType,
 } from '@/data/schoolPresets'
+import { getDefaultErpTaxonomy } from '@/lib/erpTaxonomy'
 import {
   GRADING_PLUGINS,
   type AssessmentComponentSchema,
+  type GradeScaleBand,
   type GradingPluginId,
 } from '@/lib/gradingEngine'
+import {
+  STUDENT_ID_PRESETS,
+  STUDENT_ID_TOKENS,
+  getDefaultPoliciesForInstitution,
+  previewStudentId,
+  type EnrollmentCadence,
+  type EnrollmentMode,
+  type FeeClearanceRule,
+  type IdSequenceReset,
+} from '@/lib/studentLifecycle'
 import { cn } from '@/lib/utils'
 
 export type SettingsTabId =
@@ -97,6 +109,36 @@ export function SettingsModule({
 
   const [tab, setTab] = useState<SettingsTabId>(initialTab)
   const [classLevelsText, setClassLevelsText] = useState(school.classLevels.join(', '))
+  const [customPeriodsText, setCustomPeriodsText] = useState(
+    school.enrollmentPolicy.customPeriods.join(', ')
+  )
+  const [enrollmentTypesText, setEnrollmentTypesText] = useState(
+    school.enrollmentPolicy.enrollmentTypes.join(', ')
+  )
+  const [departmentsText, setDepartmentsText] = useState(
+    school.erpTaxonomy.departments.join(', ')
+  )
+  const [streamsText, setStreamsText] = useState(school.erpTaxonomy.streams.join(', '))
+  const [studentStatusesText, setStudentStatusesText] = useState(
+    school.erpTaxonomy.studentStatuses.join(', ')
+  )
+  const [enrollmentStatusesText, setEnrollmentStatusesText] = useState(
+    school.erpTaxonomy.enrollmentStatuses.join(', ')
+  )
+  const [promotionOutcomesText, setPromotionOutcomesText] = useState(
+    school.erpTaxonomy.promotionOutcomes.join(', ')
+  )
+  const [behaviourCatText, setBehaviourCatText] = useState(
+    school.erpTaxonomy.behaviourCategories.join(', ')
+  )
+  const [newYearLabel, setNewYearLabel] = useState('')
+  const [newPeriodYearId, setNewPeriodYearId] = useState(
+    school.erpTaxonomy.academicYears[0]?.id ?? ''
+  )
+  const [newPeriodLabel, setNewPeriodLabel] = useState('')
+  const [bandsDraft, setBandsDraft] = useState<GradeScaleBand[]>(
+    school.customGradeBands ?? gradingPlugin.bands
+  )
 
   // Draft Composable Gradebook Schema (must sum to 100 before saving)
   const [schemaDraft, setSchemaDraft] = useState<AssessmentComponentSchema[]>(
@@ -139,7 +181,26 @@ export function SettingsModule({
   useEffect(() => {
     setClassLevelsText(school.classLevels.join(', '))
     setSchemaDraft(school.assessmentSchema)
-  }, [school.id, school.classLevels, school.assessmentSchema])
+    setCustomPeriodsText(school.enrollmentPolicy.customPeriods.join(', '))
+    setEnrollmentTypesText(school.enrollmentPolicy.enrollmentTypes.join(', '))
+    setDepartmentsText(school.erpTaxonomy.departments.join(', '))
+    setStreamsText(school.erpTaxonomy.streams.join(', '))
+    setStudentStatusesText(school.erpTaxonomy.studentStatuses.join(', '))
+    setEnrollmentStatusesText(school.erpTaxonomy.enrollmentStatuses.join(', '))
+    setPromotionOutcomesText(school.erpTaxonomy.promotionOutcomes.join(', '))
+    setBehaviourCatText(school.erpTaxonomy.behaviourCategories.join(', '))
+    setNewPeriodYearId(school.erpTaxonomy.academicYears[0]?.id ?? '')
+    setBandsDraft(school.customGradeBands ?? gradingPlugin.bands)
+  }, [
+    school.id,
+    school.classLevels,
+    school.assessmentSchema,
+    school.enrollmentPolicy.customPeriods,
+    school.enrollmentPolicy.enrollmentTypes,
+    school.erpTaxonomy,
+    school.customGradeBands,
+    gradingPlugin.bands,
+  ])
 
   const enabledCount = SCHOOL_MODULES.filter((m) => school.enabledModules[m.id]).length
   const schemaSum = schemaDraft.reduce((s, c) => s + (Number(c.maxMarks) || 0), 0)
@@ -261,6 +322,8 @@ export function SettingsModule({
       roleNames: [...bp.roleNames],
       enabledModules: getDefaultEnabledModules(),
       rolesMatrix: { ...DEFAULT_ROLES_MATRIX },
+      ...getDefaultPoliciesForInstitution(bp.id),
+      erpTaxonomy: getDefaultErpTaxonomy(bp.id, bp.sessionType),
     })
 
     setNewName('')
@@ -865,6 +928,844 @@ export function SettingsModule({
               </form>
             </section>
           </div>
+
+          {/* ERP Student ID & Institutional Enrollment Policies */}
+          <div className="space-y-2">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-[var(--color-muted)]">
+              ERP Student ID &amp; Institutional Enrollment Policies
+            </h3>
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+              {/* Student ID Policy Builder */}
+              <section className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--color-ink)]">
+                      <Code2 className="h-4 w-4 text-[var(--color-accent)]" />
+                      {terms.learnerSingular} ID Generator Policy
+                    </h2>
+                    <p className="text-[11px] text-[var(--color-muted)]">
+                      Configure flexible ID formats generated automatically during registration.
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-[var(--color-accent-soft)] px-3 py-1 font-mono text-[11px] font-bold text-[var(--color-accent)]">
+                    Preview:{' '}
+                    {previewStudentId(school.studentIdPolicy, school.shortCode, {
+                      period: school.currentSession,
+                      classLevel: school.classLevels[0],
+                    })}
+                  </span>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-medium">ID Pattern Template</label>
+                  <input
+                    value={school.studentIdPolicy.pattern}
+                    onChange={(e) =>
+                      updateSchool({
+                        studentIdPolicy: {
+                          ...school.studentIdPolicy,
+                          pattern: e.target.value,
+                        },
+                      })
+                    }
+                    placeholder="{SCHOOL}-{YYYY}-{LEVEL}-{SEQ}"
+                    className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 font-mono text-xs"
+                  />
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {STUDENT_ID_TOKENS.map((t) => (
+                      <button
+                        key={t.token}
+                        type="button"
+                        title={`${t.label} (e.g. ${t.example})`}
+                        onClick={() =>
+                          updateSchool({
+                            studentIdPolicy: {
+                              ...school.studentIdPolicy,
+                              pattern: `${school.studentIdPolicy.pattern}${
+                                school.studentIdPolicy.pattern &&
+                                !/[-/_]$/.test(school.studentIdPolicy.pattern)
+                                  ? '-'
+                                  : ''
+                              }${t.token}`,
+                            },
+                          })
+                        }
+                        className="rounded border border-[var(--color-border)] bg-[var(--color-surface-stripe)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--color-body)] hover:bg-[var(--color-accent-soft)] hover:text-[var(--color-accent)]"
+                      >
+                        + {t.token}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="mb-1.5 text-[11px] font-medium text-[var(--color-muted)]">
+                    Quick ERP Templates
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {STUDENT_ID_PRESETS.map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => {
+                          updateSchool({
+                            studentIdPolicy: {
+                              ...school.studentIdPolicy,
+                              pattern: preset.pattern,
+                            },
+                          })
+                          onNotice(`Applied ID template "${preset.label}".`)
+                        }}
+                        className={cn(
+                          'rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors',
+                          school.studentIdPolicy.pattern === preset.pattern
+                            ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+                            : 'border-[var(--color-border)] bg-[var(--color-surface-stripe)] text-[var(--color-body)] hover:bg-[var(--color-accent-soft)]'
+                        )}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">Sequence Digits</label>
+                    <select
+                      value={school.studentIdPolicy.sequencePadding}
+                      onChange={(e) =>
+                        updateSchool({
+                          studentIdPolicy: {
+                            ...school.studentIdPolicy,
+                            sequencePadding: Number(e.target.value),
+                          },
+                        })
+                      }
+                      className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                    >
+                      {[3, 4, 5, 6].map((pad) => (
+                        <option key={pad} value={pad}>
+                          {pad} digits ({'0'.repeat(pad - 1)}1)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">Start Sequence At</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={school.studentIdPolicy.sequenceStart}
+                      onChange={(e) =>
+                        updateSchool({
+                          studentIdPolicy: {
+                            ...school.studentIdPolicy,
+                            sequenceStart: Math.max(1, Number(e.target.value) || 1),
+                          },
+                        })
+                      }
+                      className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">Sequence Reset Cycle</label>
+                    <select
+                      value={school.studentIdPolicy.resetCycle}
+                      onChange={(e) =>
+                        updateSchool({
+                          studentIdPolicy: {
+                            ...school.studentIdPolicy,
+                            resetCycle: e.target.value as IdSequenceReset,
+                          },
+                        })
+                      }
+                      className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                    >
+                      <option value="yearly">Reset Yearly</option>
+                      <option value="per_cohort">Reset Per Year &amp; Class</option>
+                      <option value="never">Never Reset (Global)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <label className="flex items-center gap-2 text-xs text-[var(--color-body)]">
+                  <input
+                    type="checkbox"
+                    checked={school.studentIdPolicy.uppercase}
+                    onChange={(e) =>
+                      updateSchool({
+                        studentIdPolicy: {
+                          ...school.studentIdPolicy,
+                          uppercase: e.target.checked,
+                        },
+                      })
+                    }
+                  />
+                  Force uppercase characters in generated {terms.learnerSingular} IDs
+                </label>
+              </section>
+
+              {/* Institutional Enrollment Policy Builder */}
+              <section className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5">
+                <div>
+                  <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--color-ink)]">
+                    <SlidersHorizontal className="h-4 w-4 text-[var(--color-accent)]" />
+                    Institutional Enrollment Policy
+                  </h2>
+                  <p className="text-[11px] text-[var(--color-muted)]">
+                    Separate {terms.learnerSingular.toLowerCase()} registration from period enrollment (termly, semesterly, modular, or custom).
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">Enrollment Cadence</label>
+                    <select
+                      value={school.enrollmentPolicy.cadence}
+                      onChange={(e) => {
+                        const cadence = e.target.value as EnrollmentCadence
+                        updateSchool({
+                          enrollmentPolicy: {
+                            ...school.enrollmentPolicy,
+                            cadence,
+                          },
+                        })
+                        onNotice(`Enrollment cadence set to ${cadence}.`)
+                      }}
+                      className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                    >
+                      <option value="termly">Termly (Term 1 / 2 / 3)</option>
+                      <option value="semesterly">Semesterly (Semester 1 / 2)</option>
+                      <option value="quarterly">Quarterly (Q1 – Q4)</option>
+                      <option value="annual">Annual Academic Year</option>
+                      <option value="modular">Modular / Short Intakes</option>
+                      <option value="custom">Custom Periods Only</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">Enrollment Workflow Mode</label>
+                    <select
+                      value={school.enrollmentPolicy.mode}
+                      onChange={(e) =>
+                        updateSchool({
+                          enrollmentPolicy: {
+                            ...school.enrollmentPolicy,
+                            mode: e.target.value as EnrollmentMode,
+                          },
+                        })
+                      }
+                      className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                    >
+                      <option value="manual">Manual Enrollment After Registration</option>
+                      <option value="auto_on_registration">Auto-Enroll Upon Registration</option>
+                      <option value="self_service_approval">Queue for Registrar Approval</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-medium">
+                    Custom / Additional Enrollment Periods (comma separated)
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      value={customPeriodsText}
+                      onChange={(e) => setCustomPeriodsText(e.target.value)}
+                      placeholder="e.g. 2025 - Summer Intake, 2025 - Cohort B"
+                      className="h-9 flex-1 rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        const parsed = customPeriodsText
+                          .split(',')
+                          .map((p) => p.trim())
+                          .filter(Boolean)
+                        updateSchool({
+                          enrollmentPolicy: {
+                            ...school.enrollmentPolicy,
+                            customPeriods: parsed,
+                          },
+                        })
+                        onNotice('Updated custom enrollment periods.')
+                      }}
+                    >
+                      Apply
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium">Fee Clearance Rule</label>
+                    <select
+                      value={school.enrollmentPolicy.feeClearanceRule}
+                      onChange={(e) =>
+                        updateSchool({
+                          enrollmentPolicy: {
+                            ...school.enrollmentPolicy,
+                            feeClearanceRule: e.target.value as FeeClearanceRule,
+                          },
+                        })
+                      }
+                      className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                    >
+                      <option value="none">No Fee Gate (Allow Regardless)</option>
+                      <option value="partial_or_cleared">Max Balance Threshold</option>
+                      <option value="full_clearance">Zero Balance Required</option>
+                    </select>
+                  </div>
+
+                  {school.enrollmentPolicy.feeClearanceRule === 'partial_or_cleared' && (
+                    <div>
+                      <label className="mb-1 block text-xs font-medium">
+                        Max Allowed Fee Balance (USD base)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={school.enrollmentPolicy.maxFeeBalanceAllowed}
+                        onChange={(e) =>
+                          updateSchool({
+                            enrollmentPolicy: {
+                              ...school.enrollmentPolicy,
+                              maxFeeBalanceAllowed: Math.max(0, Number(e.target.value) || 0),
+                            },
+                          })
+                        }
+                        className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-medium">
+                    Study / Enrollment Modes (comma separated)
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      value={enrollmentTypesText}
+                      onChange={(e) => setEnrollmentTypesText(e.target.value)}
+                      placeholder="Day, Boarding or Full-Time, Part-Time, Online"
+                      className="h-9 flex-1 rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        const parsed = enrollmentTypesText
+                          .split(',')
+                          .map((p) => p.trim())
+                          .filter(Boolean)
+                        if (parsed.length === 0) return
+                        updateSchool({
+                          enrollmentPolicy: {
+                            ...school.enrollmentPolicy,
+                            enrollmentTypes: parsed,
+                          },
+                        })
+                        onNotice('Updated enrollment study modes.')
+                      }}
+                    >
+                      Apply
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="space-y-2 rounded-[var(--radius-md)] bg-[var(--color-surface-stripe)] p-3 text-xs text-[var(--color-body)]">
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={school.enrollmentPolicy.requireActiveStatus}
+                      onChange={(e) =>
+                        updateSchool({
+                          enrollmentPolicy: {
+                            ...school.enrollmentPolicy,
+                            requireActiveStatus: e.target.checked,
+                          },
+                        })
+                      }
+                    />
+                    Require Active registration status before period enrollment
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={school.enrollmentPolicy.allowMultipleActivePeriods}
+                      onChange={(e) =>
+                        updateSchool({
+                          enrollmentPolicy: {
+                            ...school.enrollmentPolicy,
+                            allowMultipleActivePeriods: e.target.checked,
+                          },
+                        })
+                      }
+                    />
+                    Allow simultaneous active enrollments across multiple periods
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={school.enrollmentPolicy.allowManualOverride}
+                      onChange={(e) =>
+                        updateSchool({
+                          enrollmentPolicy: {
+                            ...school.enrollmentPolicy,
+                            allowManualOverride: e.target.checked,
+                          },
+                        })
+                      }
+                    />
+                    Allow Registrar manual policy override (logged with reason)
+                  </label>
+                </div>
+              </section>
+            </div>
+          </div>
+
+          {/* ERP Master Data, Taxonomies & Custom Grading Scale */}
+          <div className="space-y-2">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-[var(--color-muted)]">
+              ERP Master Data, Institutional Taxonomies &amp; Custom Grading Scale
+            </h3>
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+              {/* Academic Years & Periods Registry */}
+              <section className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5">
+                <div>
+                  <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--color-ink)]">
+                    <Layers className="h-4 w-4 text-[var(--color-accent)]" />
+                    Academic Years &amp; Periods Registry
+                  </h2>
+                  <p className="text-[11px] text-[var(--color-muted)]">
+                    Define any academic calendar (years, semesters, terms, modules, or cohorts) with zero fixed limits.
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-[var(--color-ink)]">Academic Years</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {school.erpTaxonomy.academicYears.map((yr) => (
+                      <div
+                        key={yr.id}
+                        className={cn(
+                          'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium',
+                          yr.isActive
+                            ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+                            : 'border-[var(--color-border)] bg-[var(--color-surface-stripe)] text-[var(--color-body)]'
+                        )}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateSchool({
+                              erpTaxonomy: {
+                                ...school.erpTaxonomy,
+                                academicYears: school.erpTaxonomy.academicYears.map((item) => ({
+                                  ...item,
+                                  isActive: item.id === yr.id,
+                                })),
+                              },
+                            })
+                          }
+                          title="Click to mark as Active Year"
+                        >
+                          {yr.label} {yr.isActive ? '(Active)' : ''}
+                        </button>
+                        {school.erpTaxonomy.academicYears.length > 1 && (
+                          <button
+                            type="button"
+                            aria-label={`Remove year ${yr.label}`}
+                            onClick={() =>
+                              updateSchool({
+                                erpTaxonomy: {
+                                  ...school.erpTaxonomy,
+                                  academicYears: school.erpTaxonomy.academicYears.filter(
+                                    (item) => item.id !== yr.id
+                                  ),
+                                  academicPeriods: school.erpTaxonomy.academicPeriods.filter(
+                                    (p) => p.academicYearId !== yr.id
+                                  ),
+                                },
+                              })
+                            }
+                            className="text-[var(--color-danger)]"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      value={newYearLabel}
+                      onChange={(e) => setNewYearLabel(e.target.value)}
+                      placeholder="Add year (e.g. 2026 or 2026/2027)"
+                      className="h-8 flex-1 rounded-[var(--radius-md)] border border-[var(--color-border)] px-2.5 text-xs"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        const lbl = newYearLabel.trim()
+                        if (!lbl) return
+                        const id = `AY-${Date.now().toString().slice(-4)}`
+                        updateSchool({
+                          erpTaxonomy: {
+                            ...school.erpTaxonomy,
+                            academicYears: [
+                              ...school.erpTaxonomy.academicYears,
+                              {
+                                id,
+                                label: lbl,
+                                startDate: `${new Date().getFullYear()}-01-01`,
+                                endDate: `${new Date().getFullYear()}-12-31`,
+                                isActive: false,
+                              },
+                            ],
+                          },
+                        })
+                        setNewYearLabel('')
+                        onNotice(`Added Academic Year "${lbl}".`)
+                      }}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Year
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="space-y-2 border-t border-[var(--color-border-subtle)] pt-3">
+                  <p className="text-xs font-semibold text-[var(--color-ink)]">Academic Periods</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {school.erpTaxonomy.academicPeriods.map((per) => {
+                      const yrLabel =
+                        school.erpTaxonomy.academicYears.find((y) => y.id === per.academicYearId)
+                          ?.label ?? ''
+                      return (
+                        <div
+                          key={per.id}
+                          className={cn(
+                            'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium',
+                            per.isCurrent
+                              ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+                              : 'border-[var(--color-border)] bg-[var(--color-surface-stripe)] text-[var(--color-body)]'
+                          )}
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateSchool({
+                                erpTaxonomy: {
+                                  ...school.erpTaxonomy,
+                                  academicPeriods: school.erpTaxonomy.academicPeriods.map((p) => ({
+                                    ...p,
+                                    isCurrent: p.id === per.id,
+                                  })),
+                                },
+                              })
+                            }
+                            title="Click to set as Current Period"
+                          >
+                            {yrLabel ? `${yrLabel} · ` : ''}
+                            {per.label}
+                          </button>
+                          {school.erpTaxonomy.academicPeriods.length > 1 && (
+                            <button
+                              type="button"
+                              aria-label={`Remove period ${per.label}`}
+                              onClick={() =>
+                                updateSchool({
+                                  erpTaxonomy: {
+                                    ...school.erpTaxonomy,
+                                    academicPeriods: school.erpTaxonomy.academicPeriods.filter(
+                                      (p) => p.id !== per.id
+                                    ),
+                                  },
+                                })
+                              }
+                              className="text-[var(--color-danger)]"
+                            >
+                              ×
+                            </button>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+                    <select
+                      value={newPeriodYearId}
+                      onChange={(e) => setNewPeriodYearId(e.target.value)}
+                      className="h-8 rounded-[var(--radius-md)] border border-[var(--color-border)] px-2 text-xs sm:col-span-4"
+                    >
+                      {school.erpTaxonomy.academicYears.map((yr) => (
+                        <option key={yr.id} value={yr.id}>
+                          {yr.label}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      value={newPeriodLabel}
+                      onChange={(e) => setNewPeriodLabel(e.target.value)}
+                      placeholder="e.g. Semester 1, Fall Quarter, Cohort B"
+                      className="h-8 rounded-[var(--radius-md)] border border-[var(--color-border)] px-2.5 text-xs sm:col-span-5"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-8 sm:col-span-3"
+                      onClick={() => {
+                        const lbl = newPeriodLabel.trim()
+                        const yrId =
+                          newPeriodYearId || school.erpTaxonomy.academicYears[0]?.id || 'AY-2025'
+                        if (!lbl) return
+                        updateSchool({
+                          erpTaxonomy: {
+                            ...school.erpTaxonomy,
+                            academicPeriods: [
+                              ...school.erpTaxonomy.academicPeriods,
+                              {
+                                id: `PER-${Date.now().toString().slice(-4)}`,
+                                academicYearId: yrId,
+                                label: lbl,
+                                isCurrent: false,
+                              },
+                            ],
+                          },
+                        })
+                        setNewPeriodLabel('')
+                        onNotice(`Added Academic Period "${lbl}".`)
+                      }}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Period
+                    </Button>
+                  </div>
+                </div>
+              </section>
+
+              {/* Institutional Lookups & Statuses Card */}
+              <section className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5">
+                <div>
+                  <h2 className="text-sm font-bold text-[var(--color-ink)]">
+                    Configurable Institutional Lookups &amp; Statuses
+                  </h2>
+                  <p className="text-[11px] text-[var(--color-muted)]">
+                    Every dropdown across Students, Admissions, and Academics reads directly from these lists.
+                  </p>
+                </div>
+
+                {(
+                  [
+                    [
+                      `${terms.departmentLabel}s / Faculties`,
+                      departmentsText,
+                      setDepartmentsText,
+                      'departments' as const,
+                    ],
+                    ['Streams / Cohorts / Wings', streamsText, setStreamsText, 'streams' as const],
+                    [
+                      `${terms.learnerSingular} Registration Statuses`,
+                      studentStatusesText,
+                      setStudentStatusesText,
+                      'studentStatuses' as const,
+                    ],
+                    [
+                      'Period Enrollment Statuses',
+                      enrollmentStatusesText,
+                      setEnrollmentStatusesText,
+                      'enrollmentStatuses' as const,
+                    ],
+                    [
+                      'Promotion Outcomes',
+                      promotionOutcomesText,
+                      setPromotionOutcomesText,
+                      'promotionOutcomes' as const,
+                    ],
+                    [
+                      'Conduct / Behaviour Categories',
+                      behaviourCatText,
+                      setBehaviourCatText,
+                      'behaviourCategories' as const,
+                    ],
+                  ] as const
+                ).map(([label, value, setter, key]) => (
+                  <div key={key}>
+                    <label className="mb-1 block text-[11px] font-medium text-[var(--color-body)]">
+                      {label}
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        value={value}
+                        onChange={(e) => setter(e.target.value)}
+                        className="h-8 flex-1 rounded-[var(--radius-md)] border border-[var(--color-border)] px-2.5 text-xs"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-8"
+                        onClick={() => {
+                          const parsed = value
+                            .split(',')
+                            .map((s) => s.trim())
+                            .filter(Boolean)
+                          if (parsed.length === 0) return
+                          updateSchool({
+                            erpTaxonomy: {
+                              ...school.erpTaxonomy,
+                              [key]: parsed,
+                            },
+                          })
+                          onNotice(`Updated ${label}.`)
+                        }}
+                      >
+                        Apply
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </section>
+            </div>
+
+            {/* Custom Grading Scale Bands Override */}
+            <section className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-bold text-[var(--color-ink)]">
+                    Pluggable Grading Scale Bands ({gradingPlugin.name})
+                  </h2>
+                  <p className="text-[11px] text-[var(--color-muted)]">
+                    Customize score thresholds, letter/division labels, and {gradingPlugin.pointsLabel} points—or revert to the active plugin default.
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  {school.customGradeBands && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        updateSchool({ customGradeBands: undefined })
+                        onNotice('Reverted grading scale to plugin default bands.')
+                      }}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Reset to Plugin Default
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      setBandsDraft((prev) => [
+                        ...prev,
+                        { grade: 'NEW', min: 40, max: 49, points: '1.0', remark: 'Custom Band' },
+                      ])
+                    }
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Band
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    onClick={() => {
+                      if (bandsDraft.length === 0) return
+                      updateSchool({ customGradeBands: bandsDraft })
+                      onNotice('Saved custom grading scale bands.')
+                    }}
+                  >
+                    Save Scale
+                  </Button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {bandsDraft.map((band, idx) => (
+                  <div
+                    key={`${band.grade}-${idx}`}
+                    className="grid grid-cols-12 items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] p-2 text-xs"
+                  >
+                    <input
+                      value={band.grade}
+                      onChange={(e) =>
+                        setBandsDraft((prev) =>
+                          prev.map((b, i) => (i === idx ? { ...b, grade: e.target.value } : b))
+                        )
+                      }
+                      title="Grade label"
+                      className="col-span-3 h-7 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-1.5 font-semibold text-xs"
+                    />
+                    <input
+                      type="number"
+                      value={band.min}
+                      onChange={(e) =>
+                        setBandsDraft((prev) =>
+                          prev.map((b, i) => (i === idx ? { ...b, min: Number(e.target.value) } : b))
+                        )
+                      }
+                      title="Min %"
+                      className="col-span-2 h-7 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-1 text-xs"
+                    />
+                    <input
+                      type="number"
+                      value={band.max}
+                      onChange={(e) =>
+                        setBandsDraft((prev) =>
+                          prev.map((b, i) => (i === idx ? { ...b, max: Number(e.target.value) } : b))
+                        )
+                      }
+                      title="Max %"
+                      className="col-span-2 h-7 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-1 text-xs"
+                    />
+                    <input
+                      value={band.points}
+                      onChange={(e) =>
+                        setBandsDraft((prev) =>
+                          prev.map((b, i) => (i === idx ? { ...b, points: e.target.value } : b))
+                        )
+                      }
+                      title={gradingPlugin.pointsLabel}
+                      className="col-span-2 h-7 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-1.5 text-xs"
+                    />
+                    <input
+                      value={band.remark}
+                      onChange={(e) =>
+                        setBandsDraft((prev) =>
+                          prev.map((b, i) => (i === idx ? { ...b, remark: e.target.value } : b))
+                        )
+                      }
+                      title="Remark"
+                      className="col-span-2 h-7 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-1 text-[11px]"
+                    />
+                    {bandsDraft.length > 1 && (
+                      <button
+                        type="button"
+                        aria-label={`Remove band ${band.grade}`}
+                        onClick={() =>
+                          setBandsDraft((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        className="col-span-1 text-center font-bold text-[var(--color-danger)]"
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
         </TabsContent>
 
         {/* 4. Metadata-Driven Custom Fields Builder */}
@@ -1175,8 +2076,8 @@ export function SettingsModule({
               </form>
             </div>
 
-            <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
-              <table className="w-full min-w-[680px] border-collapse text-left text-xs">
+            <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
+              <table className="w-full border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]">
                     <th className="px-4 py-3 font-semibold">Capability</th>

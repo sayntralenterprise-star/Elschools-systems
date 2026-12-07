@@ -5,6 +5,7 @@ import { AttendanceMatrix } from '@/components/AttendanceMatrix'
 import { StudentAvatar } from '@/components/Avatars'
 import { AttendanceSubViews } from '@/components/modules/AttendanceSubViews'
 import { Button } from '@/components/ui/button'
+import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   PERIOD_OPTIONS,
@@ -88,50 +89,31 @@ export function AttendanceModule({
   }
 
   return (
-    <div className="space-y-5">
-      {/* Header */}
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-[var(--color-ink)]">
-            Attendance Management
-          </h1>
-          <nav aria-label="Breadcrumb" className="mt-1">
-            <ol className="flex items-center gap-1.5 text-xs text-[var(--color-muted)]">
-              <li>
-                <a
-                  href="#home"
-                  onClick={(e) => {
-                    e.preventDefault()
-                    onNavigateHome()
-                  }}
-                  className="hover:text-[var(--color-ink)]"
-                >
-                  Home
-                </a>
-              </li>
-              <li aria-hidden="true">&raquo;</li>
-              <li aria-current="page" className="font-medium text-[var(--color-accent)]">
-                Attendance
-              </li>
-            </ol>
-          </nav>
-        </div>
-
-        <div className="no-print flex items-center gap-2">
-          <Button type="button" size="sm" variant="outline" onClick={onOpenReports}>
-            <BarChart3 className="h-3.5 w-3.5" />
-            Attendance Reports
-          </Button>
-          {sectionTab === 'student' && (
-            <Button type="button" variant="primary" onClick={onOpenCreateModal}>
-              <span className="flex h-4 w-4 items-center justify-center rounded-full bg-white text-[var(--color-cta)]">
-                <Plus className="h-3 w-3 stroke-[2.75]" aria-hidden="true" />
-              </span>
-              Record Attendance
+    <div className="space-y-4">
+      <ModuleHeader
+        title="Attendance Management"
+        breadcrumb={{ current: 'Attendance', onHome: onNavigateHome }}
+        actions={
+          <div className="no-print flex items-center gap-2">
+            <Button type="button" size="sm" variant="outline" className="h-9" onClick={onOpenReports}>
+              <BarChart3 className="h-3.5 w-3.5" />
+              Attendance Reports
             </Button>
-          )}
-        </div>
-      </div>
+            {sectionTab === 'student' && (
+              <Button
+                type="button"
+                size="sm"
+                variant="primary"
+                className="h-9 rounded-[var(--radius-md)] px-4"
+                onClick={onOpenCreateModal}
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                Record Attendance
+              </Button>
+            )}
+          </div>
+        }
+      />
 
       <Tabs
         value={sectionTab}
@@ -144,7 +126,7 @@ export function AttendanceModule({
         </TabsList>
 
         <TabsContent value="student" className="mt-4">
-          <section className="space-y-5 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-4 sm:p-6">
+          <SurfaceCard as="section" padding="none" className="space-y-5 p-4 sm:p-6">
             {/* Student Context Header + Selector + Print/Export */}
             <div className="flex flex-col justify-between gap-4 border-b border-[var(--color-border-subtle)] pb-5 sm:flex-row sm:items-center">
               <div className="flex items-center gap-4">
@@ -242,7 +224,7 @@ export function AttendanceModule({
               onFilterChange={setFilter}
               searchQuery={matrixSearch}
             />
-          </section>
+          </SurfaceCard>
         </TabsContent>
 
         <TabsContent value="staff" className="mt-4">

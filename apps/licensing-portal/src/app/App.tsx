@@ -486,7 +486,7 @@ export function App() {
               </div>
               <button
                 type="submit"
-                className="h-9 rounded-[var(--radius-md)] px-3.5 text-xs font-semibold text-white"
+                className="h-9 rounded-full px-4 text-xs font-semibold text-white transition-opacity hover:opacity-90"
                 style={{ backgroundColor: theme.cta }}
               >
                 Lookup
@@ -699,7 +699,7 @@ export function App() {
               <div className="flex flex-wrap gap-2">
                 <button
                   type="submit"
-                  className="h-9 rounded-[var(--radius-md)] px-4 text-xs font-semibold text-white"
+                  className="h-9 rounded-full px-5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
                   style={{ backgroundColor: theme.cta }}
                 >
                   Sign Offline Certificate (.emp-lic)
@@ -741,7 +741,7 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => void handleLoadReleases()}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-md)] px-3.5 text-xs font-semibold text-white"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold text-white transition-opacity hover:opacity-90"
                     style={{ backgroundColor: theme.cta }}
                   >
                     <RefreshCw className="h-3.5 w-3.5" /> Load Releases
@@ -842,7 +842,7 @@ export function App() {
                 </div>
                 <button
                   type="submit"
-                  className="h-9 rounded-[var(--radius-md)] px-4 font-semibold text-white"
+                  className="h-9 rounded-full px-5 font-semibold text-white transition-opacity hover:opacity-90"
                   style={{ backgroundColor: theme.cta }}
                 >
                   Create Invoice

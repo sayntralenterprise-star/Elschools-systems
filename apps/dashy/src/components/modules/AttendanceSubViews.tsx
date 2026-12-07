@@ -48,8 +48,8 @@ export function AttendanceSubViews({
           </Button>
         </div>
 
-        <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
-          <table className="w-full min-w-[600px] border-collapse text-left text-xs">
+        <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
+          <table className="w-full border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]">
                 <th className="px-4 py-3 font-semibold">Employee No</th>

@@ -43,7 +43,7 @@ export const SCHOOL_MODULES: SchoolModuleDefinition[] = [
     name: 'Admissions & Enrolment',
     description: 'Applicant registration, document checks, admission letters, CSV import, and student number generation.',
     category: 'Core Academic',
-    sidebarIds: ['admission'],
+    sidebarIds: ['admission', 'registration'],
     defaultEnabled: true,
   },
   {
@@ -59,7 +59,7 @@ export const SCHOOL_MODULES: SchoolModuleDefinition[] = [
     name: 'Early Childhood Care & Pickup',
     description: 'Authorised guardian pickup gate checks, developmental milestones, daily care logs, and allergies.',
     category: 'Core Academic',
-    sidebarIds: ['early-childhood'],
+    sidebarIds: ['ec-pickup', 'ec-milestones', 'ec-care', 'ec-allergies'],
     defaultEnabled: true,
     supportedEditions: ['early_childhood'],
   },
@@ -178,24 +178,53 @@ export function getDefaultEnabledModules(): EnabledModulesMap {
   ) as EnabledModulesMap
 }
 
+export const EARLY_CHILDHOOD_SIDEBAR_IDS: readonly SidebarItemId[] = [
+  'ec-pickup',
+  'ec-milestones',
+  'ec-care',
+  'ec-allergies',
+]
+
+export function isEarlyChildhoodMode(
+  editionScope: EditionScope,
+  activeLevelFilter: LevelFilter = 'all'
+): boolean {
+  return (
+    editionScope === 'early_childhood' ||
+    (editionScope === 'institution_suite' && activeLevelFilter === 'early_childhood')
+  )
+}
+
 export function isSidebarItemVisibleForEdition(
   sidebarId: SidebarItemId,
   editionScope: EditionScope,
   activeLevelFilter: LevelFilter = 'all'
 ): boolean {
-  const effectiveLevels: Array<'early_childhood' | 'primary' | 'secondary' | 'higher_ed'> =
-    editionScope === 'institution_suite'
-      ? activeLevelFilter === 'all'
-        ? ['early_childhood', 'primary', 'secondary', 'higher_ed']
-        : [activeLevelFilter]
-      : [editionScope]
+  const ecMode = isEarlyChildhoodMode(editionScope, activeLevelFilter)
 
-  if (sidebarId === 'early-childhood') {
-    return effectiveLevels.includes('early_childhood')
+  if (EARLY_CHILDHOOD_SIDEBAR_IDS.includes(sidebarId)) {
+    return ecMode
   }
+
+  if (ecMode) {
+    if (
+      sidebarId === 'exam' ||
+      sidebarId === 'homework' ||
+      sidebarId === 'timetable' ||
+      sidebarId === 'higher-ed'
+    ) {
+      return false
+    }
+  }
+
   if (sidebarId === 'higher-ed') {
-    return effectiveLevels.includes('higher_ed')
+    return (
+      editionScope === 'higher_ed' ||
+      (editionScope === 'institution_suite' &&
+        (activeLevelFilter === 'all' || activeLevelFilter === 'higher_ed'))
+    )
   }
+
   return true
 }
 

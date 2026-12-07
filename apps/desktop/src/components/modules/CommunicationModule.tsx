@@ -1,6 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Megaphone, MessageSquare, Plus, Send } from 'lucide-react'
+import { CheckCircle2, Clock, Megaphone, MessageSquare, Plus, Send } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
+import { NoticeFeedList } from '@/components/ui/overview-charts'
+import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { NOTICE_BOARD_ITEMS } from '@/data/mockOverview'
 import {
@@ -22,11 +25,13 @@ interface NoticeEntry {
 
 interface CommunicationModuleProps {
   initialTab?: 'notices' | 'broadcast' | 'inquiries'
+  onNavigateHome?: () => void
   onNotice: (message: string) => void
 }
 
 export function CommunicationModule({
   initialTab = 'broadcast',
+  onNavigateHome,
   onNotice,
 }: CommunicationModuleProps) {
   const [tab, setTab] = useState<'notices' | 'broadcast' | 'inquiries'>(initialTab)
@@ -111,29 +116,35 @@ export function CommunicationModule({
     onNotice(`Replied to ${activeInquiry.parentName}.`)
   }
 
+  const openInquiriesCount = inquiries.filter((i) => i.status !== 'Resolved').length
+  const resolvedInquiriesCount = inquiries.filter((i) => i.status === 'Resolved').length
+
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold tracking-tight text-[var(--color-ink)]">
-          Communication Management
-        </h1>
-        <p className="mt-1 text-xs text-[var(--color-muted)]">
-          Publish school notices & circulars, send SMS / Email / WhatsApp broadcasts, and handle two-way parent inquiries.
-        </p>
-      </div>
+    <div className="space-y-4">
+      <ModuleHeader
+        title="Communication Management"
+        breadcrumb={{ current: 'Communication', onHome: onNavigateHome }}
+      />
 
-      <section className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5">
-        <Tabs
-          value={tab}
-          onValueChange={(v) => setTab(v as 'notices' | 'broadcast' | 'inquiries')}
-        >
-          <TabsList>
-            <TabsTrigger value="broadcast">Send Notification & Log</TabsTrigger>
-            <TabsTrigger value="inquiries">Two-Way Parent Inquiries</TabsTrigger>
-            <TabsTrigger value="notices">Notice Board & Circulars</TabsTrigger>
-          </TabsList>
+      <KpiCardGrid ariaLabel="Communication metrics">
+        <KpiCard label="Broadcasts Sent" value={messages.length} icon={Send} tone="blue" />
+        <KpiCard label="Active Notices" value={notices.length} icon={Megaphone} tone="violet" />
+        <KpiCard label="Open Inquiries" value={openInquiriesCount} icon={Clock} tone="amber" />
+        <KpiCard label="Resolved" value={resolvedInquiriesCount} icon={CheckCircle2} tone="emerald" />
+      </KpiCardGrid>
 
-          <TabsContent value="broadcast">
+      <Tabs
+        value={tab}
+        onValueChange={(v) => setTab(v as 'notices' | 'broadcast' | 'inquiries')}
+      >
+        <TabsList className="border-b-0 pb-0" aria-label="Communication sections">
+          <TabsTrigger value="broadcast">Send Notification &amp; Log</TabsTrigger>
+          <TabsTrigger value="inquiries">Two-Way Parent Inquiries</TabsTrigger>
+          <TabsTrigger value="notices">Notice Board &amp; Circulars</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="broadcast" className="mt-4">
+          <SurfaceCard as="section">
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
               <form onSubmit={handleBroadcast} className="space-y-3 lg:col-span-5">
                 <div className="grid grid-cols-2 gap-3">
@@ -243,9 +254,11 @@ export function CommunicationModule({
                 ))}
               </div>
             </div>
-          </TabsContent>
+          </SurfaceCard>
+        </TabsContent>
 
-          <TabsContent value="inquiries">
+        <TabsContent value="inquiries" className="mt-4">
+          <SurfaceCard as="section">
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
               <div className="space-y-2 lg:col-span-4">
                 {inquiries.map((inq) => (
@@ -330,9 +343,11 @@ export function CommunicationModule({
                 )}
               </div>
             </div>
-          </TabsContent>
+          </SurfaceCard>
+        </TabsContent>
 
-          <TabsContent value="notices">
+        <TabsContent value="notices" className="mt-4">
+          <SurfaceCard as="section">
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
               <form
                 onSubmit={handlePostNotice}
@@ -372,31 +387,11 @@ export function CommunicationModule({
                 </Button>
               </form>
 
-              <div className="space-y-3 lg:col-span-7">
-                {notices.map((n) => (
-                  <article
-                    key={n.id}
-                    className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] p-4"
-                  >
-                    <span
-                      className="inline-block rounded-full px-2.5 py-0.5 text-[10px] font-semibold text-white"
-                      style={{ backgroundColor: n.badgeColor }}
-                    >
-                      {n.date}
-                    </span>
-                    <h3 className="mt-1.5 text-xs font-semibold text-[var(--color-ink)]">
-                      {n.title}
-                    </h3>
-                    <p className="mt-1 text-[11px] text-[var(--color-muted)]">
-                      {n.author} / {n.timeAgo}
-                    </p>
-                  </article>
-                ))}
-              </div>
+              <NoticeFeedList items={notices} variant="card" className="lg:col-span-7" />
             </div>
-          </TabsContent>
-        </Tabs>
-      </section>
+          </SurfaceCard>
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }

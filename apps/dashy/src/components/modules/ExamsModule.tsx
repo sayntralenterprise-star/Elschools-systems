@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import {
+  Award,
   CheckCircle2,
   Download,
   FileSpreadsheet,
@@ -19,6 +20,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
+import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useSchoolConfig } from '@/context/SchoolConfigContext'
 import {
@@ -37,10 +40,11 @@ import { cn } from '@/lib/utils'
 
 interface ExamsModuleProps {
   onOpenGradeSettings?: () => void
+  onNavigateHome?: () => void
   onNotice: (message: string) => void
 }
 
-export function ExamsModule({ onOpenGradeSettings, onNotice }: ExamsModuleProps) {
+export function ExamsModule({ onOpenGradeSettings, onNavigateHome, onNotice }: ExamsModuleProps) {
   const { school, terms, gradingPlugin, updateSchool } = useSchoolConfig()
   const schema = school.assessmentSchema
   const passMark = school.passMark
@@ -311,70 +315,71 @@ export function ExamsModule({ onOpenGradeSettings, onNotice }: ExamsModuleProps)
       : 0
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight text-[var(--color-ink)]">
-              Examinations & Assessment
-            </h1>
-            <span className="rounded-full bg-[var(--color-accent-soft)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--color-accent)]">
-              {gradingPlugin.name}
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-[var(--color-muted)]">
-            Composable gradebook ({schema.map((c) => `${c.label} ${c.maxMarks}`).join(' + ')}) · Pass mark {passMark}%.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {onOpenGradeSettings && (
-            <Button type="button" size="sm" variant="outline" onClick={onOpenGradeSettings}>
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              Customize Schema
+    <div className="space-y-4">
+      <ModuleHeader
+        title="Examinations &amp; Assessment"
+        badge={gradingPlugin.name}
+        breadcrumb={{ current: 'Examinations', onHome: onNavigateHome }}
+        actions={
+          <>
+            {onOpenGradeSettings && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-9"
+                onClick={onOpenGradeSettings}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                Customize Schema
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              variant="primary"
+              className="h-9 rounded-[var(--radius-md)] px-4"
+              onClick={() => setCreateOpen(true)}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Schedule Exam
             </Button>
-          )}
-          <Button type="button" variant="primary" onClick={() => setCreateOpen(true)}>
-            <Plus className="h-3.5 w-3.5" />
-            Schedule Exam
-          </Button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
-      <section className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5">
-        <Tabs defaultValue="marks">
-          <TabsList>
-            <TabsTrigger value="marks">Marks Entry & Moderation</TabsTrigger>
-            <TabsTrigger value="schedule">Exam Schedule</TabsTrigger>
-            <TabsTrigger value="report-cards">Report Cards & Transcripts</TabsTrigger>
-            <TabsTrigger value="grading">Grading System ({gradingPlugin.name})</TabsTrigger>
-          </TabsList>
+      <KpiCardGrid ariaLabel="Examination summary metrics">
+        <KpiCard label="Sheet Average" value={`${sheetStats.avg}%`} icon={Award} tone="blue" />
+        <KpiCard
+          label="Highest Score"
+          value={`${sheetStats.highest}%`}
+          icon={FileSpreadsheet}
+          tone="violet"
+        />
+        <KpiCard
+          label={`Pass Rate (≥${passMark}%)`}
+          value={`${sheetStats.passRate}%`}
+          icon={CheckCircle2}
+          tone="emerald"
+        />
+        <KpiCard
+          label="Moderated"
+          value={`${sheetStats.moderatedCount} / ${filteredMarks.length}`}
+          icon={Lock}
+          tone="amber"
+        />
+      </KpiCardGrid>
 
-          <TabsContent value="marks" className="space-y-4">
-            {/* Marksheet Summary Strip */}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-[var(--radius-md)] bg-[var(--color-surface-muted)] px-4 py-3">
-                <p className="text-[11px] text-[var(--color-muted)]">Sheet Average</p>
-                <p className="mt-0.5 text-lg font-bold text-[var(--color-ink)]">{sheetStats.avg}%</p>
-              </div>
-              <div className="rounded-[var(--radius-md)] bg-[var(--color-surface-muted)] px-4 py-3">
-                <p className="text-[11px] text-[var(--color-muted)]">Highest Score</p>
-                <p className="mt-0.5 text-lg font-bold text-[var(--color-accent)]">
-                  {sheetStats.highest}%
-                </p>
-              </div>
-              <div className="rounded-[var(--radius-md)] bg-[var(--color-surface-muted)] px-4 py-3">
-                <p className="text-[11px] text-[var(--color-muted)]">Pass Rate (&ge;{passMark}%)</p>
-                <p className="mt-0.5 text-lg font-bold text-[#15803D]">{sheetStats.passRate}%</p>
-              </div>
-              <div className="rounded-[var(--radius-md)] bg-[var(--color-surface-muted)] px-4 py-3">
-                <p className="text-[11px] text-[var(--color-muted)]">Moderated</p>
-                <p className="mt-0.5 text-lg font-bold text-[var(--color-ink)]">
-                  {sheetStats.moderatedCount} / {filteredMarks.length}
-                </p>
-              </div>
-            </div>
+      <Tabs defaultValue="marks">
+        <TabsList className="border-b-0 pb-0" aria-label="Examinations sections">
+          <TabsTrigger value="marks">Marks Entry &amp; Moderation</TabsTrigger>
+          <TabsTrigger value="schedule">Exam Schedule</TabsTrigger>
+          <TabsTrigger value="report-cards">Report Cards &amp; Transcripts</TabsTrigger>
+          <TabsTrigger value="grading">Grading System ({gradingPlugin.name})</TabsTrigger>
+        </TabsList>
 
+        <TabsContent value="marks" className="mt-4">
+          <SurfaceCard as="section" className="space-y-4">
             {/* Filter & Action Toolbar */}
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <div className="flex flex-wrap items-center gap-2">
@@ -434,23 +439,22 @@ export function ExamsModule({ onOpenGradeSettings, onNotice }: ExamsModuleProps)
             </div>
 
             {/* Dynamic Composable Marks Entry Table */}
-            <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
-              <table className="w-full min-w-[920px] border-collapse text-left text-xs">
+            <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
+              <table className="w-full border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]">
-                    <th className="px-3 py-3 font-semibold">{terms.learnerSingular}</th>
-                    <th className="px-3 py-3 font-semibold">{terms.unitSingular}</th>
+                    <th className="px-2.5 py-3 font-semibold">
+                      {terms.learnerSingular} &amp; {terms.unitSingular}
+                    </th>
                     {schema.map((col) => (
-                      <th key={col.id} className="px-3 py-3 font-semibold">
+                      <th key={col.id} className="px-2 py-3 font-semibold">
                         {col.label} ({col.maxMarks})
                       </th>
                     ))}
-                    <th className="px-3 py-3 font-semibold">ABS</th>
-                    <th className="px-3 py-3 font-semibold">Total</th>
-                    <th className="px-3 py-3 font-semibold">Grade</th>
-                    <th className="px-3 py-3 font-semibold">{gradingPlugin.pointsLabel}</th>
-                    <th className="px-3 py-3 font-semibold">Remark</th>
-                    <th className="px-3 py-3 text-right font-semibold">Status</th>
+                    <th className="px-2 py-3 font-semibold">ABS</th>
+                    <th className="px-2 py-3 font-semibold">Result</th>
+                    <th className="hidden px-2 py-3 font-semibold xl:table-cell">Remark</th>
+                    <th className="px-2.5 py-3 text-right font-semibold">Status</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -462,16 +466,17 @@ export function ExamsModule({ onOpenGradeSettings, onNotice }: ExamsModuleProps)
                         key={`${row.studentId}-${row.subject}`}
                         className="border-b border-[var(--color-border-subtle)] last:border-b-0"
                       >
-                        <td className="px-3 py-2.5">
+                        <td className="px-2.5 py-2.5">
                           <p className="font-semibold text-[var(--color-ink)]">{row.studentName}</p>
-                          <p className="text-[10px] text-[var(--color-muted)]">ID: {row.studentId}</p>
+                          <p className="text-[10px] text-[var(--color-muted)]">
+                            {row.subject} · ID {row.studentId}
+                          </p>
                         </td>
-                        <td className="px-3 py-2.5 text-[var(--color-body)]">{row.subject}</td>
                         {schema.map((col, cIdx) => {
                           const val = resolveComponentScore(row.scores, row, col, cIdx, schema.length)
                           const isLocked = row.lockStatus === 'locked'
                           return (
-                            <td key={col.id} className="px-3 py-2.5">
+                            <td key={col.id} className="px-2 py-2.5">
                               <input
                                 type="number"
                                 min={0}
@@ -488,12 +493,12 @@ export function ExamsModule({ onOpenGradeSettings, onNotice }: ExamsModuleProps)
                                     Number(e.target.value)
                                   )
                                 }
-                                className="h-7 w-14 rounded border border-[var(--color-border)] px-2 text-xs disabled:bg-[var(--color-surface-muted)] disabled:text-[var(--color-muted)]"
+                                className="h-7 w-12 rounded border border-[var(--color-border)] px-1.5 text-xs disabled:bg-[var(--color-surface-muted)] disabled:text-[var(--color-muted)]"
                               />
                             </td>
                           )
                         })}
-                        <td className="px-3 py-2.5">
+                        <td className="px-2 py-2.5">
                           <input
                             type="checkbox"
                             checked={row.absent}
@@ -502,30 +507,34 @@ export function ExamsModule({ onOpenGradeSettings, onNotice }: ExamsModuleProps)
                             className="h-4 w-4 accent-[var(--color-danger)]"
                           />
                         </td>
-                        <td className="px-3 py-2.5 font-bold text-[var(--color-ink)]">
-                          {row.absent ? 'ABS' : total}
+                        <td className="px-2 py-2.5 tabular-nums">
+                          <span className="font-bold text-[var(--color-ink)]">
+                            {row.absent ? 'ABS' : `${total}%`}
+                          </span>{' '}
+                          <span
+                            className={cn(
+                              'font-bold',
+                              !evalRes.passed
+                                ? 'text-[var(--color-danger)]'
+                                : 'text-[var(--color-accent)]'
+                            )}
+                          >
+                            {evalRes.grade}
+                          </span>
+                          <p className="text-[10px] text-[var(--color-muted)]">
+                            {gradingPlugin.pointsLabel} {evalRes.points}
+                          </p>
                         </td>
-                        <td
-                          className={cn(
-                            'px-3 py-2.5 font-bold',
-                            !evalRes.passed
-                              ? 'text-[var(--color-danger)]'
-                              : 'text-[var(--color-accent)]'
-                          )}
-                        >
-                          {evalRes.grade}
-                        </td>
-                        <td className="px-3 py-2.5 text-[var(--color-body)]">{evalRes.points}</td>
-                        <td className="px-3 py-2.5">
+                        <td className="hidden px-2 py-2.5 xl:table-cell">
                           <input
                             type="text"
                             value={row.remark}
                             onChange={(e) => updateRemark(index, e.target.value)}
                             placeholder="Add remark..."
-                            className="h-7 w-32 rounded border border-[var(--color-border)] px-2 text-[11px]"
+                            className="h-7 w-24 rounded border border-[var(--color-border)] px-2 text-[11px]"
                           />
                         </td>
-                        <td className="px-3 py-2.5 text-right">
+                        <td className="px-2.5 py-2.5 text-right">
                           {(() => {
                             const stage = row.lockStatus ?? (row.moderated ? 'moderated' : 'draft')
                             return (
@@ -568,11 +577,13 @@ export function ExamsModule({ onOpenGradeSettings, onNotice }: ExamsModuleProps)
                 </tbody>
               </table>
             </div>
-          </TabsContent>
+          </SurfaceCard>
+        </TabsContent>
 
-          <TabsContent value="schedule">
-            <div className="overflow-x-auto rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
-              <table className="w-full min-w-[600px] border-collapse text-left text-xs">
+        <TabsContent value="schedule" className="mt-4">
+          <SurfaceCard as="section">
+            <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
+              <table className="w-full border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]">
                     <th className="px-4 py-3 font-semibold">Exam</th>
@@ -602,9 +613,11 @@ export function ExamsModule({ onOpenGradeSettings, onNotice }: ExamsModuleProps)
                 </tbody>
               </table>
             </div>
-          </TabsContent>
+          </SurfaceCard>
+        </TabsContent>
 
-          <TabsContent value="report-cards">
+        <TabsContent value="report-cards" className="mt-4">
+          <SurfaceCard as="section">
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <select
@@ -678,9 +691,11 @@ export function ExamsModule({ onOpenGradeSettings, onNotice }: ExamsModuleProps)
                 </div>
               </div>
             </div>
-          </TabsContent>
+          </SurfaceCard>
+        </TabsContent>
 
-          <TabsContent value="grading">
+        <TabsContent value="grading" className="mt-4">
+          <SurfaceCard as="section">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
               <p className="text-[var(--color-muted)]">{gradingPlugin.description}</p>
               {onOpenGradeSettings && (
@@ -762,9 +777,9 @@ export function ExamsModule({ onOpenGradeSettings, onNotice }: ExamsModuleProps)
                 ))}
               </div>
             </div>
-          </TabsContent>
-        </Tabs>
-      </section>
+          </SurfaceCard>
+        </TabsContent>
+      </Tabs>
 
       <Dialog open={amendIndex !== null} onOpenChange={(o) => !o && setAmendIndex(null)}>
         <DialogContent>
