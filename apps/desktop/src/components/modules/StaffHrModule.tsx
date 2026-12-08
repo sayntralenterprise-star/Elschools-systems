@@ -25,6 +25,7 @@ import {
   UsersRound,
   X,
 } from 'lucide-react'
+import { StudentAvatar } from '@/components/Avatars'
 import {
   InstitutionalIdCardDrawer,
   type IdCardPersonData,
@@ -277,6 +278,7 @@ export function StaffHrModule({
   const [baseSalary, setBaseSalary] = useState(3400)
   const [allowances, setAllowances] = useState(250)
   const [performanceRating, setPerformanceRating] = useState('Meets Expectations')
+  const [staffPhotoUrl, setStaffPhotoUrl] = useState('')
   const [signatureUrl, setSignatureUrl] = useState('')
 
   // Leave Request Create Dialog state
@@ -308,6 +310,7 @@ export function StaffHrModule({
     setBaseSalary(3200)
     setAllowances(200)
     setPerformanceRating('Onboarding')
+    setStaffPhotoUrl('')
     setSignatureUrl('')
     setStaffDialogOpen(true)
   }
@@ -329,6 +332,7 @@ export function StaffHrModule({
     setBaseSalary(member.baseSalary)
     setAllowances(member.allowances)
     setPerformanceRating(member.performanceRating)
+    setStaffPhotoUrl(member.photoUrl ?? '')
     setSignatureUrl(member.signatureUrl ?? '')
     setStaffDialogOpen(true)
   }
@@ -367,6 +371,7 @@ export function StaffHrModule({
       baseSalary: Math.max(0, Number(baseSalary) || 0),
       allowances: Math.max(0, Number(allowances) || 0),
       performanceRating: performanceRating.trim() || 'Meets Expectations',
+      photoUrl: staffPhotoUrl || undefined,
       signatureUrl: signatureUrl || undefined,
     }
 
@@ -574,6 +579,7 @@ export function StaffHrModule({
       primarySubtitle: `${m.role} (${cat === 'teaching' ? 'Teaching' : 'Non-Teaching'})`,
       secondarySubtitle: `${m.department} Department`,
       status: m.status,
+      photoUrl: m.photoUrl,
       phone: m.phone,
     })
   }
@@ -640,19 +646,26 @@ export function StaffHrModule({
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <SurfaceCard className="space-y-3 p-5">
               <div className="flex items-start justify-between gap-2">
-                <div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--color-accent)]">
-                    <Briefcase className="h-3 w-3" />
-                    {inferStaffCategory(profileStaff) === 'teaching'
-                      ? 'Teaching Staff'
-                      : 'Non-Teaching Staff'}
-                  </span>
-                  <h2 className="mt-2 text-base font-bold text-[var(--color-ink)]">
-                    {profileStaff.name}
-                  </h2>
-                  <p className="font-mono text-xs font-semibold text-[var(--color-accent)]">
-                    {profileStaff.employeeNo}
-                  </p>
+                <div className="flex items-start gap-3">
+                  <StudentAvatar
+                    className="h-14 w-14 shrink-0 border border-[var(--color-border)]"
+                    photoUrl={profileStaff.photoUrl}
+                    name={profileStaff.name}
+                  />
+                  <div>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--color-accent)]">
+                      <Briefcase className="h-3 w-3" />
+                      {inferStaffCategory(profileStaff) === 'teaching'
+                        ? 'Teaching Staff'
+                        : 'Non-Teaching Staff'}
+                    </span>
+                    <h2 className="mt-1.5 text-base font-bold text-[var(--color-ink)]">
+                      {profileStaff.name}
+                    </h2>
+                    <p className="font-mono text-xs font-semibold text-[var(--color-accent)]">
+                      {profileStaff.employeeNo}
+                    </p>
+                  </div>
                 </div>
                 <span
                   className={cn(
@@ -1317,20 +1330,17 @@ export function StaffHrModule({
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {staff.map((m) => {
                     const cat = inferStaffCategory(m)
-                    const initials = m.name
-                      .split(/\s+/)
-                      .slice(0, 2)
-                      .map((p) => p[0]?.toUpperCase() ?? '')
-                      .join('')
                     return (
                       <div
                         key={m.id}
                         className="flex flex-col justify-between gap-3 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] p-4 transition-colors hover:border-[var(--color-accent)]/40"
                       >
                         <div className="flex items-start gap-3">
-                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-accent-soft)] text-xs font-bold text-[var(--color-accent)]">
-                            {initials || 'ST'}
-                          </div>
+                          <StudentAvatar
+                            className="h-11 w-11 shrink-0 border border-[var(--color-border)]"
+                            photoUrl={m.photoUrl}
+                            name={m.name}
+                          />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-start justify-between gap-2">
                               <button
@@ -1477,6 +1487,7 @@ export function StaffHrModule({
       primarySubtitle: `${m.role} (${cat === 'teaching' ? 'Teaching' : 'Non-Teaching'})`,
       secondarySubtitle: `${m.department} Department`,
       status: m.status,
+      photoUrl: m.photoUrl,
       phone: m.phone,
     })
   }
@@ -1785,6 +1796,62 @@ export function StaffHrModule({
                   className="h-8 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 font-mono text-xs"
                 />
               )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] p-3">
+              <StudentAvatar
+                className="h-14 w-14 shrink-0 border border-[var(--color-border)]"
+                photoUrl={staffPhotoUrl}
+                name={staffName}
+              />
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="text-xs font-semibold text-[var(--color-ink)]">
+                  Staff Profile Picture (ID Card &amp; Directory)
+                </p>
+                <p className="text-[11px] text-[var(--color-muted)]">
+                  Import a portrait photo (PNG, JPG, or WebP, max 2 MB) for Teaching or Non-Teaching Staff IDs.
+                </p>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]">
+                    Import Photo
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="sr-only"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0]
+                        if (!file) return
+                        if (file.size > 2 * 1024 * 1024) {
+                          setStaffFeedback({
+                            type: 'error',
+                            title: 'Profile picture is too large:',
+                            details: ['Please choose an image smaller than 2 MB.'],
+                          })
+                          return
+                        }
+                        const reader = new FileReader()
+                        reader.onload = () => {
+                          if (typeof reader.result === 'string') {
+                            setStaffPhotoUrl(reader.result)
+                          }
+                        }
+                        reader.readAsDataURL(file)
+                      }}
+                    />
+                  </label>
+                  {staffPhotoUrl && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-[11px]"
+                      onClick={() => setStaffPhotoUrl('')}
+                    >
+                      Remove Photo
+                    </Button>
+                  )}
+                </div>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

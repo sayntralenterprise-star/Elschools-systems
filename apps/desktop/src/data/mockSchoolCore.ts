@@ -197,6 +197,7 @@ export interface StaffMember {
   baseSalary: number
   allowances: number
   performanceRating: string
+  photoUrl?: string
   signatureUrl?: string
 }
 
