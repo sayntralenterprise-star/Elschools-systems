@@ -6,6 +6,11 @@ import { DesktopChrome, type DesktopReminderItem } from '@/components/DesktopChr
 import { EarlyChildhoodDashboardView } from '@/components/EarlyChildhoodDashboardView'
 import { GlobalSchoolSetup } from '@/components/GlobalSchoolSetup'
 import {
+  SplashScreen,
+  WelcomeScreen,
+  WorkspaceWalkthrough,
+} from '@/components/OnboardingFlow'
+import {
   FloatingWindowFrame,
   MdiWindowFrame,
   MinimizedWindowsDock,
@@ -130,6 +135,17 @@ export function App() {
   const [minimizedWindows, setMinimizedWindows] = useState<SidebarItemId[]>([])
   const [windowMode, setWindowMode] = useState<MdiWindowMode>('maximized')
   const [showOpenWindowsBar, setShowOpenWindowsBar] = useState(true)
+  const [splashVisible, setSplashVisible] = useState<boolean>(() => {
+    try {
+      return !sessionStorage.getItem('emp_splash_seen_v1')
+    } catch {
+      return true
+    }
+  })
+  const [replayPendingWelcome, setReplayPendingWelcome] = useState(false)
+  const [welcomeOpen, setWelcomeOpen] = useState(false)
+  const [walkthroughOpen, setWalkthroughOpen] = useState(false)
+  const [launchWalkthroughAfterSetup, setLaunchWalkthroughAfterSetup] = useState(false)
   const [isFirstRunSetup, setIsFirstRunSetup] = useState<boolean>(() => {
     try {
       return !localStorage.getItem('emp_global_setup_completed_v1')
@@ -137,13 +153,7 @@ export function App() {
       return false
     }
   })
-  const [globalSetupOpen, setGlobalSetupOpen] = useState<boolean>(() => {
-    try {
-      return !localStorage.getItem('emp_global_setup_completed_v1')
-    } catch {
-      return false
-    }
-  })
+  const [globalSetupOpen, setGlobalSetupOpen] = useState(false)
   const [floatingWindows, setFloatingWindows] = useState<FloatingWindowItem[]>([])
   const [focusedFloatingId, setFocusedFloatingId] = useState<string | null>(null)
   const zCounterRef = useRef(30)
@@ -466,6 +476,51 @@ export function App() {
     }
     setIsFirstRunSetup(false)
     setGlobalSetupOpen(false)
+  }
+
+  const handleSplashComplete = () => {
+    try {
+      sessionStorage.setItem('emp_splash_seen_v1', '1')
+    } catch {
+      // ignore storage restrictions
+    }
+    setSplashVisible(false)
+    let welcomeSeen = false
+    try {
+      welcomeSeen = Boolean(localStorage.getItem('emp_welcome_seen_v1'))
+    } catch {
+      welcomeSeen = false
+    }
+    if (replayPendingWelcome || !welcomeSeen) {
+      setReplayPendingWelcome(false)
+      setWelcomeOpen(true)
+    }
+  }
+
+  const markWelcomeSeen = () => {
+    try {
+      localStorage.setItem('emp_welcome_seen_v1', '1')
+    } catch {
+      // ignore storage restrictions
+    }
+    setWelcomeOpen(false)
+  }
+
+  const handleStartGlobalSetupFromWelcome = () => {
+    markWelcomeSeen()
+    setLaunchWalkthroughAfterSetup(true)
+    setGlobalSetupOpen(true)
+  }
+
+  const handleStartWalkthroughFromWelcome = () => {
+    markWelcomeSeen()
+    markGlobalSetupDone()
+    setWalkthroughOpen(true)
+  }
+
+  const handleSkipWelcome = () => {
+    markWelcomeSeen()
+    markGlobalSetupDone()
   }
 
   const handleRolloverTerm = (targetPeriod: string) => {
@@ -1569,6 +1624,11 @@ export function App() {
         onCloseFloatingWindow={closeFloatingWindow}
         onCloseAllFloatingWindows={closeAllFloatingWindows}
         onOpenGlobalSetup={() => setGlobalSetupOpen(true)}
+        onReplayWelcome={() => {
+          setReplayPendingWelcome(true)
+          setSplashVisible(true)
+        }}
+        onStartWalkthrough={() => setWalkthroughOpen(true)}
         onToggleOpenWindowsBar={() => setShowOpenWindowsBar((prev) => !prev)}
         onFocusSearch={() => window.dispatchEvent(new Event('emp:focus-search'))}
         onLogout={() => {
@@ -1725,11 +1785,40 @@ export function App() {
       <GlobalSchoolSetup
         open={globalSetupOpen}
         isFirstRun={isFirstRunSetup}
-        onClose={markGlobalSetupDone}
+        onClose={() => {
+          setLaunchWalkthroughAfterSetup(false)
+          markGlobalSetupDone()
+        }}
         onComplete={(summary) => {
+          const shouldWalk = launchWalkthroughAfterSetup
+          setLaunchWalkthroughAfterSetup(false)
           markGlobalSetupDone()
           showNotice(summary)
+          if (shouldWalk) {
+            setWalkthroughOpen(true)
+          }
         }}
+      />
+
+      {splashVisible && <SplashScreen onComplete={handleSplashComplete} />}
+
+      {welcomeOpen && !splashVisible && (
+        <WelcomeScreen
+          onStartGlobalSetup={handleStartGlobalSetupFromWelcome}
+          onStartWalkthrough={handleStartWalkthroughFromWelcome}
+          onSkipToWorkspace={handleSkipWelcome}
+        />
+      )}
+
+      <WorkspaceWalkthrough
+        open={walkthroughOpen}
+        onNavigate={(navId) => navigateTo(navId)}
+        onFinish={() => {
+          setWalkthroughOpen(false)
+          navigateTo('dashboard')
+          showNotice('Walkthrough complete — welcome to EduManage Pro!')
+        }}
+        onClose={() => setWalkthroughOpen(false)}
       />
 
       {statusMessage && (

@@ -85,6 +85,8 @@ interface DesktopChromeProps {
   onCloseFloatingWindow?: (id: string) => void
   onCloseAllFloatingWindows?: () => void
   onOpenGlobalSetup?: () => void
+  onReplayWelcome?: () => void
+  onStartWalkthrough?: () => void
   onToggleOpenWindowsBar: () => void
   onFocusSearch: () => void
   onLogout: () => void
@@ -194,6 +196,8 @@ export function DesktopChrome({
   onCloseFloatingWindow,
   onCloseAllFloatingWindows,
   onOpenGlobalSetup,
+  onReplayWelcome,
+  onStartWalkthrough,
   onToggleOpenWindowsBar,
   onFocusSearch,
   onLogout,
@@ -968,6 +972,21 @@ export function DesktopChrome({
         items: [
           {
             kind: 'action',
+            id: 'help-welcome',
+            label: 'Welcome & Splash Screen',
+            disabled: !onReplayWelcome,
+            onSelect: closeAnd(() => onReplayWelcome?.()),
+          },
+          {
+            kind: 'action',
+            id: 'help-walkthrough',
+            label: 'Interactive Walkthrough',
+            disabled: !onStartWalkthrough,
+            onSelect: closeAnd(() => onStartWalkthrough?.()),
+          },
+          { kind: 'separator', id: 'sep-help-0' },
+          {
+            kind: 'action',
             id: 'help-shortcuts',
             label: 'Keyboard Shortcuts...',
             onSelect: closeAnd(() => setShortcutsOpen(true)),
@@ -1015,8 +1034,10 @@ export function DesktopChrome({
     onNotice,
     onOpenFloatingModuleWindow,
     onOpenGlobalSetup,
+    onReplayWelcome,
     onRestoreAllMinimized,
     onSetWindowMode,
+    onStartWalkthrough,
     onToggleOpenWindowsBar,
     openWindows,
     school,
