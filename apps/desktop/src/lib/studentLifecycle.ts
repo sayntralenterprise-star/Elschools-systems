@@ -63,6 +63,7 @@ export interface EnrollmentPolicy {
   maxFeeBalanceAllowed: number
   allowMultipleActivePeriods: boolean
   allowManualOverride: boolean
+  autoRolloverOnNewTerm?: boolean
   enrollmentTypes: string[]
 }
 
@@ -146,6 +147,7 @@ export function getDefaultPoliciesForInstitution(institutionType: string): {
     maxFeeBalanceAllowed: 500,
     allowMultipleActivePeriods: false,
     allowManualOverride: true,
+    autoRolloverOnNewTerm: true,
     enrollmentTypes: ['Day', 'Boarding'],
   }
 
@@ -527,5 +529,135 @@ export function evaluateEnrollmentEligibility(
     blockers,
     warnings,
     canOverride: !eligible && policy.allowManualOverride && !alreadyInTarget,
+  }
+}
+
+export interface RolloverStudentInput {
+  id: string
+  status: string
+  classLevel: string
+  stream: string
+  department: string
+  feeBalance: number
+}
+
+export interface RolloverCourseInput {
+  code: string
+  department: string
+  classes: string[]
+  requirement?: 'Core' | 'Elective'
+}
+
+export interface TermRolloverResult {
+  updatedEnrollments: EnrollmentRecord[]
+  enrolledCount: number
+  skippedUnavailable: number
+  alreadyEnrolledCount: number
+}
+
+/**
+ * Automatically rolls active/available learners forward into a target term/period,
+ * carrying forward consistent Core subjects (Primary/EC) or Core + prior Electives (Secondary/HE).
+ */
+export function rolloverEnrollmentsToPeriod(params: {
+  students: RolloverStudentInput[]
+  courses: RolloverCourseInput[]
+  existingEnrollments: EnrollmentRecord[]
+  targetPeriod: string
+  policy: EnrollmentPolicy
+  consistentSubjects: boolean
+  enrolledDate?: string
+}): TermRolloverResult {
+  const {
+    students,
+    courses,
+    existingEnrollments,
+    targetPeriod,
+    policy,
+    consistentSubjects,
+    enrolledDate = new Date().toISOString().slice(0, 10),
+  } = params
+
+  let nextEnrollments = [...existingEnrollments]
+  let enrolledCount = 0
+  let skippedUnavailable = 0
+  let alreadyEnrolledCount = 0
+
+  for (const student of students) {
+    if (student.status !== 'Active') {
+      skippedUnavailable += 1
+      continue
+    }
+
+    const studentRecords = nextEnrollments.filter((e) => e.studentId === student.id)
+    const alreadyInTarget = studentRecords.some(
+      (e) =>
+        e.period === targetPeriod &&
+        (e.status === 'Enrolled' || e.status === 'Pending Approval')
+    )
+    if (alreadyInTarget) {
+      alreadyEnrolledCount += 1
+      continue
+    }
+
+    const latestPrior = studentRecords.find((e) => e.status === 'Enrolled') ?? studentRecords[0]
+    const priorCourses = latestPrior?.enrolledCourses ?? []
+
+    const classCoreCodes = courses
+      .filter(
+        (c) =>
+          (c.requirement ?? 'Core') === 'Core' &&
+          (c.classes.length === 0 ||
+            c.classes.includes(student.classLevel) ||
+            c.department.toLowerCase() === student.department.toLowerCase())
+      )
+      .map((c) => c.code)
+
+    const resolvedCourses = consistentSubjects
+      ? Array.from(new Set([...classCoreCodes, ...priorCourses]))
+      : Array.from(
+          new Set([
+            ...classCoreCodes,
+            ...priorCourses.filter((code) => {
+              const found = courses.find((c) => c.code === code)
+              return !found || found.requirement === 'Elective' || classCoreCodes.includes(code)
+            }),
+          ])
+        )
+
+    if (!policy.allowMultipleActivePeriods) {
+      nextEnrollments = nextEnrollments.map((e) =>
+        e.studentId === student.id && e.status === 'Enrolled'
+          ? { ...e, status: 'Completed' }
+          : e
+      )
+    }
+
+    const newRecord: EnrollmentRecord = {
+      id: `ENR-${Date.now().toString().slice(-4)}-${student.id}-${enrolledCount + 1}`,
+      studentId: student.id,
+      period: targetPeriod,
+      classLevel: student.classLevel,
+      stream: student.stream,
+      department: student.department,
+      enrollmentType:
+        latestPrior?.enrollmentType || policy.enrollmentTypes[0] || 'Day',
+      enrolledCourses: resolvedCourses,
+      status:
+        policy.mode === 'self_service_approval' ? 'Pending Approval' : 'Enrolled',
+      enrolledDate,
+      policyCadence: policy.cadence,
+      notes: 'Auto-enrolled on term rollover',
+    }
+
+    nextEnrollments = [newRecord, ...nextEnrollments]
+    enrolledCount += 1
+  }
+
+  return {
+    updatedEnrollments: nextEnrollments,
+    enrolledCount,
+    skippedUnavailable,
+    alreadyEnrolledCount,
   }
 }

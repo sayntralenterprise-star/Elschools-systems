@@ -84,6 +84,7 @@ interface DesktopChromeProps {
   onFocusFloatingWindow?: (id: string) => void
   onCloseFloatingWindow?: (id: string) => void
   onCloseAllFloatingWindows?: () => void
+  onOpenGlobalSetup?: () => void
   onToggleOpenWindowsBar: () => void
   onFocusSearch: () => void
   onLogout: () => void
@@ -192,6 +193,7 @@ export function DesktopChrome({
   onFocusFloatingWindow,
   onCloseFloatingWindow,
   onCloseAllFloatingWindows,
+  onOpenGlobalSetup,
   onToggleOpenWindowsBar,
   onFocusSearch,
   onLogout,
@@ -563,6 +565,16 @@ export function DesktopChrome({
             checked: activeNav === 'my-institution',
             onSelect: closeAnd(() => onNavigate('my-institution')),
           },
+          ...(onOpenGlobalSetup
+            ? [
+                {
+                  kind: 'action' as const,
+                  id: 'inst-global-setup',
+                  label: 'Global School Setup...',
+                  onSelect: closeAnd(onOpenGlobalSetup),
+                },
+              ]
+            : []),
           { kind: 'separator', id: 'sep-inst-1' },
           {
             kind: 'action',
@@ -1002,6 +1014,7 @@ export function DesktopChrome({
     onNavigate,
     onNotice,
     onOpenFloatingModuleWindow,
+    onOpenGlobalSetup,
     onRestoreAllMinimized,
     onSetWindowMode,
     onToggleOpenWindowsBar,

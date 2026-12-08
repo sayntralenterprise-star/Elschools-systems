@@ -4,6 +4,7 @@ import { LoginScreen, SetupWizardView } from '@/components/AuthScreens'
 import { CreateAttendanceModal } from '@/components/CreateAttendanceModal'
 import { DesktopChrome, type DesktopReminderItem } from '@/components/DesktopChrome'
 import { EarlyChildhoodDashboardView } from '@/components/EarlyChildhoodDashboardView'
+import { GlobalSchoolSetup } from '@/components/GlobalSchoolSetup'
 import {
   FloatingWindowFrame,
   MdiWindowFrame,
@@ -93,6 +94,7 @@ import {
 import {
   evaluateEnrollmentEligibility,
   generateStudentId,
+  rolloverEnrollmentsToPeriod,
   type CreateEnrollmentInput,
 } from '@/lib/studentLifecycle'
 import { empBridge, isTauriRuntime } from '@/services/empBridge'
@@ -128,6 +130,20 @@ export function App() {
   const [minimizedWindows, setMinimizedWindows] = useState<SidebarItemId[]>([])
   const [windowMode, setWindowMode] = useState<MdiWindowMode>('maximized')
   const [showOpenWindowsBar, setShowOpenWindowsBar] = useState(true)
+  const [isFirstRunSetup, setIsFirstRunSetup] = useState<boolean>(() => {
+    try {
+      return !localStorage.getItem('emp_global_setup_completed_v1')
+    } catch {
+      return false
+    }
+  })
+  const [globalSetupOpen, setGlobalSetupOpen] = useState<boolean>(() => {
+    try {
+      return !localStorage.getItem('emp_global_setup_completed_v1')
+    } catch {
+      return false
+    }
+  })
   const [floatingWindows, setFloatingWindows] = useState<FloatingWindowItem[]>([])
   const [focusedFloatingId, setFocusedFloatingId] = useState<string | null>(null)
   const zCounterRef = useRef(30)
@@ -440,6 +456,41 @@ export function App() {
       setStatusMessage('')
       noticeTimerRef.current = null
     }, 4500)
+  }
+
+  const markGlobalSetupDone = () => {
+    try {
+      localStorage.setItem('emp_global_setup_completed_v1', '1')
+    } catch {
+      // ignore storage restrictions
+    }
+    setIsFirstRunSetup(false)
+    setGlobalSetupOpen(false)
+  }
+
+  const handleRolloverTerm = (targetPeriod: string) => {
+    const consistentSubjects =
+      school.editionScope === 'primary' ||
+      school.editionScope === 'early_childhood' ||
+      school.activeLevelFilter === 'primary' ||
+      school.activeLevelFilter === 'early_childhood'
+
+    const res = rolloverEnrollmentsToPeriod({
+      students,
+      courses,
+      existingEnrollments: enrollments,
+      targetPeriod,
+      policy: school.enrollmentPolicy,
+      consistentSubjects,
+    })
+
+    setEnrollments(res.updatedEnrollments)
+    updateSchool({ currentSession: targetPeriod })
+    showNotice(
+      `Enrolled ${res.enrolledCount} active ${terms.learnerPlural.toLowerCase()} into ${targetPeriod}${
+        res.skippedUnavailable > 0 ? ` (${res.skippedUnavailable} skipped: unavailable)` : ''
+      }${res.alreadyEnrolledCount > 0 ? ` · ${res.alreadyEnrolledCount} already enrolled` : ''}.`
+    )
   }
 
   const focusFloatingWindow = (id: string) => {
@@ -1254,6 +1305,7 @@ export function App() {
             onChangeMarks={setMarks}
             initialSubject={gradingSubject}
             onSaveStudentCourseEnrollment={handleSaveStudentCourseEnrollment}
+            onRolloverTerm={handleRolloverTerm}
             onPromoteStudent={(id, nextClass) => handlePromoteStudent(id, nextClass)}
             onOpenGradeSettings={() => navigateTo('website-setting', { settingsTab: 'academic' })}
             onNavigateHome={() => setActiveNav('dashboard')}
@@ -1516,6 +1568,7 @@ export function App() {
         onFocusFloatingWindow={focusFloatingWindow}
         onCloseFloatingWindow={closeFloatingWindow}
         onCloseAllFloatingWindows={closeAllFloatingWindows}
+        onOpenGlobalSetup={() => setGlobalSetupOpen(true)}
         onToggleOpenWindowsBar={() => setShowOpenWindowsBar((prev) => !prev)}
         onFocusSearch={() => window.dispatchEvent(new Event('emp:focus-search'))}
         onLogout={() => {
@@ -1667,6 +1720,16 @@ export function App() {
         defaultYear={activePeriod.year}
         defaultMonth={activePeriod.month}
         onSave={handleSaveEntry}
+      />
+
+      <GlobalSchoolSetup
+        open={globalSetupOpen}
+        isFirstRun={isFirstRunSetup}
+        onClose={markGlobalSetupDone}
+        onComplete={(summary) => {
+          markGlobalSetupDone()
+          showNotice(summary)
+        }}
       />
 
       {statusMessage && (

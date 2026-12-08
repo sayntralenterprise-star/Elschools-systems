@@ -1455,6 +1455,21 @@ export function SettingsModule({
                   <label className="flex items-center gap-2">
                     <input
                       type="checkbox"
+                      checked={school.enrollmentPolicy.autoRolloverOnNewTerm ?? true}
+                      onChange={(e) =>
+                        updateSchool({
+                          enrollmentPolicy: {
+                            ...school.enrollmentPolicy,
+                            autoRolloverOnNewTerm: e.target.checked,
+                          },
+                        })
+                      }
+                    />
+                    Automatically re-enroll active students on new term rollover (carries forward Core &amp; consistent subjects)
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
                       checked={school.enrollmentPolicy.allowManualOverride}
                       onChange={(e) =>
                         updateSchool({

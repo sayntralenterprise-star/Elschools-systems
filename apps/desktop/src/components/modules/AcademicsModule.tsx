@@ -31,6 +31,7 @@ import {
   type ManagedStudent,
   type SubjectCourse,
 } from '@/data/mockSchoolCore'
+import { cn } from '@/lib/utils'
 
 interface AcademicsModuleProps {
   students: ManagedStudent[]
@@ -64,6 +65,8 @@ export function AcademicsModule({
   )
   const [newCourseCredits, setNewCourseCredits] = useState(3)
   const [newCourseTeacher, setNewCourseTeacher] = useState('')
+  const [newCourseRequirement, setNewCourseRequirement] = useState<'Core' | 'Elective'>('Core')
+  const [courseTypeFilter, setCourseTypeFilter] = useState<'ALL' | 'Core' | 'Elective'>('ALL')
 
   // Class / Stream Create & Edit Dialog
   const [classDialogOpen, setClassDialogOpen] = useState(false)
@@ -84,6 +87,7 @@ export function AcademicsModule({
   const [editCourseCredits, setEditCourseCredits] = useState(3)
   const [editCourseTeacher, setEditCourseTeacher] = useState('')
   const [editCourseClasses, setEditCourseClasses] = useState('')
+  const [editCourseRequirement, setEditCourseRequirement] = useState<'Core' | 'Elective'>('Core')
 
   // Calendar Event Create / Edit Dialog
   const [eventDialogOpen, setEventDialogOpen] = useState(false)
@@ -103,8 +107,9 @@ export function AcademicsModule({
       credits: Math.max(1, Number(newCourseCredits) || 3),
       assignedTeacher: newCourseTeacher.trim() || school.adminName,
       classes: school.classLevels.slice(0, 2),
+      requirement: newCourseRequirement,
     })
-    onNotice(`Added ${newCode.trim().toUpperCase()} · ${newCourseName.trim()} to course catalog.`)
+    onNotice(`Added ${newCode.trim().toUpperCase()} · ${newCourseName.trim()} (${newCourseRequirement}) to course catalog.`)
     setNewCode('')
     setNewCourseName('')
     setNewCourseTeacher('')
@@ -162,6 +167,7 @@ export function AcademicsModule({
     setEditCourseCredits(course.credits)
     setEditCourseTeacher(course.assignedTeacher)
     setEditCourseClasses(course.classes.join(', '))
+    setEditCourseRequirement(course.requirement ?? 'Core')
     setCourseDialogOpen(true)
   }
 
@@ -181,6 +187,7 @@ export function AcademicsModule({
       credits: Math.max(1, Number(editCourseCredits) || prev.credits),
       assignedTeacher: editCourseTeacher.trim() || school.adminName,
       classes: parsedClasses.length > 0 ? parsedClasses : prev.classes,
+      requirement: editCourseRequirement,
     }))
     onNotice(`Updated ${editCourseCode.trim().toUpperCase()} · ${editCourseName.trim()}.`)
     setCourseDialogOpen(false)
@@ -381,7 +388,7 @@ export function AcademicsModule({
                 value={newCourseName}
                 onChange={(e) => setNewCourseName(e.target.value)}
                 placeholder={`${terms.unitSingular} title`}
-                className="h-8 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 text-xs sm:col-span-4"
+                className="h-8 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 text-xs sm:col-span-3"
               />
               <select
                 value={newCourseDept}
@@ -394,11 +401,20 @@ export function AcademicsModule({
                   </option>
                 ))}
               </select>
+              <select
+                aria-label="Subject type"
+                value={newCourseRequirement}
+                onChange={(e) => setNewCourseRequirement(e.target.value as 'Core' | 'Elective')}
+                className="h-8 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-xs sm:col-span-2"
+              >
+                <option value="Core">Core</option>
+                <option value="Elective">Elective</option>
+              </select>
               <input
                 value={newCourseTeacher}
                 onChange={(e) => setNewCourseTeacher(e.target.value)}
                 placeholder={`${terms.instructorSingular} name`}
-                className="h-8 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 text-xs sm:col-span-2"
+                className="h-8 rounded border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 text-xs sm:col-span-1"
               />
               <input
                 type="number"
@@ -415,11 +431,42 @@ export function AcademicsModule({
               </Button>
             </form>
 
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="inline-flex rounded-[var(--radius-sm)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] p-0.5">
+                {(['ALL', 'Core', 'Elective'] as const).map((req) => (
+                  <button
+                    key={req}
+                    type="button"
+                    onClick={() => setCourseTypeFilter(req)}
+                    className={cn(
+                      'rounded-[var(--radius-sm)] px-2.5 py-1 text-[11px] font-medium transition-colors',
+                      courseTypeFilter === req
+                        ? 'bg-[var(--color-surface)] font-semibold text-[var(--color-accent)] shadow-2xs'
+                        : 'text-[var(--color-muted)] hover:text-[var(--color-ink)]'
+                    )}
+                  >
+                    {req === 'ALL'
+                      ? `All (${courses.length})`
+                      : `${req} (${courses.filter((c) => (c.requirement ?? 'Core') === req).length})`}
+                  </button>
+                ))}
+              </div>
+              {(school.editionScope === 'primary' ||
+                school.editionScope === 'early_childhood' ||
+                school.activeLevelFilter === 'primary' ||
+                school.activeLevelFilter === 'early_childhood') && (
+                <span className="text-[11px] text-[var(--color-muted)]">
+                  Primary / Early Childhood classes share consistent Core {terms.unitPlural.toLowerCase()} across terms.
+                </span>
+              )}
+            </div>
+
             <DataTableShell>
               <DataTable>
                 <DataTableHead>
                   <DataTableTh>Code</DataTableTh>
                   <DataTableTh>{terms.unitSingular}</DataTableTh>
+                  <DataTableTh>Type</DataTableTh>
                   <DataTableTh>{terms.departmentLabel}</DataTableTh>
                   <DataTableTh>Credits</DataTableTh>
                   <DataTableTh>Allocated {terms.instructorSingular}</DataTableTh>
@@ -427,7 +474,13 @@ export function AcademicsModule({
                   <DataTableTh align="right">Actions</DataTableTh>
                 </DataTableHead>
                 <tbody>
-                  {courses.map((sub) => {
+                  {courses
+                    .filter(
+                      (sub) =>
+                        courseTypeFilter === 'ALL' || (sub.requirement ?? 'Core') === courseTypeFilter
+                    )
+                    .map((sub) => {
+                    const req = sub.requirement ?? 'Core'
                     const rowActions: RowActionItem[] = [
                       ...(onUpdateCourse
                         ? [
@@ -475,6 +528,18 @@ export function AcademicsModule({
                             {sub.name}
                           </span>
                         </td>
+                        <td className="px-3 py-3">
+                          <span
+                            className={cn(
+                              'rounded-full px-2 py-0.5 text-[10px] font-semibold',
+                              req === 'Core'
+                                ? 'bg-[#DCFCE7] text-[#15803D]'
+                                : 'bg-[#FEF3C7] text-[#B45309]'
+                            )}
+                          >
+                            {req}
+                          </span>
+                        </td>
                         <td className="px-3 py-3 text-[var(--color-body)]">{sub.department}</td>
                         <td className="px-3 py-3 text-[var(--color-body)]">{sub.credits}</td>
                         <td className="px-3 py-3 text-[var(--color-body)]">{sub.assignedTeacher}</td>
@@ -488,10 +553,13 @@ export function AcademicsModule({
                       </DataTableRow>
                     )
                   })}
-                  {courses.length === 0 && (
+                  {courses.filter(
+                    (sub) =>
+                      courseTypeFilter === 'ALL' || (sub.requirement ?? 'Core') === courseTypeFilter
+                  ).length === 0 && (
                     <DataTableEmpty
-                      colSpan={7}
-                      message={`No ${terms.unitPlural.toLowerCase()} configured yet.`}
+                      colSpan={8}
+                      message={`No ${terms.unitPlural.toLowerCase()} configured for this filter.`}
                     />
                   )}
                 </tbody>
@@ -729,13 +797,26 @@ export function AcademicsModule({
               </div>
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-medium">Allocated {terms.instructorSingular}</label>
-              <input
-                value={editCourseTeacher}
-                onChange={(e) => setEditCourseTeacher(e.target.value)}
-                className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
-              />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium">Allocated {terms.instructorSingular}</label>
+                <input
+                  value={editCourseTeacher}
+                  onChange={(e) => setEditCourseTeacher(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Requirement Type</label>
+                <select
+                  value={editCourseRequirement}
+                  onChange={(e) => setEditCourseRequirement(e.target.value as 'Core' | 'Elective')}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                >
+                  <option value="Core">Core (Compulsory)</option>
+                  <option value="Elective">Elective (Optional)</option>
+                </select>
+              </div>
             </div>
 
             <div>

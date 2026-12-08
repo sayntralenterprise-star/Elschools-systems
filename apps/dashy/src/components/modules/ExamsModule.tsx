@@ -95,6 +95,7 @@ interface ExamsModuleProps {
     enrollmentType: string,
     overrideReason?: string
   ) => void
+  onRolloverTerm?: (targetPeriod: string) => void
   onPromoteStudent?: (id: string, nextClass: string) => void
   onOpenGradeSettings?: () => void
   onNavigateHome?: () => void
@@ -144,6 +145,7 @@ export function ExamsModule({
   onChangeMarks,
   initialSubject,
   onSaveStudentCourseEnrollment,
+  onRolloverTerm,
   onPromoteStudent,
   onOpenGradeSettings,
   onNavigateHome,
@@ -1309,6 +1311,7 @@ export function ExamsModule({
             courses={courses}
             enrollments={enrollments}
             onSaveStudentCourseEnrollment={onSaveStudentCourseEnrollment}
+            onRolloverTerm={onRolloverTerm}
             onOpenPolicySettings={onOpenGradeSettings}
             onNotice={onNotice}
           />

@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import { BookOpen, CheckCircle2, Pencil, Search, Settings2, ShieldAlert } from 'lucide-react'
+import { BookOpen, CheckCircle2, Pencil, RefreshCw, Search, Settings2, ShieldAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DataTable,
@@ -24,6 +24,7 @@ import type { ManagedStudent, SubjectCourse } from '@/data/mockSchoolCore'
 import { exportDocument, type ExportFormat } from '@/lib/exportEngine'
 import {
   evaluateEnrollmentEligibility,
+  getEnrollmentPeriods,
   type EnrollmentRecord,
 } from '@/lib/studentLifecycle'
 import { cn } from '@/lib/utils'
@@ -38,6 +39,7 @@ interface SubjectEnrollmentPanelProps {
     enrollmentType: string,
     overrideReason?: string
   ) => void
+  onRolloverTerm?: (targetPeriod: string) => void
   onOpenPolicySettings?: () => void
   onNotice: (message: string) => void
 }
@@ -49,6 +51,7 @@ export function SubjectEnrollmentPanel({
   courses,
   enrollments,
   onSaveStudentCourseEnrollment,
+  onRolloverTerm,
   onOpenPolicySettings,
   onNotice,
 }: SubjectEnrollmentPanelProps) {
@@ -66,6 +69,21 @@ export function SubjectEnrollmentPanel({
     policy.enrollmentTypes[0] ?? 'Day'
   )
   const [overrideReason, setOverrideReason] = useState('')
+
+  const periodOptions = useMemo(
+    () =>
+      getEnrollmentPeriods(
+        policy,
+        school.sessionType,
+        school.currentSession,
+        school.erpTaxonomy
+      ),
+    [policy, school.sessionType, school.currentSession, school.erpTaxonomy]
+  )
+  const suggestedNextPeriod =
+    periodOptions.find((p) => p !== school.currentSession) ?? periodOptions[0] ?? school.currentSession
+  const [rolloverOpen, setRolloverOpen] = useState(false)
+  const [rolloverTargetPeriod, setRolloverTargetPeriod] = useState(suggestedNextPeriod)
 
   const activeStudents = useMemo(
     () => students.filter((s) => s.status === 'Active'),
@@ -238,12 +256,28 @@ export function SubjectEnrollmentPanel({
           )}
         </div>
 
-        {onOpenPolicySettings && (
-          <Button type="button" size="sm" variant="outline" onClick={onOpenPolicySettings}>
-            <Settings2 className="h-3.5 w-3.5" />
-            Policy Settings
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {onRolloverTerm && (
+            <Button
+              type="button"
+              size="sm"
+              variant="primary"
+              onClick={() => {
+                setRolloverTargetPeriod(suggestedNextPeriod)
+                setRolloverOpen(true)
+              }}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Auto-Enroll Next Term
+            </Button>
+          )}
+          {onOpenPolicySettings && (
+            <Button type="button" size="sm" variant="outline" onClick={onOpenPolicySettings}>
+              <Settings2 className="h-3.5 w-3.5" />
+              Policy Settings
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Filter & Export Toolbar */}
@@ -424,15 +458,36 @@ export function SubjectEnrollmentPanel({
                 <span className="text-xs font-medium text-[var(--color-muted)]">
                   Selected: {selectedCodes.length} {terms.unitPlural.toLowerCase()}
                 </span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setSelectedCodes(getRecommendedCourseCodes(editingStudent))}
-                >
-                  <BookOpen className="h-3.5 w-3.5" />
-                  Auto-Assign Class Policy Units
-                </Button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const coreCodes = courses
+                        .filter(
+                          (c) =>
+                            (c.requirement ?? 'Core') === 'Core' &&
+                            (c.classes.length === 0 ||
+                              c.classes.includes(editingStudent.classLevel) ||
+                              c.department.toLowerCase() === editingStudent.department.toLowerCase())
+                        )
+                        .map((c) => c.code)
+                      setSelectedCodes((prev) => Array.from(new Set([...prev, ...coreCodes])))
+                    }}
+                  >
+                    Select All Core
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setSelectedCodes(getRecommendedCourseCodes(editingStudent))}
+                  >
+                    <BookOpen className="h-3.5 w-3.5" />
+                    Auto-Assign Class Policy Units
+                  </Button>
+                </div>
               </div>
 
               <div className="max-h-56 space-y-1.5 overflow-y-auto rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] p-2.5">
@@ -473,11 +528,23 @@ export function SubjectEnrollmentPanel({
                           </span>
                         </span>
                       </span>
-                      {recommended && (
-                        <span className="rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-semibold text-[#15803D]">
-                          Recommended
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <span
+                          className={cn(
+                            'rounded-full px-2 py-0.5 text-[10px] font-semibold',
+                            (course.requirement ?? 'Core') === 'Core'
+                              ? 'bg-[#DBEAFE] text-[#1D4ED8]'
+                              : 'bg-[#FEF3C7] text-[#B45309]'
+                          )}
+                        >
+                          {course.requirement ?? 'Core'}
                         </span>
-                      )}
+                        {recommended && (
+                          <span className="rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-semibold text-[#15803D]">
+                            Recommended
+                          </span>
+                        )}
+                      </div>
                     </label>
                   )
                 })}
@@ -533,6 +600,56 @@ export function SubjectEnrollmentPanel({
               </div>
             </form>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Auto-Enroll Next Term / Rollover Dialog */}
+      <Dialog open={rolloverOpen} onOpenChange={setRolloverOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Auto-Enroll Active {terms.learnerPlural}</DialogTitle>
+            <DialogDescription>
+              Automatically carry forward active/available {terms.learnerPlural.toLowerCase()} into the next study period. Unavailable or inactive records are skipped automatically.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!rolloverTargetPeriod || !onRolloverTerm) return
+              onRolloverTerm(rolloverTargetPeriod)
+              setRolloverOpen(false)
+            }}
+            className="space-y-3 text-xs"
+          >
+            <div>
+              <label className="mb-1 block font-semibold">Target Period of Study</label>
+              <select
+                value={rolloverTargetPeriod}
+                onChange={(e) => setRolloverTargetPeriod(e.target.value)}
+                className="h-9 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3"
+              >
+                {periodOptions.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] p-3 text-[11px] text-[var(--color-muted)]">
+              Ready to enroll <strong>{activeStudents.length}</strong> active{' '}
+              {terms.learnerPlural.toLowerCase()} (carries forward Core &amp; consistent{' '}
+              {terms.unitPlural.toLowerCase()}).
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => setRolloverOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" variant="primary">
+                <RefreshCw className="h-3.5 w-3.5" />
+                Run Auto-Enrollment
+              </Button>
+            </div>
+          </form>
         </DialogContent>
       </Dialog>
     </SurfaceCard>

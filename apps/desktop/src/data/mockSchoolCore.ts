@@ -104,6 +104,7 @@ export interface SubjectCourse {
   credits: number
   assignedTeacher: string
   classes: string[]
+  requirement?: 'Core' | 'Elective'
 }
 
 export interface AcademicCalendarEvent {
@@ -463,11 +464,11 @@ export const INITIAL_CLASSES: AcademicClass[] = [
 ]
 
 export const INITIAL_SUBJECTS: SubjectCourse[] = [
-  { code: 'PHY-301', name: 'Physics', department: 'Science', credits: 4, assignedTeacher: 'Dr. Alan Grant', classes: ['Grade 11', 'Grade 12'] },
-  { code: 'CHM-302', name: 'Chemistry', department: 'Science', credits: 4, assignedTeacher: 'Prof. Marie Reid', classes: ['Grade 11', 'Grade 12'] },
-  { code: 'BIO-304', name: 'Biology', department: 'Science', credits: 4, assignedTeacher: 'Ms. Hannah Patel', classes: ['Grade 10', 'Grade 11'] },
-  { code: 'MTH-305', name: 'Calculus & Statistics', department: 'Science', credits: 4, assignedTeacher: 'Mr. David Park', classes: ['Grade 11', 'Grade 12'] },
-  { code: 'ACC-201', name: 'Financial Accounting', department: 'Commerce', credits: 3, assignedTeacher: 'Mrs. Rachel Stone', classes: ['Grade 10', 'Grade 11'] },
+  { code: 'PHY-301', name: 'Physics', department: 'Science', credits: 4, assignedTeacher: 'Dr. Alan Grant', classes: ['Grade 11', 'Grade 12'], requirement: 'Core' },
+  { code: 'CHM-302', name: 'Chemistry', department: 'Science', credits: 4, assignedTeacher: 'Prof. Marie Reid', classes: ['Grade 11', 'Grade 12'], requirement: 'Core' },
+  { code: 'BIO-304', name: 'Biology', department: 'Science', credits: 4, assignedTeacher: 'Ms. Hannah Patel', classes: ['Grade 10', 'Grade 11'], requirement: 'Core' },
+  { code: 'MTH-305', name: 'Calculus & Statistics', department: 'Science', credits: 4, assignedTeacher: 'Mr. David Park', classes: ['Grade 11', 'Grade 12'], requirement: 'Core' },
+  { code: 'ACC-201', name: 'Financial Accounting', department: 'Commerce', credits: 3, assignedTeacher: 'Mrs. Rachel Stone', classes: ['Grade 10', 'Grade 11'], requirement: 'Elective' },
 ]
 
 export const ACADEMIC_CALENDAR_EVENTS: AcademicCalendarEvent[] = [

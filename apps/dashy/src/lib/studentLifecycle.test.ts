@@ -4,6 +4,7 @@ import {
   generateStudentId,
   getDefaultPoliciesForInstitution,
   getEnrollmentPeriods,
+  rolloverEnrollmentsToPeriod,
   type EnrollmentPolicy,
   type EnrollmentRecord,
   type StudentIdPolicy,
@@ -148,5 +149,45 @@ describe('studentLifecycle — Enrollment Cadence & Eligibility', () => {
     const strictRes = evaluateEnrollmentEligibility(activeStudent, '2025 - Term 2', completedHistory, strictPolicy)
     expect(strictRes.eligible).toBe(false)
     expect(strictRes.canOverride).toBe(false)
+  })
+
+  it('auto-rolls active students into next term with Core subjects and skips unavailable learners', () => {
+    const res = rolloverEnrollmentsToPeriod({
+      students: [
+        { id: '2150', status: 'Active', classLevel: 'P.6', stream: 'East', department: 'Primary', feeBalance: 0 },
+        { id: '2151', status: 'Transferred', classLevel: 'P.6', stream: 'East', department: 'Primary', feeBalance: 0 },
+      ],
+      courses: [
+        { code: 'ENG', department: 'Primary', classes: ['P.6'], requirement: 'Core' },
+        { code: 'MTH', department: 'Primary', classes: ['P.6'], requirement: 'Core' },
+        { code: 'FRE', department: 'Primary', classes: ['P.6'], requirement: 'Elective' },
+      ],
+      existingEnrollments: [
+        {
+          id: 'ENR-OLD',
+          studentId: '2150',
+          period: '2025 - Term 1',
+          classLevel: 'P.6',
+          stream: 'East',
+          department: 'Primary',
+          enrollmentType: 'Day',
+          enrolledCourses: ['ENG', 'FRE'],
+          status: 'Enrolled',
+          enrolledDate: '2025-02-01',
+          policyCadence: 'termly',
+        },
+      ],
+      targetPeriod: '2025 - Term 2',
+      policy: defaultPolicy,
+      consistentSubjects: true,
+    })
+
+    expect(res.enrolledCount).toBe(1)
+    expect(res.skippedUnavailable).toBe(1)
+    const term2 = res.updatedEnrollments.find((e) => e.studentId === '2150' && e.period === '2025 - Term 2')
+    expect(term2?.status).toBe('Enrolled')
+    expect(term2?.enrolledCourses).toEqual(expect.arrayContaining(['ENG', 'MTH', 'FRE']))
+    const prior = res.updatedEnrollments.find((e) => e.id === 'ENR-OLD')
+    expect(prior?.status).toBe('Completed')
   })
 })
