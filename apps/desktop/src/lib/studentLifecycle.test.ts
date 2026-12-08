@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   evaluateEnrollmentEligibility,
+  generateStaffId,
   generateStudentId,
   getDefaultPoliciesForInstitution,
   getEnrollmentPeriods,
@@ -189,5 +190,11 @@ describe('studentLifecycle — Enrollment Cadence & Eligibility', () => {
     expect(term2?.enrolledCourses).toEqual(expect.arrayContaining(['ENG', 'MTH', 'FRE']))
     const prior = res.updatedEnrollments.find((e) => e.id === 'ENR-OLD')
     expect(prior?.status).toBe('Completed')
+  })
+
+  it('generates distinct Teaching and Non-Teaching staff IDs without collisions', () => {
+    const existing = ['LM-TCH-2026-001', 'LM-NTS-2026-001']
+    expect(generateStaffId('teaching', 'LM', existing, 2026)).toBe('LM-TCH-2026-002')
+    expect(generateStaffId('non_teaching', 'LM', existing, 2026)).toBe('LM-NTS-2026-002')
   })
 })

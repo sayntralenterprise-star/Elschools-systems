@@ -1352,6 +1352,7 @@ export function App() {
         admissionDate: reg.admissionDate,
         gpa: 'N/A',
         feeBalance: 0,
+        photoUrl: reg.photoUrl,
         customFields: reg.customFields,
       },
       ...prev,
@@ -1743,6 +1744,9 @@ export function App() {
         return (
           <StaffHrModule
             staff={staff}
+            courses={courses}
+            marks={marks}
+            onOpenMarksheet={(subject) => navigateTo('exam', { gradingSubject: subject })}
             onAddStaff={(member) => {
               setStaff((prev) => [...prev, member])
               void empBridge

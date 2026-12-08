@@ -48,12 +48,34 @@ export function SchoolBrandMark({
   )
 }
 
-export function StudentAvatar({ className = 'h-20 w-20' }: { className?: string }) {
+export function StudentAvatar({
+  className = 'h-20 w-20',
+  photoUrl,
+  name,
+}: {
+  className?: string
+  photoUrl?: string
+  name?: string
+}) {
+  if (photoUrl?.trim()) {
+    return (
+      <div
+        className={`flex shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-lg)] bg-[var(--color-avatar-bg)] ${className}`}
+      >
+        <img
+          src={photoUrl}
+          alt={name ? `${name} portrait` : 'Student portrait'}
+          className="h-full w-full object-cover"
+        />
+      </div>
+    )
+  }
+
   return (
     <div
       className={`flex shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-lg)] bg-[var(--color-avatar-bg)] ${className}`}
     >
-      <svg viewBox="0 0 80 80" fill="none" className="h-full w-full" role="img" aria-label="Mitchell C. Shay portrait">
+      <svg viewBox="0 0 80 80" fill="none" className="h-full w-full" role="img" aria-label={name ? `${name} portrait` : 'Student portrait'}>
         {/* Hair back */}
         <path
           d="M24 34C24 21 31 14 40 14C49 14 56 21 56 34V54H24V34Z"

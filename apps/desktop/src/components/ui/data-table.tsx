@@ -16,7 +16,7 @@ export function DataTableShell({
         className
       )}
     >
-      <div className="w-full overflow-x-auto">{children}</div>
+      <div className="w-full">{children}</div>
     </div>
   )
 }
@@ -58,7 +58,7 @@ export function DataTableTh({
     <th
       scope="col"
       className={cn(
-        'whitespace-nowrap px-3 py-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-muted)]',
+        'px-3 py-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-muted)]',
         align === 'right' && 'text-right',
         className
       )}

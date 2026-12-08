@@ -270,7 +270,7 @@ export function ReportCardDocument({
       </div>
 
       {/* 4. Formal Subjects Grading Table */}
-      <div className="overflow-x-auto px-5 py-4">
+      <div className="px-5 py-4">
         <table className="w-full border-collapse border border-[var(--color-border)] text-left text-xs">
           <thead>
             <tr className="bg-[#132944] text-white">

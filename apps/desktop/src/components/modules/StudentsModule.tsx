@@ -122,6 +122,7 @@ export interface DirectStudentRegistrationPayload {
   emergencyContactName: string
   emergencyContactPhone: string
   admissionDate: string
+  photoUrl?: string
   customStudentNumber?: string
   customFields?: Record<string, string>
   enrollImmediately: boolean
@@ -275,6 +276,7 @@ export function StudentsModule({
   const [regFeedback, setRegFeedback] = useState<FormFeedbackState | null>(null)
   const [regFieldErrors, setRegFieldErrors] = useState<Record<string, string>>({})
   const [regName, setRegName] = useState('')
+  const [regPhotoUrl, setRegPhotoUrl] = useState('')
   const [regGender, setRegGender] = useState<'Male' | 'Female'>('Female')
   const [regDob, setRegDob] = useState('2010-05-10')
   const [regClassLevel, setRegClassLevel] = useState(school.classLevels[0] ?? 'Grade 10')
@@ -517,6 +519,7 @@ export function StudentsModule({
     setRegEnrollPeriod(enrollmentPeriods[0] ?? school.currentSession)
     setRegEnrollType(school.enrollmentPolicy.enrollmentTypes[0] ?? 'Day')
     setRegCourseCodes(getSuggestedCourses(firstClass, firstDept))
+    setRegPhotoUrl('')
     setRegFeedback(null)
     setRegFieldErrors({})
     setRegisterOpen(true)
@@ -571,6 +574,7 @@ export function StudentsModule({
       emergencyContactName: regEmergencyName.trim() || regGuardianName.trim(),
       emergencyContactPhone: regEmergencyPhone.trim() || regGuardianPhone.trim(),
       admissionDate: regDate,
+      photoUrl: regPhotoUrl || undefined,
       customStudentNumber:
         regUseCustomId && regCustomId.trim() ? regCustomId.trim() : undefined,
       customFields: Object.keys(regCustomFields).length > 0 ? regCustomFields : undefined,
@@ -1111,7 +1115,7 @@ export function StudentsModule({
                             </td>
                             <td className="px-3 py-3">
                               <div className="flex items-center gap-2.5">
-                                <StudentAvatar className="h-8 w-8 shrink-0" />
+                                <StudentAvatar className="h-8 w-8 shrink-0" photoUrl={student.photoUrl} name={effName} />
                                 <div
                                   className={cn(
                                     'min-w-0 rounded px-1.5 py-0.5',
@@ -1554,7 +1558,7 @@ export function StudentsModule({
           <SurfaceCard as="section" padding="sm">
             <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
               <div className="flex items-center gap-3.5">
-                <StudentAvatar className="h-14 w-14 shrink-0" />
+                <StudentAvatar className="h-14 w-14 shrink-0" photoUrl={selected.photoUrl} name={selected.name} />
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h1 className="text-lg font-bold text-[var(--color-ink)]">{selected.name}</h1>
@@ -2203,6 +2207,62 @@ export function StudentsModule({
                   )}
                 </div>
               )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] p-3">
+              <StudentAvatar
+                className="h-16 w-16 shrink-0 border border-[var(--color-border)]"
+                photoUrl={regPhotoUrl}
+                name={regName}
+              />
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="text-xs font-semibold text-[var(--color-ink)]">
+                  {terms.learnerSingular} Profile Picture
+                </p>
+                <p className="text-[11px] text-[var(--color-muted)]">
+                  Import a passport photo (PNG, JPG, or WebP, max 2 MB) for ID cards and report cards.
+                </p>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]">
+                    Import Photo
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="sr-only"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0]
+                        if (!file) return
+                        if (file.size > 2 * 1024 * 1024) {
+                          setRegFeedback({
+                            type: 'error',
+                            title: 'Profile picture is too large:',
+                            details: ['Please choose an image smaller than 2 MB.'],
+                          })
+                          return
+                        }
+                        const reader = new FileReader()
+                        reader.onload = () => {
+                          if (typeof reader.result === 'string') {
+                            setRegPhotoUrl(reader.result)
+                          }
+                        }
+                        reader.readAsDataURL(file)
+                      }}
+                    />
+                  </label>
+                  {regPhotoUrl && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-[11px]"
+                      onClick={() => setRegPhotoUrl('')}
+                    >
+                      Remove Photo
+                    </Button>
+                  )}
+                </div>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

@@ -84,6 +84,7 @@ export interface ManagedStudent {
   admissionDate: string
   gpa: string
   feeBalance: number
+  photoUrl?: string
   customFields?: Record<string, string>
 }
 
@@ -186,6 +187,7 @@ export interface StaffMember {
   employeeNo: string
   name: string
   role: string
+  staffCategory?: 'teaching' | 'non_teaching'
   department: string
   email: string
   phone: string

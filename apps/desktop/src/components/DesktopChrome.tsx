@@ -17,6 +17,7 @@ import {
   User,
   X,
 } from 'lucide-react'
+import { SchoolBrandMark } from '@/components/Avatars'
 import type { MdiWindowMode } from '@/components/MdiWindowFrame'
 import type { NavigationOptions } from '@/components/Topbar'
 import {
@@ -1009,9 +1010,17 @@ export function DesktopChrome({
             </button>
           </div>
 
-          <p className="min-w-0 truncate px-3 text-center text-[12px] font-medium tracking-tight text-white/95">
-            {school.schoolName} - EduManage Pro: {editionTitle} ({school.currentSession})
-          </p>
+          <div className="flex min-w-0 items-center justify-center gap-2 px-3">
+            <SchoolBrandMark
+              shortCode={school.shortCode}
+              logoUrl={school.logoUrl}
+              schoolName={school.schoolName}
+              className="h-5 w-5"
+            />
+            <p className="min-w-0 truncate text-center text-[12px] font-medium tracking-tight text-white/95">
+              {school.schoolName} - EduManage Pro: {editionTitle} ({school.currentSession})
+            </p>
+          </div>
 
           <div className="flex shrink-0 items-center gap-0.5">
             <button

@@ -567,12 +567,53 @@ export function SettingsModule({
                 </div>
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-medium">Custom Logo Image URL</label>
+              <div className="space-y-2">
+                <label className="block text-xs font-medium">
+                  Official School Badge / Logo
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 text-xs font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]">
+                    Upload School Badge
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="sr-only"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0]
+                        if (!file) return
+                        if (file.size > 2 * 1024 * 1024) {
+                          onNotice('Badge image is too large. Please choose a file under 2 MB.')
+                          return
+                        }
+                        const reader = new FileReader()
+                        reader.onload = () => {
+                          if (typeof reader.result === 'string') {
+                            updateSchool({ logoUrl: reader.result })
+                            onNotice(`Updated official badge/logo for ${school.schoolName}.`)
+                          }
+                        }
+                        reader.readAsDataURL(file)
+                      }}
+                    />
+                  </label>
+                  {school.logoUrl && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        updateSchool({ logoUrl: '' })
+                        onNotice('Reset school badge to monogram crest.')
+                      }}
+                    >
+                      Remove Badge
+                    </Button>
+                  )}
+                </div>
                 <input
-                  value={school.logoUrl}
+                  value={school.logoUrl.startsWith('data:') ? '' : school.logoUrl}
                   onChange={(e) => updateSchool({ logoUrl: e.target.value })}
-                  placeholder="https://... (leave blank to use monogram crest)"
+                  placeholder="Or paste logo image URL (https://...)"
                   className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
                 />
               </div>

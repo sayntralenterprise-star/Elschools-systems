@@ -661,3 +661,25 @@ export function rolloverEnrollmentsToPeriod(params: {
     alreadyEnrolledCount,
   }
 }
+
+export type StaffIdCategory = 'teaching' | 'non_teaching'
+
+export function generateStaffId(
+  category: StaffIdCategory,
+  schoolShortCode: string,
+  existingEmployeeNos: string[],
+  year = new Date().getFullYear()
+): string {
+  const short = (schoolShortCode || 'EMP').replace(/[^a-zA-Z0-9]/g, '').toUpperCase() || 'EMP'
+  const prefix = category === 'teaching' ? 'TCH' : 'NTS'
+  const existingSet = new Set(existingEmployeeNos.map((n) => n.trim().toUpperCase()))
+
+  let seq = 1
+  while (true) {
+    const candidate = `${short}-${prefix}-${year}-${String(seq).padStart(3, '0')}`
+    if (!existingSet.has(candidate)) {
+      return candidate
+    }
+    seq += 1
+  }
+}

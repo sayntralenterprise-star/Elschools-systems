@@ -1,16 +1,30 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import {
+  ArrowLeft,
+  ArrowUpRight,
   Banknote,
+  BookOpen,
+  Briefcase,
+  CalendarDays,
   Check,
+  CheckCircle2,
+  ClipboardList,
   Clock,
+  Eye,
+  FileCheck2,
+  Mail,
   Pencil,
+  Phone,
   Plus,
+  ShieldCheck,
   Trash2,
   UserCheck,
   UsersRound,
   X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { FormFeedbackBanner, type FormFeedbackState } from '@/components/ui/form-feedback'
+import { generateStaffId, type StaffIdCategory } from '@/lib/studentLifecycle'
 import {
   DataTable,
   DataTableEmpty,
@@ -34,14 +48,141 @@ import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useSchoolConfig } from '@/context/SchoolConfigContext'
 import {
+  INITIAL_CLASSES,
   INITIAL_LEAVE_REQUESTS,
+  INITIAL_MARKS,
+  INITIAL_SUBJECTS,
+  INITIAL_TIMETABLE_SLOTS,
   type LeaveRequest,
   type StaffMember,
+  type StudentMarkRow,
+  type SubjectCourse,
 } from '@/data/mockSchoolCore'
 import { cn } from '@/lib/utils'
 
+interface StaffAssignedTask {
+  id: string
+  title: string
+  area: string
+  dueDate: string
+  priority: 'High' | 'Medium' | 'Low'
+  status: 'Pending' | 'In Progress' | 'Completed'
+}
+
+interface StaffProfileExtension {
+  roles: string[]
+  responsibilities: string[]
+  tasks: StaffAssignedTask[]
+}
+
+const STAFF_PROFILE_STORAGE_KEY = 'emp_staff_profiles_v1'
+
+function inferStaffCategory(member: StaffMember): StaffIdCategory {
+  if (member.staffCategory) return member.staffCategory
+  const r = member.role.toLowerCase()
+  if (
+    r.includes('bursar') ||
+    r.includes('admin') ||
+    r.includes('registrar') ||
+    r.includes('accountant') ||
+    r.includes('nurse') ||
+    r.includes('librarian') ||
+    r.includes('support') ||
+    r.includes('driver') ||
+    r.includes('matron') ||
+    r.includes('security') ||
+    r.includes('non-teaching')
+  ) {
+    return 'non_teaching'
+  }
+  return 'teaching'
+}
+
+function buildDefaultProfileExtension(member: StaffMember): StaffProfileExtension {
+  const category = inferStaffCategory(member)
+  if (category === 'teaching') {
+    return {
+      roles: [member.role, `${member.department} Subject Instructor`, 'Class & Assessment Moderator'],
+      responsibilities: [
+        `Deliver ${member.weeklyPeriods} weekly scheduled lessons in ${member.department}.`,
+        'Record daily class attendance and follow up on learner absences.',
+        'Enter continuous assessment marks and submit marksheets before lock deadline.',
+        'Prepare scheme of work, lesson plans, and parent consultation feedback.',
+      ],
+      tasks: [
+        {
+          id: `tsk-${member.id}-1`,
+          title: `Submit ${member.department} Term Assessment Marks`,
+          area: 'Exams & Grading',
+          dueDate: '2025-05-02',
+          priority: 'High',
+          status: 'In Progress',
+        },
+        {
+          id: `tsk-${member.id}-2`,
+          title: 'Update Weekly Attendance & Homework Logs',
+          area: 'Attendance & Homework',
+          dueDate: '2025-04-25',
+          priority: 'Medium',
+          status: 'Pending',
+        },
+      ],
+    }
+  }
+  return {
+    roles: [member.role, `${member.department} Operations`, 'Institutional Support Staff'],
+    responsibilities: [
+      `Execute daily ${member.department.toLowerCase()} operational workflows and records.`,
+      'Maintain compliance logs, receipts/inventory, and audit-ready documentation.',
+      'Coordinate with school administration and parents on service requests.',
+    ],
+    tasks: [
+      {
+        id: `tsk-${member.id}-1`,
+        title: `Complete Weekly ${member.department} Reconciliation & Report`,
+        area: member.department,
+        dueDate: '2025-04-30',
+        priority: 'High',
+        status: 'In Progress',
+      },
+      {
+        id: `tsk-${member.id}-2`,
+        title: 'Verify Departmental Records & Filing Checklist',
+        area: 'Operations',
+        dueDate: '2025-05-05',
+        priority: 'Medium',
+        status: 'Pending',
+      },
+    ],
+  }
+}
+
+interface StaffAttendanceLogEntry {
+  id: string
+  date: string
+  status: 'Present' | 'Late' | 'Absent' | 'Excused'
+  note?: string
+}
+
+const STAFF_ATTENDANCE_STORAGE_KEY = 'emp_staff_attendance_v1'
+
+function buildDefaultStaffAttendance(member: StaffMember): StaffAttendanceLogEntry[] {
+  const baseStatus: StaffAttendanceLogEntry['status'] =
+    member.status === 'On Leave' ? 'Excused' : 'Present'
+  return [
+    { id: `att-${member.id}-1`, date: '2025-04-14', status: baseStatus, note: 'Morning check-in 07:45' },
+    { id: `att-${member.id}-2`, date: '2025-04-11', status: 'Present', note: 'Morning check-in 07:42' },
+    { id: `att-${member.id}-3`, date: '2025-04-10', status: 'Present', note: 'Morning check-in 07:50' },
+    { id: `att-${member.id}-4`, date: '2025-04-09', status: 'Late', note: 'Arrived 08:18 (traffic)' },
+    { id: `att-${member.id}-5`, date: '2025-04-08', status: 'Present', note: 'Morning check-in 07:40' },
+  ]
+}
+
 interface StaffHrModuleProps {
   staff: StaffMember[]
+  courses?: SubjectCourse[]
+  marks?: StudentMarkRow[]
+  onOpenMarksheet?: (subject: string) => void
   onAddStaff: (member: StaffMember) => void
   onUpdateStaff?: (id: string, updater: (prev: StaffMember) => StaffMember) => void
   onDeleteStaff?: (id: string) => void
@@ -51,6 +192,9 @@ interface StaffHrModuleProps {
 
 export function StaffHrModule({
   staff,
+  courses = INITIAL_SUBJECTS,
+  marks = INITIAL_MARKS,
+  onOpenMarksheet,
   onAddStaff,
   onUpdateStaff,
   onDeleteStaff,
@@ -60,11 +204,58 @@ export function StaffHrModule({
   const { school, formatCurrency } = useSchoolConfig()
   const { confirm, confirmDialogProps } = useConfirmDialog()
   const [leaves, setLeaves] = useState<LeaveRequest[]>(INITIAL_LEAVE_REQUESTS)
+  const [profileStaffId, setProfileStaffId] = useState<string | null>(null)
+  const [profileMap, setProfileMap] = useState<Record<string, StaffProfileExtension>>(() => {
+    try {
+      const raw = localStorage.getItem(STAFF_PROFILE_STORAGE_KEY)
+      if (raw) return JSON.parse(raw) as Record<string, StaffProfileExtension>
+    } catch {
+      // ignore storage errors
+    }
+    return {}
+  })
+  const [newRespText, setNewRespText] = useState('')
+  const [staffAttendanceMap, setStaffAttendanceMap] = useState<
+    Record<string, StaffAttendanceLogEntry[]>
+  >(() => {
+    try {
+      const raw = localStorage.getItem(STAFF_ATTENDANCE_STORAGE_KEY)
+      if (raw) return JSON.parse(raw) as Record<string, StaffAttendanceLogEntry[]>
+    } catch {
+      // ignore storage errors
+    }
+    return {}
+  })
+  const [taskDrawerOpen, setTaskDrawerOpen] = useState(false)
+  const [taskFeedback, setTaskFeedback] = useState<FormFeedbackState | null>(null)
+  const [taskTitle, setTaskTitle] = useState('')
+  const [taskArea, setTaskArea] = useState('Academics')
+  const [taskDueDate, setTaskDueDate] = useState('2025-05-10')
+  const [taskPriority, setTaskPriority] = useState<StaffAssignedTask['priority']>('Medium')
 
-  // Staff Create / Edit Dialog state
+  useEffect(() => {
+    try {
+      localStorage.setItem(STAFF_PROFILE_STORAGE_KEY, JSON.stringify(profileMap))
+    } catch {
+      // ignore storage errors
+    }
+  }, [profileMap])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STAFF_ATTENDANCE_STORAGE_KEY, JSON.stringify(staffAttendanceMap))
+    } catch {
+      // ignore storage errors
+    }
+  }, [staffAttendanceMap])
+
+  // Staff Create / Edit Slide-Over state
   const [staffDialogOpen, setStaffDialogOpen] = useState(false)
+  const [staffFeedback, setStaffFeedback] = useState<FormFeedbackState | null>(null)
   const [editingStaffId, setEditingStaffId] = useState<string | null>(null)
   const [staffName, setStaffName] = useState('')
+  const [staffCategory, setStaffCategory] = useState<StaffIdCategory>('teaching')
+  const [overrideStaffId, setOverrideStaffId] = useState(false)
   const [employeeNo, setEmployeeNo] = useState('')
   const [role, setRole] = useState('Senior Teacher')
   const [department, setDepartment] = useState(school.erpTaxonomy.departments[0] ?? 'Science')
@@ -84,14 +275,22 @@ export function StaffHrModule({
   const [leaveDates, setLeaveDates] = useState('May 12 - May 16, 2025')
 
   const openCreateStaff = () => {
-    const nextNum = 34 + staff.length
+    const defaultCategory: StaffIdCategory = 'teaching'
+    const autoId = generateStaffId(
+      defaultCategory,
+      school.shortCode,
+      staff.map((m) => m.employeeNo)
+    )
     setEditingStaffId(null)
+    setStaffFeedback(null)
     setStaffName('')
-    setEmployeeNo(`EMP-0${nextNum}`)
+    setStaffCategory(defaultCategory)
+    setOverrideStaffId(false)
+    setEmployeeNo(autoId)
     setRole('Teacher')
     setDepartment(school.erpTaxonomy.departments[0] ?? 'Science')
-    setEmail(`staff${nextNum}@${school.id}.edu`)
-    setPhone('+1 (555) 401-2290')
+    setEmail(`staff${staff.length + 1}@${school.id}.edu`)
+    setPhone('+256 700 401229')
     setStatus('Active')
     setWeeklyPeriods(16)
     setMaxPeriods(24)
@@ -103,7 +302,10 @@ export function StaffHrModule({
 
   const openEditStaff = (member: StaffMember) => {
     setEditingStaffId(member.id)
+    setStaffFeedback(null)
     setStaffName(member.name)
+    setStaffCategory(member.staffCategory ?? 'teaching')
+    setOverrideStaffId(true)
     setEmployeeNo(member.employeeNo)
     setRole(member.role)
     setDepartment(member.department)
@@ -120,18 +322,35 @@ export function StaffHrModule({
 
   const handleSaveStaff = (e: FormEvent) => {
     e.preventDefault()
-    if (!staffName.trim()) return
+    const missing: string[] = []
+    if (!staffName.trim()) missing.push('Staff Full Name is required.')
+    if (overrideStaffId && !employeeNo.trim()) missing.push('Enter a custom Staff ID or uncheck manual override.')
+    if (missing.length > 0) {
+      setStaffFeedback({
+        type: 'error',
+        title: 'Please fix the highlighted fields before submitting:',
+        details: missing,
+      })
+      return
+    }
+    setStaffFeedback(null)
 
+    const generatedNo = generateStaffId(
+      staffCategory,
+      school.shortCode,
+      staff.map((m) => m.employeeNo)
+    )
     const nextPayload: Omit<StaffMember, 'id'> = {
-      employeeNo: employeeNo.trim() || `EMP-0${34 + staff.length}`,
+      employeeNo: overrideStaffId ? employeeNo.trim() : generatedNo,
       name: staffName.trim(),
-      role: role.trim() || 'Teacher',
+      role: role.trim() || (staffCategory === 'teaching' ? 'Teacher' : 'Administrative Staff'),
+      staffCategory,
       department: department.trim() || 'General',
       email: email.trim() || `${staffName.toLowerCase().replace(/[^a-z0-9]+/g, '.')}@${school.id}.edu`,
-      phone: phone.trim() || '+1 (555) 401-2290',
+      phone: phone.trim() || '+256 700 401229',
       status,
-      weeklyPeriods: Math.max(0, Number(weeklyPeriods) || 0),
-      maxPeriods: Math.max(1, Number(maxPeriods) || 24),
+      weeklyPeriods: staffCategory === 'non_teaching' ? 0 : Math.max(0, Number(weeklyPeriods) || 0),
+      maxPeriods: staffCategory === 'non_teaching' ? 0 : Math.max(1, Number(maxPeriods) || 24),
       baseSalary: Math.max(0, Number(baseSalary) || 0),
       allowances: Math.max(0, Number(allowances) || 0),
       performanceRating: performanceRating.trim() || 'Meets Expectations',
@@ -139,11 +358,15 @@ export function StaffHrModule({
 
     if (editingStaffId) {
       onUpdateStaff?.(editingStaffId, (prev) => ({ ...prev, ...nextPayload }))
-      onNotice(`Updated staff record for ${nextPayload.name}.`)
+      onNotice(`Staff record updated successfully for ${nextPayload.name} (${nextPayload.employeeNo}).`)
     } else {
       const id = `STF-${Date.now().toString().slice(-4)}-${staff.length + 1}`
       onAddStaff({ id, ...nextPayload })
-      onNotice(`Added ${nextPayload.name} (${nextPayload.employeeNo}) to Staff directory.`)
+      onNotice(
+        `Staff member submitted successfully: ${nextPayload.name} assigned ${
+          staffCategory === 'teaching' ? 'Teaching' : 'Non-Teaching'
+        } ID ${nextPayload.employeeNo}.`
+      )
     }
     setStaffDialogOpen(false)
   }
@@ -169,9 +392,691 @@ export function StaffHrModule({
   const activeCount = staff.filter((m) => m.status === 'Active').length
   const onLeaveCount = staff.filter((m) => m.status === 'On Leave').length
   const monthlyPayroll = staff.reduce((sum, m) => sum + m.baseSalary + m.allowances, 0)
+  const profileStaff = profileStaffId ? staff.find((m) => m.id === profileStaffId) ?? null : null
+  const activeProfileExt = profileStaff
+    ? profileMap[profileStaff.id] ?? buildDefaultProfileExtension(profileStaff)
+    : null
+
+  const profileTracking = (() => {
+    if (!profileStaff) return null
+    const nameLower = profileStaff.name.toLowerCase()
+    const isTeaching = inferStaffCategory(profileStaff) === 'teaching'
+
+    const taughtCourses = courses.filter(
+      (c) =>
+        c.assignedTeacher.toLowerCase() === nameLower ||
+        (isTeaching && c.department.toLowerCase() === profileStaff.department.toLowerCase())
+    )
+    const homeroomClasses = INITIAL_CLASSES.filter(
+      (cls) => cls.classTeacher.toLowerCase() === nameLower
+    )
+    const timetableSlots = INITIAL_TIMETABLE_SLOTS.filter(
+      (slot) => slot.teacher.toLowerCase() === nameLower
+    )
+    const classNamesSet = new Set<string>([
+      ...homeroomClasses.map((c) => `${c.name} (${c.stream})`),
+      ...timetableSlots.map((t) => t.classLevel),
+      ...taughtCourses.flatMap((c) => c.classes),
+    ])
+
+    const subjectMarkStats = taughtCourses.map((c) => {
+      const rows = marks.filter(
+        (m) => m.subject.toLowerCase() === c.name.toLowerCase()
+      )
+      const lockedCount = rows.filter((r) => r.lockStatus === 'locked').length
+      const moderatedCount = rows.filter(
+        (r) => r.moderated || r.lockStatus === 'moderated' || r.lockStatus === 'locked'
+      ).length
+      const statusLabel =
+        rows.length === 0
+          ? 'Not Uploaded'
+          : lockedCount === rows.length
+            ? 'Locked'
+            : moderatedCount > 0
+              ? 'Moderated'
+              : 'Draft Uploaded'
+      return {
+        course: c,
+        totalRows: rows.length,
+        moderatedCount,
+        lockedCount,
+        statusLabel,
+      }
+    })
+
+    const totalMarksUploaded = subjectMarkStats.reduce((s, item) => s + item.totalRows, 0)
+    const totalMarksLocked = subjectMarkStats.reduce((s, item) => s + item.lockedCount, 0)
+
+    const attendanceLog =
+      staffAttendanceMap[profileStaff.id] ?? buildDefaultStaffAttendance(profileStaff)
+    const presentOrLate = attendanceLog.filter(
+      (a) => a.status === 'Present' || a.status === 'Late'
+    ).length
+    const attendanceRatePct =
+      attendanceLog.length > 0 ? Math.round((presentOrLate / attendanceLog.length) * 100) : 100
+    const staffLeaves = leaves.filter(
+      (l) => l.staffName.toLowerCase() === nameLower
+    )
+
+    return {
+      isTeaching,
+      taughtCourses,
+      homeroomClasses,
+      timetableSlots,
+      classNames: Array.from(classNamesSet),
+      subjectMarkStats,
+      totalMarksUploaded,
+      totalMarksLocked,
+      attendanceLog,
+      attendanceRatePct,
+      staffLeaves,
+    }
+  })()
+
+  const handleLogTodayStaffAttendance = (statusVal: StaffAttendanceLogEntry['status']) => {
+    if (!profileStaff) return
+    const todayIso = new Date().toISOString().slice(0, 10)
+    const timeStr = new Date().toTimeString().slice(0, 5)
+    setStaffAttendanceMap((prev) => {
+      const current = prev[profileStaff.id] ?? buildDefaultStaffAttendance(profileStaff)
+      const filtered = current.filter((e) => e.date !== todayIso)
+      return {
+        ...prev,
+        [profileStaff.id]: [
+          {
+            id: `att-${profileStaff.id}-${todayIso}`,
+            date: todayIso,
+            status: statusVal,
+            note: `Logged at ${timeStr}`,
+          },
+          ...filtered,
+        ],
+      }
+    })
+    onNotice(`Logged ${profileStaff.name}'s attendance for today (${todayIso}) as ${statusVal}.`)
+  }
+
+  const updateProfileExtension = (
+    staffId: string,
+    member: StaffMember,
+    updater: (cur: StaffProfileExtension) => StaffProfileExtension
+  ) => {
+    setProfileMap((prev) => {
+      const current = prev[staffId] ?? buildDefaultProfileExtension(member)
+      return { ...prev, [staffId]: updater(current) }
+    })
+  }
+
+  const handleAddResponsibility = (e: FormEvent) => {
+    e.preventDefault()
+    if (!profileStaff) return
+    if (!newRespText.trim()) {
+      onNotice('Enter a responsibility description before adding.')
+      return
+    }
+    updateProfileExtension(profileStaff.id, profileStaff, (cur) => ({
+      ...cur,
+      responsibilities: [...cur.responsibilities, newRespText.trim()],
+    }))
+    setNewRespText('')
+    onNotice(`Added responsibility to ${profileStaff.name}'s profile.`)
+  }
+
+  const handleAssignTaskSubmit = (e: FormEvent) => {
+    e.preventDefault()
+    if (!profileStaff) return
+    if (!taskTitle.trim()) {
+      setTaskFeedback({
+        type: 'error',
+        title: 'Task title is required:',
+        details: ['Enter a clear task description before assigning.'],
+      })
+      return
+    }
+    setTaskFeedback(null)
+    const nextTask: StaffAssignedTask = {
+      id: `tsk-${Date.now()}`,
+      title: taskTitle.trim(),
+      area: taskArea.trim() || profileStaff.department,
+      dueDate: taskDueDate || '2025-05-15',
+      priority: taskPriority,
+      status: 'Pending',
+    }
+    updateProfileExtension(profileStaff.id, profileStaff, (cur) => ({
+      ...cur,
+      tasks: [nextTask, ...cur.tasks],
+    }))
+    setTaskTitle('')
+    setTaskDrawerOpen(false)
+    onNotice(`Assigned task "${nextTask.title}" to ${profileStaff.name}.`)
+  }
 
   return (
     <div className="space-y-4">
+      {profileStaff && activeProfileExt ? (
+        <div className="space-y-4">
+          <ModuleHeader
+            title={profileStaff.name}
+            subtitle={`${profileStaff.employeeNo} · ${
+              inferStaffCategory(profileStaff) === 'teaching'
+                ? 'Teaching Staff'
+                : 'Non-Teaching Staff'
+            } · ${profileStaff.role}`}
+            breadcrumb={{ current: profileStaff.name, onHome: onNavigateHome }}
+            actions={
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setProfileStaffId(null)}
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Back to Staff Directory
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => openEditStaff(profileStaff)}
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  Edit Profile
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  onClick={() => {
+                    setTaskFeedback(null)
+                    setTaskTitle('')
+                    setTaskArea(profileStaff.department)
+                    setTaskDrawerOpen(true)
+                  }}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Assign Task
+                </Button>
+              </div>
+            }
+          />
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <SurfaceCard className="space-y-3 p-5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--color-accent)]">
+                    <Briefcase className="h-3 w-3" />
+                    {inferStaffCategory(profileStaff) === 'teaching'
+                      ? 'Teaching Staff'
+                      : 'Non-Teaching Staff'}
+                  </span>
+                  <h2 className="mt-2 text-base font-bold text-[var(--color-ink)]">
+                    {profileStaff.name}
+                  </h2>
+                  <p className="font-mono text-xs font-semibold text-[var(--color-accent)]">
+                    {profileStaff.employeeNo}
+                  </p>
+                </div>
+                <span
+                  className={cn(
+                    'rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
+                    profileStaff.status === 'Active' && 'bg-[#DCFCE7] text-[#15803D]',
+                    profileStaff.status === 'On Leave' && 'bg-[#FEF3C7] text-[#B45309]',
+                    profileStaff.status === 'Onboarding' && 'bg-[#DBEAFE] text-[#1D4ED8]'
+                  )}
+                >
+                  {profileStaff.status}
+                </span>
+              </div>
+
+              <div className="space-y-2 border-t border-[var(--color-border-subtle)] pt-3 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-[var(--color-muted)]">Primary Role</span>
+                  <span className="font-medium text-[var(--color-ink)]">{profileStaff.role}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-[var(--color-muted)]">Department</span>
+                  <span className="font-medium text-[var(--color-ink)]">{profileStaff.department}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-[var(--color-muted)]">Performance</span>
+                  <span className="font-medium text-[var(--color-ink)]">
+                    {profileStaff.performanceRating}
+                  </span>
+                </div>
+                {inferStaffCategory(profileStaff) === 'teaching' && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-[var(--color-muted)]">Weekly Workload</span>
+                    <span className="font-medium tabular-nums text-[var(--color-ink)]">
+                      {profileStaff.weeklyPeriods} / {profileStaff.maxPeriods} periods
+                    </span>
+                  </div>
+                )}
+                <div className="flex items-center justify-between">
+                  <span className="text-[var(--color-muted)]">Monthly Net Pay</span>
+                  <span className="font-semibold tabular-nums text-[var(--color-ink)]">
+                    {formatCurrency(profileStaff.baseSalary + profileStaff.allowances)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-1.5 border-t border-[var(--color-border-subtle)] pt-3 text-xs">
+                <p className="flex items-center gap-2 text-[var(--color-body)]">
+                  <Mail className="h-3.5 w-3.5 text-[var(--color-muted)]" />
+                  {profileStaff.email}
+                </p>
+                <p className="flex items-center gap-2 text-[var(--color-body)]">
+                  <Phone className="h-3.5 w-3.5 text-[var(--color-muted)]" />
+                  {profileStaff.phone}
+                </p>
+              </div>
+            </SurfaceCard>
+
+            <SurfaceCard className="space-y-4 p-5 lg:col-span-2">
+              <div>
+                <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--color-ink)]">
+                  <ShieldCheck className="h-4 w-4 text-[var(--color-accent)]" />
+                  Roles &amp; System Scope
+                </h3>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {activeProfileExt.roles.map((r) => (
+                    <span
+                      key={r}
+                      className="rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-stripe)] px-2.5 py-1 text-xs font-medium text-[var(--color-ink)]"
+                    >
+                      {r}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="border-t border-[var(--color-border-subtle)] pt-4">
+                <h3 className="text-sm font-bold text-[var(--color-ink)]">
+                  Core Responsibilities ({activeProfileExt.responsibilities.length})
+                </h3>
+                <ul className="mt-2 space-y-2">
+                  {activeProfileExt.responsibilities.map((resp, idx) => (
+                    <li
+                      key={idx}
+                      className="flex items-start justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] px-3 py-2 text-xs text-[var(--color-body)]"
+                    >
+                      <span className="leading-relaxed">{resp}</span>
+                      <button
+                        type="button"
+                        aria-label="Remove responsibility"
+                        onClick={() =>
+                          updateProfileExtension(profileStaff.id, profileStaff, (cur) => ({
+                            ...cur,
+                            responsibilities: cur.responsibilities.filter((_, i) => i !== idx),
+                          }))
+                        }
+                        className="shrink-0 rounded p-1 text-[var(--color-muted)] hover:bg-white hover:text-rose-600"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <form onSubmit={handleAddResponsibility} className="mt-3 flex gap-2">
+                  <input
+                    value={newRespText}
+                    onChange={(e) => setNewRespText(e.target.value)}
+                    placeholder="Add a new responsibility for this staff member..."
+                    className="h-9 flex-1 rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                  />
+                  <Button type="submit" size="sm" variant="outline">
+                    <Plus className="h-3.5 w-3.5" />
+                    Add
+                  </Button>
+                </form>
+              </div>
+            </SurfaceCard>
+          </div>
+
+          {profileTracking && (
+            <>
+              <KpiCardGrid ariaLabel="Staff performance and activity tracking">
+                <KpiCard
+                  label="Staff Attendance"
+                  value={`${profileTracking.attendanceRatePct}%`}
+                  helper={`${profileTracking.attendanceLog.length} logged days · ${profileTracking.staffLeaves.length} leave(s)`}
+                  icon={UserCheck}
+                  tone="emerald"
+                />
+                <KpiCard
+                  label={profileTracking.isTeaching ? 'Subjects Taught' : 'Department Scope'}
+                  value={
+                    profileTracking.isTeaching
+                      ? profileTracking.taughtCourses.length
+                      : profileStaff.department
+                  }
+                  helper={
+                    profileTracking.isTeaching
+                      ? `${profileStaff.weeklyPeriods} / ${profileStaff.maxPeriods} weekly periods`
+                      : 'Operational Unit'
+                  }
+                  icon={BookOpen}
+                  tone="blue"
+                />
+                <KpiCard
+                  label="Classes Covered"
+                  value={profileTracking.classNames.length}
+                  helper={
+                    profileTracking.homeroomClasses.length > 0
+                      ? `Class Teacher: ${profileTracking.homeroomClasses.map((c) => `${c.name} ${c.stream}`).join(', ')}`
+                      : profileTracking.classNames.slice(0, 3).join(', ') || 'No classes assigned'
+                  }
+                  icon={CalendarDays}
+                  tone="amber"
+                />
+                <KpiCard
+                  label="Marks Uploaded"
+                  value={profileTracking.totalMarksUploaded}
+                  helper={`${profileTracking.totalMarksLocked} locked · ${profileTracking.subjectMarkStats.filter((s) => s.totalRows > 0).length}/${profileTracking.subjectMarkStats.length} subjects`}
+                  icon={FileCheck2}
+                  tone="rose"
+                />
+              </KpiCardGrid>
+
+              {profileTracking.isTeaching && (
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                  <SurfaceCard className="space-y-3 p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--color-ink)]">
+                        <BookOpen className="h-4 w-4 text-[var(--color-accent)]" />
+                        Subjects Taught &amp; Marks Upload Status
+                      </h3>
+                      <span className="text-[11px] text-[var(--color-muted)]">
+                        {profileTracking.taughtCourses.length} subject(s)
+                      </span>
+                    </div>
+                    <DataTableShell>
+                      <DataTable>
+                        <DataTableHead>
+                          <DataTableTh>Subject</DataTableTh>
+                          <DataTableTh>Classes</DataTableTh>
+                          <DataTableTh>Marks</DataTableTh>
+                          <DataTableTh>Status</DataTableTh>
+                          <DataTableTh align="right">Action</DataTableTh>
+                        </DataTableHead>
+                        <tbody>
+                          {profileTracking.subjectMarkStats.map((item) => (
+                            <DataTableRow key={item.course.code}>
+                              <td className="px-3 py-2.5">
+                                <p className="font-semibold text-[var(--color-ink)]">{item.course.name}</p>
+                                <p className="font-mono text-[10px] text-[var(--color-muted)]">
+                                  {item.course.code} · {item.course.requirement}
+                                </p>
+                              </td>
+                              <td className="px-3 py-2.5 text-[var(--color-body)]">
+                                {item.course.classes.join(', ') || '—'}
+                              </td>
+                              <td className="px-3 py-2.5 tabular-nums text-[var(--color-ink)]">
+                                {item.totalRows} row{item.totalRows === 1 ? '' : 's'}
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <span
+                                  className={cn(
+                                    'rounded-full px-2 py-0.5 text-[10px] font-semibold',
+                                    item.statusLabel === 'Locked' && 'bg-[#DCFCE7] text-[#15803D]',
+                                    item.statusLabel === 'Moderated' && 'bg-[#DBEAFE] text-[#1D4ED8]',
+                                    item.statusLabel === 'Draft Uploaded' && 'bg-[#FEF3C7] text-[#B45309]',
+                                    item.statusLabel === 'Not Uploaded' && 'bg-[#F1F5F9] text-[#64748B]'
+                                  )}
+                                >
+                                  {item.statusLabel}
+                                </span>
+                              </td>
+                              <td className="px-3 py-2.5 text-right">
+                                {onOpenMarksheet && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenMarksheet(item.course.name)}
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--color-accent)] hover:underline"
+                                  >
+                                    Marksheet
+                                    <ArrowUpRight className="h-3 w-3" />
+                                  </button>
+                                )}
+                              </td>
+                            </DataTableRow>
+                          ))}
+                          {profileTracking.subjectMarkStats.length === 0 && (
+                            <DataTableEmpty
+                              colSpan={5}
+                              icon={BookOpen}
+                              message="No subjects assigned yet."
+                              description="Assign courses in Academics to track marks uploads here."
+                            />
+                          )}
+                        </tbody>
+                      </DataTable>
+                    </DataTableShell>
+                  </SurfaceCard>
+
+                  <SurfaceCard className="space-y-3 p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--color-ink)]">
+                        <CalendarDays className="h-4 w-4 text-[var(--color-accent)]" />
+                        Classes &amp; Timetable Schedule
+                      </h3>
+                      <span className="text-[11px] text-[var(--color-muted)]">
+                        {profileTracking.timetableSlots.length} scheduled slot(s)
+                      </span>
+                    </div>
+
+                    {profileTracking.homeroomClasses.length > 0 && (
+                      <div className="rounded-[var(--radius-sm)] border border-[var(--color-accent)]/30 bg-[var(--color-accent-soft)] px-3 py-2 text-xs">
+                        <span className="font-semibold text-[var(--color-accent)]">
+                          Homeroom / Class Teacher:{' '}
+                        </span>
+                        <span className="text-[var(--color-ink)]">
+                          {profileTracking.homeroomClasses
+                            .map((c) => `${c.name} (${c.stream}) — ${c.studentCount}/${c.capacity} learners`)
+                            .join(' · ')}
+                        </span>
+                      </div>
+                    )}
+
+                    {profileTracking.timetableSlots.length === 0 ? (
+                      <EmptyState
+                        icon={CalendarDays}
+                        title="No timetable periods assigned"
+                        description="Classes covered via subjects: "
+                      />
+                    ) : (
+                      <DataTableShell>
+                        <DataTable>
+                          <DataTableHead>
+                            <DataTableTh>Day &amp; Period</DataTableTh>
+                            <DataTableTh>Class</DataTableTh>
+                            <DataTableTh>Subject</DataTableTh>
+                            <DataTableTh>Room</DataTableTh>
+                          </DataTableHead>
+                          <tbody>
+                            {profileTracking.timetableSlots.map((slot) => (
+                              <DataTableRow key={slot.id}>
+                                <td className="px-3 py-2 text-xs font-medium text-[var(--color-ink)]">
+                                  {slot.day} · {slot.period}
+                                </td>
+                                <td className="px-3 py-2 text-xs text-[var(--color-body)]">
+                                  {slot.classLevel}
+                                </td>
+                                <td className="px-3 py-2 text-xs font-semibold text-[var(--color-ink)]">
+                                  {slot.subject}
+                                </td>
+                                <td className="px-3 py-2 text-xs text-[var(--color-muted)]">
+                                  {slot.room}
+                                </td>
+                              </DataTableRow>
+                            ))}
+                          </tbody>
+                        </DataTable>
+                      </DataTableShell>
+                    )}
+                  </SurfaceCard>
+                </div>
+              )}
+
+              <SurfaceCard className="space-y-3 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--color-ink)]">
+                    <UserCheck className="h-4 w-4 text-[var(--color-accent)]" />
+                    Staff Attendance &amp; Punctuality Log
+                  </h3>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="mr-1 text-[11px] text-[var(--color-muted)]">Log today:</span>
+                    {(['Present', 'Late', 'Absent'] as const).map((st) => (
+                      <Button
+                        key={st}
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2.5 text-[11px]"
+                        onClick={() => handleLogTodayStaffAttendance(st)}
+                      >
+                        {st}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                  {profileTracking.attendanceLog.slice(0, 5).map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="rounded-[var(--radius-sm)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] px-3 py-2 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono font-semibold text-[var(--color-ink)]">
+                          {entry.date}
+                        </span>
+                        <span
+                          className={cn(
+                            'rounded-full px-2 py-0.5 text-[10px] font-semibold',
+                            entry.status === 'Present' && 'bg-[#DCFCE7] text-[#15803D]',
+                            entry.status === 'Late' && 'bg-[#FEF3C7] text-[#B45309]',
+                            entry.status === 'Absent' && 'bg-[#FEE2E2] text-[#B91C1C]',
+                            entry.status === 'Excused' && 'bg-[#DBEAFE] text-[#1D4ED8]'
+                          )}
+                        >
+                          {entry.status}
+                        </span>
+                      </div>
+                      {entry.note && (
+                        <p className="mt-1 truncate text-[10px] text-[var(--color-muted)]">
+                          {entry.note}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </SurfaceCard>
+            </>
+          )}
+
+          <SurfaceCard className="space-y-3 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="flex items-center gap-2 text-sm font-bold text-[var(--color-ink)]">
+                <ClipboardList className="h-4 w-4 text-[var(--color-accent)]" />
+                Assigned Tasks ({activeProfileExt.tasks.length})
+              </h3>
+              <span className="text-xs text-[var(--color-muted)]">
+                {activeProfileExt.tasks.filter((t) => t.status === 'Completed').length} completed ·{' '}
+                {activeProfileExt.tasks.filter((t) => t.status !== 'Completed').length} open
+              </span>
+            </div>
+
+            {activeProfileExt.tasks.length === 0 ? (
+              <EmptyState
+                icon={ClipboardList}
+                title="No tasks assigned yet"
+                description="Assign academic or operational tasks to track deadlines and completion."
+              />
+            ) : (
+              <div className="space-y-2">
+                {activeProfileExt.tasks.map((task) => {
+                  const nextStatus: StaffAssignedTask['status'] =
+                    task.status === 'Pending'
+                      ? 'In Progress'
+                      : task.status === 'In Progress'
+                        ? 'Completed'
+                        : 'Pending'
+                  return (
+                    <div
+                      key={task.id}
+                      className="flex flex-col justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] px-3.5 py-2.5 sm:flex-row sm:items-center"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p
+                            className={cn(
+                              'text-xs font-semibold text-[var(--color-ink)]',
+                              task.status === 'Completed' && 'line-through opacity-70'
+                            )}
+                          >
+                            {task.title}
+                          </p>
+                          <span
+                            className={cn(
+                              'rounded px-1.5 py-0.5 text-[10px] font-semibold',
+                              task.priority === 'High' && 'bg-[#FEE2E2] text-[#B91C1C]',
+                              task.priority === 'Medium' && 'bg-[#FEF3C7] text-[#B45309]',
+                              task.priority === 'Low' && 'bg-[#E0F2FE] text-[#0369A1]'
+                            )}
+                          >
+                            {task.priority}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[var(--color-muted)]">
+                          {task.area} · Due {task.dueDate}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateProfileExtension(profileStaff.id, profileStaff, (cur) => ({
+                              ...cur,
+                              tasks: cur.tasks.map((t) =>
+                                t.id === task.id ? { ...t, status: nextStatus } : t
+                              ),
+                            }))
+                            onNotice(`Task "${task.title}" marked ${nextStatus}.`)
+                          }}
+                          className={cn(
+                            'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors',
+                            task.status === 'Completed' && 'bg-[#DCFCE7] text-[#15803D]',
+                            task.status === 'In Progress' && 'bg-[#DBEAFE] text-[#1D4ED8]',
+                            task.status === 'Pending' && 'bg-[#F1F5F9] text-[#475569]'
+                          )}
+                        >
+                          <CheckCircle2 className="h-3 w-3" />
+                          {task.status}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Delete task"
+                          onClick={() =>
+                            updateProfileExtension(profileStaff.id, profileStaff, (cur) => ({
+                              ...cur,
+                              tasks: cur.tasks.filter((t) => t.id !== task.id),
+                            }))
+                          }
+                          className="rounded p-1 text-[var(--color-muted)] hover:bg-white hover:text-rose-600"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </SurfaceCard>
+        </div>
+      ) : (
+        <>
       <ModuleHeader
         title="Staff & Human Resource Management"
         count={staff.length}
@@ -220,10 +1125,17 @@ export function StaffHrModule({
                   {staff.map((m) => {
                     const rowActions: RowActionItem[] = [
                       {
+                        id: 'view-profile',
+                        label: 'View Profile',
+                        icon: Eye,
+                        tone: 'primary',
+                        onClick: () => setProfileStaffId(m.id),
+                      },
+                      {
                         id: 'edit',
                         label: 'Edit Staff',
                         icon: Pencil,
-                        tone: 'primary',
+                        inMenu: true,
                         onClick: () => openEditStaff(m),
                       },
                       {
@@ -266,12 +1178,21 @@ export function StaffHrModule({
                     return (
                       <DataTableRow key={m.id}>
                         <td className="px-3 py-3">
-                          <p className="font-semibold text-[var(--color-ink)]">{m.name}</p>
+                          <button
+                            type="button"
+                            onClick={() => setProfileStaffId(m.id)}
+                            className="text-left font-semibold text-[var(--color-ink)] hover:text-[var(--color-accent)] hover:underline"
+                          >
+                            {m.name}
+                          </button>
                           <p className="text-[11px] text-[var(--color-muted)]">
                             <span className="font-mono font-medium text-[var(--color-accent)]">
                               {m.employeeNo}
                             </span>{' '}
-                            · {m.role}
+                            · {m.role} ·{' '}
+                            <span className="text-[10px] font-medium">
+                              {inferStaffCategory(m) === 'teaching' ? 'Teaching' : 'Non-Teaching'}
+                            </span>
                           </p>
                         </td>
                         <td className="px-3 py-3 text-[var(--color-body)]">{m.department}</td>
@@ -511,7 +1432,54 @@ export function StaffHrModule({
               Maintain instructor profile, workload quota, and compensation details.
             </SlideOverDescription>
           </SlideOverHeader>
-          <form onSubmit={handleSaveStaff} className="space-y-3">
+          <form noValidate onSubmit={handleSaveStaff} className="space-y-3">
+            <FormFeedbackBanner feedback={staffFeedback} />
+            <div className="space-y-2 rounded-[var(--radius-md)] border border-[var(--color-accent)]/30 bg-[var(--color-accent-soft)] p-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--color-accent)]">
+                    {staffCategory === 'teaching' ? 'Teaching Staff ID' : 'Non-Teaching Staff ID'}
+                  </p>
+                  <p className="font-mono text-sm font-bold text-[var(--color-ink)]">
+                    {overrideStaffId && employeeNo.trim()
+                      ? employeeNo.trim()
+                      : generateStaffId(
+                          staffCategory,
+                          school.shortCode,
+                          staff.map((m) => m.employeeNo)
+                        )}
+                  </p>
+                </div>
+                <label className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--color-body)]">
+                  <input
+                    type="checkbox"
+                    checked={overrideStaffId}
+                    onChange={(e) => {
+                      setOverrideStaffId(e.target.checked)
+                      if (e.target.checked && !employeeNo.trim()) {
+                        setEmployeeNo(
+                          generateStaffId(
+                            staffCategory,
+                            school.shortCode,
+                            staff.map((m) => m.employeeNo)
+                          )
+                        )
+                      }
+                    }}
+                  />
+                  Override ID manually
+                </label>
+              </div>
+              {overrideStaffId && (
+                <input
+                  value={employeeNo}
+                  onChange={(e) => setEmployeeNo(e.target.value)}
+                  placeholder="Enter custom Staff ID"
+                  className="h-8 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 font-mono text-xs"
+                />
+              )}
+            </div>
+
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-xs font-medium">Full Name *</label>
@@ -524,12 +1492,30 @@ export function StaffHrModule({
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium">Employee No</label>
-                <input
-                  value={employeeNo}
-                  onChange={(e) => setEmployeeNo(e.target.value)}
-                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 font-mono text-xs"
-                />
+                <label className="mb-1 block text-xs font-medium">Staff Category *</label>
+                <select
+                  value={staffCategory}
+                  onChange={(e) => {
+                    const nextCat = e.target.value as StaffIdCategory
+                    setStaffCategory(nextCat)
+                    if (!overrideStaffId) {
+                      setEmployeeNo(
+                        generateStaffId(
+                          nextCat,
+                          school.shortCode,
+                          staff.map((m) => m.employeeNo)
+                        )
+                      )
+                    }
+                    if (!editingStaffId) {
+                      setRole(nextCat === 'teaching' ? 'Teacher' : 'Bursar / Admin')
+                    }
+                  }}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                >
+                  <option value="teaching">Teaching Staff (Teacher / Lecturer)</option>
+                  <option value="non_teaching">Non-Teaching Staff (Admin / Bursar / Support)</option>
+                </select>
               </div>
             </div>
 
@@ -721,6 +1707,72 @@ export function StaffHrModule({
       </SlideOver>
 
       <ConfirmDialog {...confirmDialogProps} />
+        </>
+      )}
+
+      {/* Assign Task Slide-Over */}
+      <SlideOver open={taskDrawerOpen} onOpenChange={setTaskDrawerOpen}>
+        <SlideOverContent size="md">
+          <SlideOverHeader>
+            <SlideOverTitle>Assign Task — {profileStaff?.name}</SlideOverTitle>
+            <SlideOverDescription>
+              Create an actionable task with due date and priority for this staff member.
+            </SlideOverDescription>
+          </SlideOverHeader>
+          <form noValidate onSubmit={handleAssignTaskSubmit} className="space-y-3">
+            <FormFeedbackBanner feedback={taskFeedback} />
+            <div>
+              <label className="mb-1 block text-xs font-medium">Task Title *</label>
+              <input
+                value={taskTitle}
+                onChange={(e) => setTaskTitle(e.target.value)}
+                placeholder="e.g. Moderate Senior 2 Mathematics Marksheet"
+                className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium">Area / Module</label>
+                <input
+                  value={taskArea}
+                  onChange={(e) => setTaskArea(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Priority</label>
+                <select
+                  value={taskPriority}
+                  onChange={(e) => setTaskPriority(e.target.value as StaffAssignedTask['priority'])}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                >
+                  <option value="High">High</option>
+                  <option value="Medium">Medium</option>
+                  <option value="Low">Low</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium">Due Date</label>
+              <input
+                type="date"
+                value={taskDueDate}
+                onChange={(e) => setTaskDueDate(e.target.value)}
+                className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => setTaskDrawerOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" variant="primary">
+                <Plus className="h-3.5 w-3.5" />
+                Assign Task
+              </Button>
+            </div>
+          </form>
+        </SlideOverContent>
+      </SlideOver>
     </div>
   )
 }
