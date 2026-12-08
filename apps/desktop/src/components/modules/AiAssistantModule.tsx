@@ -20,6 +20,7 @@ import type { AiAgentCode, PreparedAiPreview } from '@/services/ipc'
 
 interface AiAssistantModuleProps {
   students: ManagedStudent[]
+  compact?: boolean
   onOpenSettings?: () => void
   onNotice: (message: string) => void
 }
@@ -106,6 +107,7 @@ function saveChatSessions(schoolId: string, sessions: ChatSession[]): void {
 
 export function AiAssistantModule({
   students,
+  compact = false,
   onOpenSettings,
   onNotice,
 }: AiAssistantModuleProps) {
@@ -357,7 +359,12 @@ export function AiAssistantModule({
   }
 
   return (
-    <div className="mx-auto flex h-[calc(100vh-140px)] min-h-[520px] max-w-3xl flex-col">
+    <div
+      className={cn(
+        'mx-auto flex flex-col',
+        compact ? 'h-full max-w-none' : 'h-[calc(100vh-140px)] min-h-[520px] max-w-3xl'
+      )}
+    >
       {/* Quiet Top Bar */}
       <div className="flex shrink-0 items-center justify-between py-2">
         <div className="flex items-center gap-2">

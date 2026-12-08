@@ -16,6 +16,13 @@ import {
   MinimizedWindowsDock,
   type MdiWindowMode,
 } from '@/components/MdiWindowFrame'
+import {
+  SlideOver,
+  SlideOverContent,
+  SlideOverDescription,
+  SlideOverHeader,
+  SlideOverTitle,
+} from '@/components/ui/slide-over'
 import { OverviewDashboard } from '@/components/OverviewDashboard'
 import type { NavigationOptions } from '@/components/Topbar'
 import { AcademicsModule } from '@/components/modules/AcademicsModule'
@@ -170,6 +177,7 @@ export function App() {
     return INITIAL_ATTENDANCE_BY_YEAR
   })
   const [createModalOpen, setCreateModalOpen] = useState(false)
+  const [aiDrawerOpen, setAiDrawerOpen] = useState(false)
   const [statusMessage, setStatusMessage] = useState<string>('')
   const [statusNoticeMeta, setStatusNoticeMeta] = useState<{
     destination?: string
@@ -1929,6 +1937,8 @@ export function App() {
         students={students}
         reminders={desktopReminders}
         capacity={desktopCapacity}
+        onOpenAiDrawer={() => setAiDrawerOpen(true)}
+        aiDrawerOpen={aiDrawerOpen}
         floatingWindows={floatingWindows.map((w) => ({
           id: w.id,
           title: w.title,
@@ -2148,6 +2158,28 @@ export function App() {
         }}
         onClose={() => setWalkthroughOpen(false)}
       />
+
+      <SlideOver open={aiDrawerOpen} onOpenChange={setAiDrawerOpen}>
+        <SlideOverContent size="xl" className="flex flex-col">
+          <SlideOverHeader>
+            <SlideOverTitle>elshad.ai Assistant</SlideOverTitle>
+            <SlideOverDescription>
+              Ask questions, draft parent messages, or summarize school data without leaving your current screen.
+            </SlideOverDescription>
+          </SlideOverHeader>
+          <div className="min-h-0 flex-1">
+            <AiAssistantModule
+              compact
+              students={students}
+              onOpenSettings={() => {
+                setAiDrawerOpen(false)
+                navigateTo('website-setting', { settingsTab: 'ai' })
+              }}
+              onNotice={showNotice}
+            />
+          </div>
+        </SlideOverContent>
+      </SlideOver>
 
       {statusMessage && (
         <div

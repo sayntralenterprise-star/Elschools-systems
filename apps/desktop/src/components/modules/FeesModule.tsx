@@ -33,6 +33,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  SlideOver,
+  SlideOverContent,
+  SlideOverDescription,
+  SlideOverHeader,
+  SlideOverTitle,
+} from '@/components/ui/slide-over'
 import { TableRowActions, type RowActionItem } from '@/components/ui/row-actions'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useSchoolConfig } from '@/context/SchoolConfigContext'
@@ -1020,13 +1027,13 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
         </TabsContent>
       </Tabs>
 
-      {/* New Invoice Dialog */}
-      <Dialog open={invoiceModalOpen} onOpenChange={setInvoiceModalOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Issue Student Fee Invoice</DialogTitle>
-            <DialogDescription>Create a new fee invoice for {school.currentSession}.</DialogDescription>
-          </DialogHeader>
+      {/* New Invoice Slide-Over */}
+      <SlideOver open={invoiceModalOpen} onOpenChange={setInvoiceModalOpen}>
+        <SlideOverContent size="md">
+          <SlideOverHeader>
+            <SlideOverTitle>Issue Student Fee Invoice</SlideOverTitle>
+            <SlideOverDescription>Create a new fee invoice for {school.currentSession}.</SlideOverDescription>
+          </SlideOverHeader>
           <form noValidate onSubmit={handleCreateInvoice} className="space-y-3">
             <FormFeedbackBanner feedback={feeFormFeedback} />
             <div>
@@ -1105,17 +1112,17 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
               </Button>
             </div>
           </form>
-        </DialogContent>
-      </Dialog>
+        </SlideOverContent>
+      </SlideOver>
 
-      <Dialog open={Boolean(payModalInvoice)} onOpenChange={(o) => !o && setPayModalInvoice(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Record Fee Payment</DialogTitle>
-            <DialogDescription>
+      <SlideOver open={Boolean(payModalInvoice)} onOpenChange={(o) => !o && setPayModalInvoice(null)}>
+        <SlideOverContent size="md">
+          <SlideOverHeader>
+            <SlideOverTitle>Record Fee Payment</SlideOverTitle>
+            <SlideOverDescription>
               {payModalInvoice?.studentName} ({payModalInvoice?.id})
-            </DialogDescription>
-          </DialogHeader>
+            </SlideOverDescription>
+          </SlideOverHeader>
           <form onSubmit={handleRecordPayment} className="space-y-3">
             <div>
               <label className="mb-1 block text-xs font-medium">Payment Method</label>
@@ -1160,8 +1167,8 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
               </Button>
             </div>
           </form>
-        </DialogContent>
-      </Dialog>
+        </SlideOverContent>
+      </SlideOver>
 
       <Dialog open={Boolean(voidTarget)} onOpenChange={(o) => !o && setVoidTarget(null)}>
         <DialogContent>
@@ -1196,13 +1203,13 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
         </DialogContent>
       </Dialog>
 
-      {/* Create / Edit Expense Dialog */}
-      <Dialog open={expenseOpen} onOpenChange={setExpenseOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{editingExpenseId ? 'Edit School Expense' : 'Log School Expense'}</DialogTitle>
-            <DialogDescription>Record or update an approved operational expenditure.</DialogDescription>
-          </DialogHeader>
+      {/* Create / Edit Expense Slide-Over */}
+      <SlideOver open={expenseOpen} onOpenChange={setExpenseOpen}>
+        <SlideOverContent size="md">
+          <SlideOverHeader>
+            <SlideOverTitle>{editingExpenseId ? 'Edit School Expense' : 'Log School Expense'}</SlideOverTitle>
+            <SlideOverDescription>Record or update an approved operational expenditure.</SlideOverDescription>
+          </SlideOverHeader>
           <form noValidate onSubmit={handleSaveExpense} className="space-y-3">
             <FormFeedbackBanner feedback={feeFormFeedback} />
             <div className="grid grid-cols-3 gap-3">
@@ -1270,16 +1277,16 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
               </Button>
             </div>
           </form>
-        </DialogContent>
-      </Dialog>
+        </SlideOverContent>
+      </SlideOver>
 
-      {/* Create / Edit Fee Structure Dialog */}
-      <Dialog open={feeStructOpen} onOpenChange={setFeeStructOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{editingFeeStructId ? 'Edit Fee Structure' : 'Add Fee Structure'}</DialogTitle>
-            <DialogDescription>Configure class fee breakdown ({school.currencyCode}).</DialogDescription>
-          </DialogHeader>
+      {/* Create / Edit Fee Structure Slide-Over */}
+      <SlideOver open={feeStructOpen} onOpenChange={setFeeStructOpen}>
+        <SlideOverContent size="md">
+          <SlideOverHeader>
+            <SlideOverTitle>{editingFeeStructId ? 'Edit Fee Structure' : 'Add Fee Structure'}</SlideOverTitle>
+            <SlideOverDescription>Configure class fee breakdown ({school.currencyCode}).</SlideOverDescription>
+          </SlideOverHeader>
           <form noValidate onSubmit={handleSaveFeeStructure} className="space-y-3">
             <FormFeedbackBanner feedback={feeFormFeedback} />
             <div className="grid grid-cols-2 gap-3">
@@ -1351,8 +1358,8 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
               </Button>
             </div>
           </form>
-        </DialogContent>
-      </Dialog>
+        </SlideOverContent>
+      </SlideOver>
 
       <ConfirmDialog {...confirmDialogProps} />
     </div>

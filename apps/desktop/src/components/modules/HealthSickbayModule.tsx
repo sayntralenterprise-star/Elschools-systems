@@ -19,12 +19,12 @@ import {
   DataTableTh,
 } from '@/components/ui/data-table'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+  SlideOver,
+  SlideOverContent,
+  SlideOverDescription,
+  SlideOverHeader,
+  SlideOverTitle,
+} from '@/components/ui/slide-over'
 import { ConfirmDialog, useConfirmDialog } from '@/components/ui/confirm-dialog'
 import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
 import { TableRowActions, type RowActionItem } from '@/components/ui/row-actions'
@@ -539,17 +539,17 @@ export function HealthSickbayModule({
         </TabsContent>
       </Tabs>
 
-      {/* Log Visit / Medication Create & Edit Modal */}
-      <Dialog open={logModalOpen} onOpenChange={setLogModalOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
+      {/* Log Visit / Medication Create & Edit Slide-Over */}
+      <SlideOver open={logModalOpen} onOpenChange={setLogModalOpen}>
+        <SlideOverContent size="md">
+          <SlideOverHeader>
+            <SlideOverTitle>
               {editingLogId ? 'Edit Sickbay Visit Log' : 'Log Sickbay Visit & Medication'}
-            </DialogTitle>
-            <DialogDescription>
+            </SlideOverTitle>
+            <SlideOverDescription>
               Record or update a student clinic visit and any medication administered.
-            </DialogDescription>
-          </DialogHeader>
+            </SlideOverDescription>
+          </SlideOverHeader>
           <form onSubmit={handleSaveLog} className="space-y-3">
             <div>
               <label className="mb-1 block text-xs font-medium">Student</label>
@@ -621,20 +621,20 @@ export function HealthSickbayModule({
               </Button>
             </div>
           </form>
-        </DialogContent>
-      </Dialog>
+        </SlideOverContent>
+      </SlideOver>
 
-      {/* Student Medical Record Create & Edit Modal */}
-      <Dialog open={recModalOpen} onOpenChange={setRecModalOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>
+      {/* Student Medical Record Create & Edit Slide-Over */}
+      <SlideOver open={recModalOpen} onOpenChange={setRecModalOpen}>
+        <SlideOverContent size="md">
+          <SlideOverHeader>
+            <SlideOverTitle>
               {editingRecId ? 'Edit Student Medical Profile' : 'Add Student Medical Profile'}
-            </DialogTitle>
-            <DialogDescription>
+            </SlideOverTitle>
+            <SlideOverDescription>
               Maintain allergies, chronic conditions, blood group, and emergency contacts.
-            </DialogDescription>
-          </DialogHeader>
+            </SlideOverDescription>
+          </SlideOverHeader>
           <form onSubmit={handleSaveRecord} className="space-y-3">
             <div>
               <label className="mb-1 block text-xs font-medium">Student</label>
@@ -720,8 +720,8 @@ export function HealthSickbayModule({
               </Button>
             </div>
           </form>
-        </DialogContent>
-      </Dialog>
+        </SlideOverContent>
+      </SlideOver>
 
       <ConfirmDialog {...confirmDialogProps} />
     </div>

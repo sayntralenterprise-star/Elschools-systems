@@ -89,6 +89,8 @@ interface DesktopChromeProps {
   onStartWalkthrough?: () => void
   onToggleOpenWindowsBar: () => void
   onFocusSearch: () => void
+  onOpenAiDrawer?: () => void
+  aiDrawerOpen?: boolean
   onLogout: () => void
   onNotice: (message: string) => void
 }
@@ -147,7 +149,7 @@ function getPrimaryMenuForNav(navId: SidebarItemId): string | null {
   }
   if (navId === 'fees-collection') return 'finance'
   if (navId === 'staff-hr') return 'teachers'
-  if (navId === 'reports') return 'reports'
+  if (navId === 'reports' || navId === 'ai-assistant') return 'reports'
   return null
 }
 
@@ -200,6 +202,8 @@ export function DesktopChrome({
   onStartWalkthrough,
   onToggleOpenWindowsBar,
   onFocusSearch,
+  onOpenAiDrawer,
+  aiDrawerOpen = false,
   onLogout,
   onNotice,
 }: DesktopChromeProps) {
@@ -402,26 +406,6 @@ export function DesktopChrome({
           { kind: 'separator', id: 'sep-file-1' },
           {
             kind: 'action',
-            id: 'file-admission',
-            label: 'New Admission Application...',
-            disabled: !isNavEnabled('admission'),
-            onSelect: closeAnd(() => onNavigate('admission')),
-          },
-          {
-            kind: 'action',
-            id: 'file-register',
-            label: `Direct ${terms.learnerSingular} Registration`,
-            disabled: !isNavEnabled('registration'),
-            onSelect: closeAnd(() => onNavigate('registration')),
-          },
-          {
-            kind: 'action',
-            id: 'file-manage-schools',
-            label: 'Manage Schools & Embed...',
-            onSelect: closeAnd(() => onNavigate('website-setting', { settingsTab: 'embed' })),
-          },
-          {
-            kind: 'action',
             id: 'file-backups',
             label: 'Backups & FR-102 Export...',
             onSelect: closeAnd(() => onNavigate('platform-ops', { platformTab: 'backups' })),
@@ -482,6 +466,13 @@ export function DesktopChrome({
             label: 'Branding & Theme Settings',
             onSelect: closeAnd(() => onNavigate('website-setting', { settingsTab: 'branding' })),
           },
+          {
+            kind: 'action',
+            id: 'edit-all-settings',
+            label: 'All Institution Settings...',
+            checked: activeNav === 'website-setting',
+            onSelect: closeAnd(() => onNavigate('website-setting')),
+          },
         ],
       },
       {
@@ -506,62 +497,9 @@ export function DesktopChrome({
         ],
       },
       {
-        id: 'lists',
-        label: 'Lists',
-        items: [
-          {
-            kind: 'action',
-            id: 'list-students',
-            label: `${terms.learnerPlural} Directory`,
-            checked: activeNav === 'students',
-            disabled: !isNavEnabled('students'),
-            onSelect: closeAnd(() => onNavigate('students')),
-          },
-          {
-            kind: 'action',
-            id: 'list-cohorts',
-            label: `${terms.cohortPlural} List`,
-            checked: activeNav === 'academics',
-            disabled: !isNavEnabled('academics'),
-            onSelect: closeAnd(() => onNavigate('academics')),
-          },
-          {
-            kind: 'action',
-            id: 'list-staff',
-            label: `${terms.instructorPlural} & Staff Roster`,
-            checked: activeNav === 'staff-hr',
-            disabled: !isNavEnabled('staff-hr'),
-            onSelect: closeAnd(() => onNavigate('staff-hr')),
-          },
-          {
-            kind: 'action',
-            id: 'list-attendance',
-            label: 'Attendance Matrix',
-            checked: activeNav === 'attendance',
-            disabled: !isNavEnabled('attendance'),
-            onSelect: closeAnd(() => onNavigate('attendance')),
-          },
-          {
-            kind: 'action',
-            id: 'list-fees',
-            label: 'Fee Structures & Invoices',
-            checked: activeNav === 'fees-collection',
-            disabled: !isNavEnabled('fees-collection'),
-            onSelect: closeAnd(() => onNavigate('fees-collection')),
-          },
-        ],
-      },
-      {
         id: 'institution',
         label: 'Institution',
         items: [
-          {
-            kind: 'action',
-            id: 'inst-dashboard',
-            label: ecMode ? 'Early Childhood Home' : 'Home Dashboard',
-            checked: activeNav === 'dashboard',
-            onSelect: closeAnd(() => onNavigate('dashboard')),
-          },
           {
             kind: 'action',
             id: 'inst-home',
@@ -579,26 +517,13 @@ export function DesktopChrome({
                 },
               ]
             : []),
+          {
+            kind: 'action',
+            id: 'inst-manage-schools',
+            label: 'Manage Schools & Embed...',
+            onSelect: closeAnd(() => onNavigate('website-setting', { settingsTab: 'embed' })),
+          },
           { kind: 'separator', id: 'sep-inst-1' },
-          {
-            kind: 'action',
-            id: 'inst-settings',
-            label: 'All Institution Settings',
-            checked: activeNav === 'website-setting',
-            onSelect: closeAnd(() => onNavigate('website-setting')),
-          },
-          {
-            kind: 'action',
-            id: 'inst-branding',
-            label: 'Branding & Theme Settings',
-            onSelect: closeAnd(() => onNavigate('website-setting', { settingsTab: 'branding' })),
-          },
-          {
-            kind: 'action',
-            id: 'inst-policy',
-            label: 'Academic & ID Policy',
-            onSelect: closeAnd(() => onNavigate('website-setting', { settingsTab: 'academic' })),
-          },
           {
             kind: 'action',
             id: 'inst-roles',
@@ -656,23 +581,6 @@ export function DesktopChrome({
             disabled: !isNavEnabled('registration'),
             onSelect: closeAnd(() => onNavigate('registration')),
           },
-          { kind: 'separator', id: 'sep-stu-1' },
-          {
-            kind: 'action',
-            id: 'stu-attendance',
-            label: 'Attendance Register',
-            checked: activeNav === 'attendance',
-            disabled: !isNavEnabled('attendance'),
-            onSelect: closeAnd(() => onNavigate('attendance')),
-          },
-          {
-            kind: 'action',
-            id: 'stu-health',
-            label: 'Health & Sickbay',
-            checked: activeNav === 'health-sickbay',
-            disabled: !isNavEnabled('health-sickbay'),
-            onSelect: closeAnd(() => onNavigate('health-sickbay')),
-          },
           ...(ecMode
             ? [
                 { kind: 'separator', id: 'sep-stu-ec' } as const,
@@ -720,6 +628,15 @@ export function DesktopChrome({
             : []),
         ],
       },
+      ...(!ecMode
+        ? [
+            {
+              id: 'academics',
+              label: 'Academics',
+              items: academicsItems,
+            },
+          ]
+        : []),
       {
         id: 'teachers',
         label: 'Teachers',
@@ -727,7 +644,7 @@ export function DesktopChrome({
           {
             kind: 'action',
             id: 'tea-roster',
-            label: 'Teachers & Staff Roster',
+            label: `${terms.instructorPlural} & Staff Roster`,
             checked: activeNav === 'staff-hr',
             disabled: !isNavEnabled('staff-hr'),
             onSelect: closeAnd(() => onNavigate('staff-hr')),
@@ -739,46 +656,8 @@ export function DesktopChrome({
             disabled: !isNavEnabled('attendance'),
             onSelect: closeAnd(() => onNavigate('attendance')),
           },
-          ...(!ecMode
-            ? [
-                { kind: 'separator', id: 'sep-tea-1' } as const,
-                {
-                  kind: 'action' as const,
-                  id: 'tea-timetable',
-                  label: 'Timetable',
-                  checked: activeNav === 'timetable',
-                  disabled: !isNavEnabled('timetable'),
-                  onSelect: closeAnd(() => onNavigate('timetable')),
-                },
-                {
-                  kind: 'action' as const,
-                  id: 'tea-homework',
-                  label: 'Assignments',
-                  checked: activeNav === 'homework',
-                  disabled: !isNavEnabled('homework'),
-                  onSelect: closeAnd(() => onNavigate('homework')),
-                },
-                {
-                  kind: 'action' as const,
-                  id: 'tea-exams',
-                  label: 'Grading',
-                  checked: activeNav === 'exam',
-                  disabled: !isNavEnabled('exam'),
-                  onSelect: closeAnd(() => onNavigate('exam')),
-                },
-              ]
-            : []),
         ],
       },
-      ...(!ecMode
-        ? [
-            {
-              id: 'academics',
-              label: 'Academics',
-              items: academicsItems,
-            },
-          ]
-        : []),
       {
         id: 'operations',
         label: 'Operations',
@@ -855,9 +734,11 @@ export function DesktopChrome({
             kind: 'action',
             id: 'rep-ai',
             label: 'elshad.ai',
-            checked: activeNav === 'ai-assistant',
+            checked: aiDrawerOpen || activeNav === 'ai-assistant',
             disabled: !isNavEnabled('ai-assistant'),
-            onSelect: closeAnd(() => onNavigate('ai-assistant')),
+            onSelect: closeAnd(() =>
+              onOpenAiDrawer ? onOpenAiDrawer() : onNavigate('ai-assistant')
+            ),
           },
           {
             kind: 'action',
@@ -1359,14 +1240,18 @@ export function DesktopChrome({
               onClick={() => {
                 setOpenMenuId(null)
                 setRemindersOpen(false)
-                onNavigate('ai-assistant')
+                if (onOpenAiDrawer) {
+                  onOpenAiDrawer()
+                } else {
+                  onNavigate('ai-assistant')
+                }
               }}
               title="elshad.ai"
               aria-label="Open elshad.ai"
-              aria-current={activeNav === 'ai-assistant' ? 'page' : undefined}
+              aria-current={aiDrawerOpen || activeNav === 'ai-assistant' ? 'page' : undefined}
               className={cn(
                 'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[4px] px-1.5 py-1 text-[12px] leading-none transition-colors',
-                activeNav === 'ai-assistant'
+                aiDrawerOpen || activeNav === 'ai-assistant'
                   ? 'bg-[#E5EDF8]/80 font-medium text-[#0F2744] underline decoration-[#2563EB] decoration-2 underline-offset-[5px]'
                   : 'text-[#1F2937] hover:bg-[#E5E9F0]'
               )}

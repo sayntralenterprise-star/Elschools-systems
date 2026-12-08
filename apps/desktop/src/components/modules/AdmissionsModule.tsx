@@ -22,6 +22,13 @@ import type { StudentRegistrationPayload } from '@/components/modules/Registrati
 import { Button } from '@/components/ui/button'
 import { FormFeedbackBanner, type FormFeedbackState } from '@/components/ui/form-feedback'
 import {
+  SlideOver,
+  SlideOverContent,
+  SlideOverDescription,
+  SlideOverHeader,
+  SlideOverTitle,
+} from '@/components/ui/slide-over'
+import {
   DataTable,
   DataTableEmpty,
   DataTableHead,
@@ -677,19 +684,19 @@ export function AdmissionsModule({
         </DataTableShell>
       </SurfaceCard>
 
-      {/* Step 1: Minimal Basic Application Modal */}
-      <Dialog open={newOpen} onOpenChange={setNewOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>
+      {/* Step 1: Minimal Basic Application Slide-Over Workspace */}
+      <SlideOver open={newOpen} onOpenChange={setNewOpen}>
+        <SlideOverContent size="md">
+          <SlideOverHeader>
+            <SlideOverTitle>
               {editingApplicantId ? 'Edit Application' : 'New Basic Application'}
-            </DialogTitle>
-            <DialogDescription>
+            </SlideOverTitle>
+            <SlideOverDescription>
               {editingApplicantId
                 ? `Update candidate details for ${editingApplicantId}.`
                 : `Collect brief candidate details for admission decision at ${school.schoolName}.`}
-            </DialogDescription>
-          </DialogHeader>
+            </SlideOverDescription>
+          </SlideOverHeader>
           <form noValidate onSubmit={handleSaveBasic} className="space-y-3">
             <FormFeedbackBanner feedback={formFeedback} />
             <div>
@@ -785,8 +792,8 @@ export function AdmissionsModule({
               </Button>
             </div>
           </form>
-        </DialogContent>
-      </Dialog>
+        </SlideOverContent>
+      </SlideOver>
 
       {/* Step 2A: Reject Decision Confirmation Modal */}
       <Dialog open={Boolean(rejectTarget)} onOpenChange={(open) => !open && setRejectTarget(null)}>

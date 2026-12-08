@@ -51,6 +51,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  SlideOver,
+  SlideOverContent,
+  SlideOverDescription,
+  SlideOverHeader,
+  SlideOverTitle,
+} from '@/components/ui/slide-over'
 import { EmptyState } from '@/components/ui/empty-state'
 import { IconActionTooltipButton, TableRowActions } from '@/components/ui/row-actions'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
@@ -2548,17 +2555,17 @@ export function StudentsModule({
         </div>
       )}
 
-      {/* Modal 2: Single-Student Period & Course Enrollment */}
-      <Dialog open={enrollModalOpen && Boolean(selected)} onOpenChange={setEnrollModalOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>
+      {/* Slide-Over 2: Single-Student Period & Course Enrollment */}
+      <SlideOver open={enrollModalOpen && Boolean(selected)} onOpenChange={setEnrollModalOpen}>
+        <SlideOverContent size="lg">
+          <SlideOverHeader>
+            <SlideOverTitle>
               Enroll {selected?.name} — Period &amp; {terms.unitPlural}
-            </DialogTitle>
-            <DialogDescription>
+            </SlideOverTitle>
+            <SlideOverDescription>
               ID: {selected?.studentNumber} · Cadence: {school.enrollmentPolicy.cadence}
-            </DialogDescription>
-          </DialogHeader>
+            </SlideOverDescription>
+          </SlideOverHeader>
           {selected && singleEligibility && (
             <form onSubmit={handleSingleEnrollSubmit} className="space-y-3">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -2771,19 +2778,19 @@ export function StudentsModule({
               </div>
             </form>
           )}
-        </DialogContent>
-      </Dialog>
+        </SlideOverContent>
+      </SlideOver>
 
-      {/* Modal 3: Bulk Period Enrollment */}
-      <Dialog open={bulkOpen} onOpenChange={setBulkOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Bulk Institutional Period Enrollment</DialogTitle>
-            <DialogDescription>
+      {/* Slide-Over 3: Bulk Period Enrollment */}
+      <SlideOver open={bulkOpen} onOpenChange={setBulkOpen}>
+        <SlideOverContent size="lg">
+          <SlideOverHeader>
+            <SlideOverTitle>Bulk Institutional Period Enrollment</SlideOverTitle>
+            <SlideOverDescription>
               Enroll multiple registered {terms.learnerPlural.toLowerCase()} into a period according to{' '}
               {school.schoolName} policy ({school.enrollmentPolicy.cadence}).
-            </DialogDescription>
-          </DialogHeader>
+            </SlideOverDescription>
+          </SlideOverHeader>
           <form onSubmit={handleBulkEnrollSubmit} className="space-y-3">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
@@ -2938,8 +2945,8 @@ export function StudentsModule({
               </div>
             </div>
           </form>
-        </DialogContent>
-      </Dialog>
+        </SlideOverContent>
+      </SlideOver>
 
       {/* Modal 4: Promote / Change Class Level */}
       <Dialog open={promoteOpen && Boolean(selected)} onOpenChange={setPromoteOpen}>

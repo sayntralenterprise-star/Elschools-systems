@@ -20,12 +20,12 @@ import {
   DataTableTh,
 } from '@/components/ui/data-table'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+  SlideOver,
+  SlideOverContent,
+  SlideOverDescription,
+  SlideOverHeader,
+  SlideOverTitle,
+} from '@/components/ui/slide-over'
 import { ConfirmDialog, useConfirmDialog } from '@/components/ui/confirm-dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
@@ -502,15 +502,15 @@ export function StaffHrModule({
         </TabsContent>
       </Tabs>
 
-      {/* Create / Edit Staff Dialog */}
-      <Dialog open={staffDialogOpen} onOpenChange={setStaffDialogOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{editingStaffId ? 'Edit Staff Member' : 'Add Staff Member'}</DialogTitle>
-            <DialogDescription>
+      {/* Create / Edit Staff Slide-Over */}
+      <SlideOver open={staffDialogOpen} onOpenChange={setStaffDialogOpen}>
+        <SlideOverContent size="lg">
+          <SlideOverHeader>
+            <SlideOverTitle>{editingStaffId ? 'Edit Staff Member' : 'Add Staff Member'}</SlideOverTitle>
+            <SlideOverDescription>
               Maintain instructor profile, workload quota, and compensation details.
-            </DialogDescription>
-          </DialogHeader>
+            </SlideOverDescription>
+          </SlideOverHeader>
           <form onSubmit={handleSaveStaff} className="space-y-3">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
@@ -651,16 +651,16 @@ export function StaffHrModule({
               </Button>
             </div>
           </form>
-        </DialogContent>
-      </Dialog>
+        </SlideOverContent>
+      </SlideOver>
 
-      {/* New Leave Request Dialog */}
-      <Dialog open={leaveDialogOpen} onOpenChange={setLeaveDialogOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>New Leave Request</DialogTitle>
-            <DialogDescription>Submit a staff leave application for review.</DialogDescription>
-          </DialogHeader>
+      {/* New Leave Request Slide-Over */}
+      <SlideOver open={leaveDialogOpen} onOpenChange={setLeaveDialogOpen}>
+        <SlideOverContent size="md">
+          <SlideOverHeader>
+            <SlideOverTitle>New Leave Request</SlideOverTitle>
+            <SlideOverDescription>Submit a staff leave application for review.</SlideOverDescription>
+          </SlideOverHeader>
           <form onSubmit={handleCreateLeave} className="space-y-3">
             <div>
               <label className="mb-1 block text-xs font-medium">Staff Member</label>
@@ -717,8 +717,8 @@ export function StaffHrModule({
               </Button>
             </div>
           </form>
-        </DialogContent>
-      </Dialog>
+        </SlideOverContent>
+      </SlideOver>
 
       <ConfirmDialog {...confirmDialogProps} />
     </div>

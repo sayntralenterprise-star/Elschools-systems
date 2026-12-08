@@ -2,12 +2,12 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { AlertTriangle, CheckCircle2, Clock, DoorOpen, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+  SlideOver,
+  SlideOverContent,
+  SlideOverDescription,
+  SlideOverHeader,
+  SlideOverTitle,
+} from '@/components/ui/slide-over'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useSchoolConfig } from '@/context/SchoolConfigContext'
 import {
@@ -419,15 +419,15 @@ export function TimetableModule({ onNotice }: { onNotice: (message: string) => v
         </Tabs>
       </section>
 
-      {/* Add / Edit Slot Modal */}
-      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{editingId ? 'Edit Timetable Slot' : 'Add Timetable Slot'}</DialogTitle>
-            <DialogDescription>
+      {/* Add / Edit Slot Slide-Over */}
+      <SlideOver open={modalOpen} onOpenChange={setModalOpen}>
+        <SlideOverContent size="md">
+          <SlideOverHeader>
+            <SlideOverTitle>{editingId ? 'Edit Timetable Slot' : 'Add Timetable Slot'}</SlideOverTitle>
+            <SlideOverDescription>
               Assign a lesson or exam. Clashes with existing teachers or rooms are flagged live.
-            </DialogDescription>
-          </DialogHeader>
+            </SlideOverDescription>
+          </SlideOverHeader>
 
           <form onSubmit={handleSaveSlot} className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
@@ -570,8 +570,8 @@ export function TimetableModule({ onNotice }: { onNotice: (message: string) => v
               </div>
             </div>
           </form>
-        </DialogContent>
-      </Dialog>
+        </SlideOverContent>
+      </SlideOver>
     </div>
   )
 }
