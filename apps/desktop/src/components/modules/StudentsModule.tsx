@@ -18,7 +18,10 @@ import {
   FileText,
   Filter,
   HeartPulse,
+  IdCard,
   Layers,
+  LayoutGrid,
+  List,
   Pencil,
   Plus,
   Printer,
@@ -32,6 +35,10 @@ import {
   UserPlus,
 } from 'lucide-react'
 import { StudentAvatar } from '@/components/Avatars'
+import {
+  InstitutionalIdCardDrawer,
+  type IdCardPersonData,
+} from '@/components/InstitutionalIdCardDrawer'
 import { StudentAnalyticsView } from '@/components/StudentAnalyticsView'
 import { StudentBulkEditPanel } from '@/components/StudentBulkEditPanel'
 import { Button } from '@/components/ui/button'
@@ -265,6 +272,8 @@ export function StudentsModule({
 
   // Modals
   const [letterOpen, setLetterOpen] = useState(false)
+  const [directoryViewMode, setDirectoryViewMode] = useState<'list' | 'grid'>('list')
+  const [idCardPerson, setIdCardPerson] = useState<IdCardPersonData | null>(null)
   const [dossierOpen, setDossierOpen] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<ManagedStudent | null>(null)
   const [promoteOpen, setPromoteOpen] = useState(false)
@@ -740,6 +749,36 @@ export function StudentsModule({
                     />
                   </>
                 )}
+                <div className="inline-flex items-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setDirectoryViewMode('list')}
+                    aria-label="List view"
+                    title="List view"
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-2 py-1.5 text-xs font-medium transition-colors',
+                      directoryViewMode === 'list'
+                        ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+                        : 'text-[var(--color-muted)] hover:text-[var(--color-ink)]'
+                    )}
+                  >
+                    <List className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDirectoryViewMode('grid')}
+                    aria-label="Grid card view"
+                    title="Grid card view"
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-2 py-1.5 text-xs font-medium transition-colors',
+                      directoryViewMode === 'grid'
+                        ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+                        : 'text-[var(--color-muted)] hover:text-[var(--color-ink)]'
+                    )}
+                  >
+                    <LayoutGrid className="h-3.5 w-3.5" />
+                  </button>
+                </div>
                 <Button
                   type="button"
                   size="sm"
@@ -1006,7 +1045,90 @@ export function StudentsModule({
             )}
           >
             <div className={cn(panelState.open && 'min-w-0 @3xl:col-span-8')}>
-              {/* Full-Width ERP Data Table */}
+              {directoryViewMode === 'grid' && !panelState.open ? (
+                filtered.length === 0 ? (
+                  <SurfaceCard className="p-8 text-center text-xs text-[var(--color-muted)]">
+                    No {terms.learnerPlural.toLowerCase()} match the active filters.
+                  </SurfaceCard>
+                ) : (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {filtered.map((student) => (
+                      <div
+                        key={student.id}
+                        className="flex flex-col justify-between gap-3 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-4 shadow-xs transition-colors hover:border-[var(--color-accent)]/40"
+                      >
+                        <div className="flex items-start gap-3">
+                          <StudentAvatar
+                            className="h-11 w-11 shrink-0"
+                            photoUrl={student.photoUrl}
+                            name={student.name}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={() => openStudentRecord(student.id, 'overview')}
+                                className="truncate text-left text-sm font-bold text-[var(--color-ink)] hover:text-[var(--color-accent)] hover:underline"
+                              >
+                                {student.name}
+                              </button>
+                              <span
+                                className={cn(
+                                  'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold',
+                                  getStudentStatusStyle(student.status)
+                                )}
+                              >
+                                {student.status}
+                              </span>
+                            </div>
+                            <p className="font-mono text-[11px] font-medium text-[var(--color-accent)]">
+                              {student.studentNumber}
+                            </p>
+                            <p className="mt-1 text-xs text-[var(--color-body)]">
+                              {student.classLevel} · {student.stream} · {student.department}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-[var(--color-border-subtle)] pt-2.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2.5 text-[11px]"
+                            onClick={() =>
+                              setIdCardPerson({
+                                kind: 'student',
+                                fullName: student.name,
+                                idNumber: student.studentNumber,
+                                primarySubtitle: `${student.classLevel} · ${student.stream}`,
+                                secondarySubtitle: `${student.department} Department`,
+                                status: student.status,
+                                photoUrl: student.photoUrl,
+                                phone: student.guardianPhone,
+                                bloodGroup: student.bloodGroup,
+                              })
+                            }
+                          >
+                            <IdCard className="h-3 w-3" />
+                            ID Card
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="primary"
+                            className="h-7 px-2.5 text-[11px]"
+                            onClick={() => openStudentRecord(student.id, 'overview')}
+                          >
+                            <Eye className="h-3 w-3" />
+                            Dossier
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )
+              ) : (
+              /* Full-Width ERP Data Table */
               <DataTableShell>
                 <DataTable>
                   <DataTableHead>
@@ -1461,6 +1583,7 @@ export function StudentsModule({
                   </tbody>
                 </DataTable>
               </DataTableShell>
+              )}
             </div>
 
             {/* Sticky Side-Panel Editor (Table Remains Visible) */}
@@ -1603,6 +1726,28 @@ export function StudentsModule({
                 >
                   <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
                   Enroll
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-9"
+                  onClick={() =>
+                    setIdCardPerson({
+                      kind: 'student',
+                      fullName: selected.name,
+                      idNumber: selected.studentNumber,
+                      primarySubtitle: `${selected.classLevel} · ${selected.stream}`,
+                      secondarySubtitle: `${selected.department} Department`,
+                      status: selected.status,
+                      photoUrl: selected.photoUrl,
+                      phone: selected.guardianPhone,
+                      bloodGroup: selected.bloodGroup,
+                    })
+                  }
+                >
+                  <IdCard className="h-3.5 w-3.5 text-[var(--color-accent)]" aria-hidden="true" />
+                  ID Card
                 </Button>
                 <Button
                   type="button"
@@ -3287,6 +3432,13 @@ export function StudentsModule({
           </div>
         </DialogContent>
       </Dialog>
+
+      <InstitutionalIdCardDrawer
+        open={Boolean(idCardPerson)}
+        onOpenChange={(open) => !open && setIdCardPerson(null)}
+        person={idCardPerson}
+        onNotice={onNotice}
+      />
     </div>
   )
 }

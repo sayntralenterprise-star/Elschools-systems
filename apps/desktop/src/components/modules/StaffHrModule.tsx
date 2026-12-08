@@ -12,6 +12,9 @@ import {
   Clock,
   Eye,
   FileCheck2,
+  IdCard,
+  LayoutGrid,
+  List,
   Mail,
   Pencil,
   Phone,
@@ -22,7 +25,12 @@ import {
   UsersRound,
   X,
 } from 'lucide-react'
+import {
+  InstitutionalIdCardDrawer,
+  type IdCardPersonData,
+} from '@/components/InstitutionalIdCardDrawer'
 import { Button } from '@/components/ui/button'
+import { DonutBreakdownCard, SegmentedBreakdownCard } from '@/components/ui/overview-charts'
 import { FormFeedbackBanner, type FormFeedbackState } from '@/components/ui/form-feedback'
 import { generateStaffId, type StaffIdCategory } from '@/lib/studentLifecycle'
 import {
@@ -232,6 +240,8 @@ export function StaffHrModule({
   const [taskArea, setTaskArea] = useState('Academics')
   const [taskDueDate, setTaskDueDate] = useState('2025-05-10')
   const [taskPriority, setTaskPriority] = useState<StaffAssignedTask['priority']>('Medium')
+  const [directoryViewMode, setDirectoryViewMode] = useState<'list' | 'grid'>('list')
+  const [idCardPerson, setIdCardPerson] = useState<IdCardPersonData | null>(null)
 
   useEffect(() => {
     try {
@@ -267,6 +277,7 @@ export function StaffHrModule({
   const [baseSalary, setBaseSalary] = useState(3400)
   const [allowances, setAllowances] = useState(250)
   const [performanceRating, setPerformanceRating] = useState('Meets Expectations')
+  const [signatureUrl, setSignatureUrl] = useState('')
 
   // Leave Request Create Dialog state
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false)
@@ -297,6 +308,7 @@ export function StaffHrModule({
     setBaseSalary(3200)
     setAllowances(200)
     setPerformanceRating('Onboarding')
+    setSignatureUrl('')
     setStaffDialogOpen(true)
   }
 
@@ -317,6 +329,7 @@ export function StaffHrModule({
     setBaseSalary(member.baseSalary)
     setAllowances(member.allowances)
     setPerformanceRating(member.performanceRating)
+    setSignatureUrl(member.signatureUrl ?? '')
     setStaffDialogOpen(true)
   }
 
@@ -354,6 +367,7 @@ export function StaffHrModule({
       baseSalary: Math.max(0, Number(baseSalary) || 0),
       allowances: Math.max(0, Number(allowances) || 0),
       performanceRating: performanceRating.trim() || 'Meets Expectations',
+      signatureUrl: signatureUrl || undefined,
     }
 
     if (editingStaffId) {
@@ -551,6 +565,19 @@ export function StaffHrModule({
     onNotice(`Assigned task "${nextTask.title}" to ${profileStaff.name}.`)
   }
 
+  const openStaffIdCard = (m: StaffMember) => {
+    const cat = inferStaffCategory(m)
+    setIdCardPerson({
+      kind: cat,
+      fullName: m.name,
+      idNumber: m.employeeNo,
+      primarySubtitle: `${m.role} (${cat === 'teaching' ? 'Teaching' : 'Non-Teaching'})`,
+      secondarySubtitle: `${m.department} Department`,
+      status: m.status,
+      phone: m.phone,
+    })
+  }
+
   return (
     <div className="space-y-4">
       {profileStaff && activeProfileExt ? (
@@ -573,6 +600,15 @@ export function StaffHrModule({
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   Back to Staff Directory
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => openStaffIdCard(profileStaff)}
+                >
+                  <IdCard className="h-3.5 w-3.5" />
+                  ID Card
                 </Button>
                 <Button
                   type="button"
@@ -778,6 +814,127 @@ export function StaffHrModule({
                   tone="rose"
                 />
               </KpiCardGrid>
+
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                {(() => {
+                  const totalDays = Math.max(1, profileTracking.attendanceLog.length)
+                  const onTimeCount = profileTracking.attendanceLog.filter(
+                    (a) => a.status === 'Present'
+                  ).length
+                  const lateOrAbsent = totalDays - onTimeCount
+                  const onTimePct = Math.round((onTimeCount / totalDays) * 100)
+                  const otherPct = 100 - onTimePct
+
+                  const teachingTotal = Math.max(1, profileTracking.subjectMarkStats.length)
+                  const lockedCnt = profileTracking.subjectMarkStats.filter(
+                    (s) => s.statusLabel === 'Locked'
+                  ).length
+                  const modCnt = profileTracking.subjectMarkStats.filter(
+                    (s) => s.statusLabel === 'Moderated'
+                  ).length
+                  const draftCnt = profileTracking.subjectMarkStats.filter(
+                    (s) => s.statusLabel === 'Draft Uploaded'
+                  ).length
+                  const pendingCnt = profileTracking.subjectMarkStats.filter(
+                    (s) => s.statusLabel === 'Not Uploaded'
+                  ).length
+
+                  const taskTotal = Math.max(1, activeProfileExt.tasks.length)
+                  const doneTasks = activeProfileExt.tasks.filter(
+                    (t) => t.status === 'Completed'
+                  ).length
+                  const progTasks = activeProfileExt.tasks.filter(
+                    (t) => t.status === 'In Progress'
+                  ).length
+                  const openTasks = activeProfileExt.tasks.filter(
+                    (t) => t.status === 'Pending'
+                  ).length
+
+                  return (
+                    <>
+                      <DonutBreakdownCard
+                        title="Attendance & Punctuality Scorecard"
+                        segments={[
+                          {
+                            label: 'On-Time Present',
+                            value: onTimePct,
+                            displayValue: `${onTimeCount}d (${onTimePct}%)`,
+                            color: '#10B981',
+                          },
+                          {
+                            label: 'Late / Excused / Absent',
+                            value: otherPct,
+                            displayValue: `${lateOrAbsent}d (${otherPct}%)`,
+                            color: '#F59E0B',
+                          },
+                        ]}
+                      />
+                      <SegmentedBreakdownCard
+                        title={
+                          profileTracking.isTeaching
+                            ? 'Marks Upload & Moderation Scorecard'
+                            : 'Task Execution & Operations Scorecard'
+                        }
+                        headlineLabel={profileTracking.isTeaching ? 'Subjects' : 'Tasks'}
+                        headlineValue={
+                          profileTracking.isTeaching
+                            ? `${profileTracking.taughtCourses.length}`
+                            : `${activeProfileExt.tasks.length}`
+                        }
+                        items={
+                          profileTracking.isTeaching
+                            ? [
+                                {
+                                  name: 'Locked',
+                                  count: String(lockedCnt),
+                                  percent: Math.round((lockedCnt / teachingTotal) * 100),
+                                  color: '#10B981',
+                                },
+                                {
+                                  name: 'Moderated',
+                                  count: String(modCnt),
+                                  percent: Math.round((modCnt / teachingTotal) * 100),
+                                  color: '#3B82F6',
+                                },
+                                {
+                                  name: 'Draft Uploaded',
+                                  count: String(draftCnt),
+                                  percent: Math.round((draftCnt / teachingTotal) * 100),
+                                  color: '#F59E0B',
+                                },
+                                {
+                                  name: 'Not Uploaded',
+                                  count: String(pendingCnt),
+                                  percent: Math.round((pendingCnt / teachingTotal) * 100),
+                                  color: '#94A3B8',
+                                },
+                              ]
+                            : [
+                                {
+                                  name: 'Completed',
+                                  count: String(doneTasks),
+                                  percent: Math.round((doneTasks / taskTotal) * 100),
+                                  color: '#10B981',
+                                },
+                                {
+                                  name: 'In Progress',
+                                  count: String(progTasks),
+                                  percent: Math.round((progTasks / taskTotal) * 100),
+                                  color: '#3B82F6',
+                                },
+                                {
+                                  name: 'Pending',
+                                  count: String(openTasks),
+                                  percent: Math.round((openTasks / taskTotal) * 100),
+                                  color: '#F59E0B',
+                                },
+                              ]
+                        }
+                      />
+                    </>
+                  )
+                })()}
+              </div>
 
               {profileTracking.isTeaching && (
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -1110,7 +1267,136 @@ export function StaffHrModule({
         </TabsList>
 
         <TabsContent value="directory" className="mt-4">
-          <SurfaceCard as="section">
+          <SurfaceCard as="section" className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-medium text-[var(--color-muted)]">
+                Showing {staff.length} staff member{staff.length === 1 ? '' : 's'}
+              </p>
+              <div className="inline-flex items-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setDirectoryViewMode('list')}
+                  aria-label="List view"
+                  title="List view"
+                  className={cn(
+                    'inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-2 py-1 text-xs font-medium transition-colors',
+                    directoryViewMode === 'list'
+                      ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+                      : 'text-[var(--color-muted)] hover:text-[var(--color-ink)]'
+                  )}
+                >
+                  <List className="h-3.5 w-3.5" />
+                  List
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDirectoryViewMode('grid')}
+                  aria-label="Grid card view"
+                  title="Grid card view"
+                  className={cn(
+                    'inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-2 py-1 text-xs font-medium transition-colors',
+                    directoryViewMode === 'grid'
+                      ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+                      : 'text-[var(--color-muted)] hover:text-[var(--color-ink)]'
+                  )}
+                >
+                  <LayoutGrid className="h-3.5 w-3.5" />
+                  Grid
+                </button>
+              </div>
+            </div>
+
+            {directoryViewMode === 'grid' ? (
+              staff.length === 0 ? (
+                <EmptyState
+                  icon={UsersRound}
+                  title="No staff records yet."
+                  description="Add teachers and administrative staff to manage workload, leave, and payroll."
+                />
+              ) : (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {staff.map((m) => {
+                    const cat = inferStaffCategory(m)
+                    const initials = m.name
+                      .split(/\s+/)
+                      .slice(0, 2)
+                      .map((p) => p[0]?.toUpperCase() ?? '')
+                      .join('')
+                    return (
+                      <div
+                        key={m.id}
+                        className="flex flex-col justify-between gap-3 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] p-4 transition-colors hover:border-[var(--color-accent)]/40"
+                      >
+                        <div className="flex items-start gap-3">
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-accent-soft)] text-xs font-bold text-[var(--color-accent)]">
+                            {initials || 'ST'}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setProfileStaffId(m.id)}
+                                className="truncate text-left text-sm font-bold text-[var(--color-ink)] hover:text-[var(--color-accent)] hover:underline"
+                              >
+                                {m.name}
+                              </button>
+                              <span
+                                className={cn(
+                                  'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold',
+                                  m.status === 'Active' && 'bg-[#DCFCE7] text-[#15803D]',
+                                  m.status === 'On Leave' && 'bg-[#FEF3C7] text-[#B45309]',
+                                  m.status === 'Onboarding' && 'bg-[#DBEAFE] text-[#1D4ED8]'
+                                )}
+                              >
+                                {m.status}
+                              </span>
+                            </div>
+                            <p className="font-mono text-[11px] font-medium text-[var(--color-accent)]">
+                              {m.employeeNo}
+                            </p>
+                            <p className="mt-1 text-xs text-[var(--color-body)]">
+                              {m.role} · {m.department} ({cat === 'teaching' ? 'Teaching' : 'Non-Teaching'})
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-[var(--color-border-subtle)] pt-2.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2.5 text-[11px]"
+                            onClick={() => openStaffIdCard(m)}
+                          >
+                            <IdCard className="h-3 w-3" />
+                            ID Card
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2.5 text-[11px]"
+                            onClick={() => openEditStaff(m)}
+                          >
+                            <Pencil className="h-3 w-3" />
+                            Edit
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="primary"
+                            className="h-7 px-2.5 text-[11px]"
+                            onClick={() => setProfileStaffId(m.id)}
+                          >
+                            <Eye className="h-3 w-3" />
+                            Profile
+                          </Button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )
+            ) : (
             <DataTableShell>
               <DataTable>
                 <DataTableHead>
@@ -1130,6 +1416,13 @@ export function StaffHrModule({
                         icon: Eye,
                         tone: 'primary',
                         onClick: () => setProfileStaffId(m.id),
+                      },
+                      {
+                        id: 'id-card',
+                        label: 'ID Card',
+                        icon: IdCard,
+                        inMenu: true,
+                        onClick: () => openStaffIdCard(m),
                       },
                       {
                         id: 'edit',
@@ -1175,7 +1468,20 @@ export function StaffHrModule({
                         : []),
                     ]
 
-                    return (
+                    const openStaffIdCard = (m: StaffMember) => {
+    const cat = inferStaffCategory(m)
+    setIdCardPerson({
+      kind: cat,
+      fullName: m.name,
+      idNumber: m.employeeNo,
+      primarySubtitle: `${m.role} (${cat === 'teaching' ? 'Teaching' : 'Non-Teaching'})`,
+      secondarySubtitle: `${m.department} Department`,
+      status: m.status,
+      phone: m.phone,
+    })
+  }
+
+  return (
                       <DataTableRow key={m.id}>
                         <td className="px-3 py-3">
                           <button
@@ -1237,6 +1543,7 @@ export function StaffHrModule({
                 </tbody>
               </DataTable>
             </DataTableShell>
+            )}
           </SurfaceCard>
         </TabsContent>
 
@@ -1576,6 +1883,63 @@ export function StaffHrModule({
               </div>
             </div>
 
+            <div className="space-y-2 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] p-3">
+              <label className="block text-xs font-medium text-[var(--color-ink)]">
+                Digital Signature (for Official Report Cards &amp; Approvals)
+              </label>
+              <div className="flex flex-wrap items-center gap-3">
+                {signatureUrl ? (
+                  <img
+                    src={signatureUrl}
+                    alt="Staff digital signature"
+                    className="h-12 max-w-[160px] rounded border border-[var(--color-border)] bg-white object-contain px-2 py-1"
+                  />
+                ) : (
+                  <div className="flex h-12 w-36 items-center justify-center rounded border border-dashed border-[var(--color-border)] bg-[var(--color-surface)] text-[10px] text-[var(--color-muted)]">
+                    No signature uploaded
+                  </div>
+                )}
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]">
+                  Upload Signature
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0]
+                      if (!file) return
+                      if (file.size > 2 * 1024 * 1024) {
+                        setStaffFeedback({
+                          type: 'error',
+                          title: 'Signature image is too large:',
+                          details: ['Please choose an image under 2 MB.'],
+                        })
+                        return
+                      }
+                      const reader = new FileReader()
+                      reader.onload = () => {
+                        if (typeof reader.result === 'string') {
+                          setSignatureUrl(reader.result)
+                        }
+                      }
+                      reader.readAsDataURL(file)
+                    }}
+                  />
+                </label>
+                {signatureUrl && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-[11px]"
+                    onClick={() => setSignatureUrl('')}
+                  >
+                    Remove
+                  </Button>
+                )}
+              </div>
+            </div>
+
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div>
                 <label className="mb-1 block text-xs font-medium">Weekly Periods</label>
@@ -1773,6 +2137,13 @@ export function StaffHrModule({
           </form>
         </SlideOverContent>
       </SlideOver>
+
+      <InstitutionalIdCardDrawer
+        open={Boolean(idCardPerson)}
+        onOpenChange={(open) => !open && setIdCardPerson(null)}
+        person={idCardPerson}
+        onNotice={onNotice}
+      />
     </div>
   )
 }

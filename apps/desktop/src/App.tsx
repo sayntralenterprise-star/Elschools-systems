@@ -110,6 +110,7 @@ import {
   type CreateEnrollmentInput,
 } from '@/lib/studentLifecycle'
 import { empBridge, isTauriRuntime } from '@/services/empBridge'
+import { canAccessNav, getRoleDisplayLabel } from '@/lib/rbac'
 import type { AuthSession, BootstrapStatus, EntitlementSnapshot } from '@/services/ipc'
 import { MONTHS, type AttendanceByYear, type AttendanceCode, type MonthName } from '@/types/attendance'
 
@@ -825,6 +826,12 @@ export function App() {
   }
 
   const navigateTo = (navId: SidebarItemId, options?: NavigationOptions) => {
+    if (!canAccessNav(navId, session)) {
+      showNotice(
+        `Access restricted for role "${getRoleDisplayLabel(session?.roles ?? [])}". This section requires higher privileges.`
+      )
+      return
+    }
     if (navId === 'website-setting' && options?.settingsTab) {
       openFloatingSettingsWindow(options.settingsTab)
       return
@@ -1444,6 +1451,16 @@ export function App() {
   }
 
   const renderViewForNav = (navId: SidebarItemId) => {
+    if (!canAccessNav(navId, session)) {
+      return (
+        <div className="mx-auto max-w-lg rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface)] p-6 text-center shadow-xs">
+          <p className="text-sm font-bold text-[var(--color-ink)]">Access Restricted by Role Policy</p>
+          <p className="mt-1 text-xs text-[var(--color-muted)]">
+            Your signed-in role ({getRoleDisplayLabel(session?.roles ?? [])}) does not have permission to open this module.
+          </p>
+        </div>
+      )
+    }
     switch (navId) {
       case 'my-institution':
         return (
@@ -1943,6 +1960,7 @@ export function App() {
         capacity={desktopCapacity}
         onOpenAiDrawer={() => setAiDrawerOpen(true)}
         aiDrawerOpen={aiDrawerOpen}
+        session={session}
         floatingWindows={floatingWindows.map((w) => ({
           id: w.id,
           title: w.title,

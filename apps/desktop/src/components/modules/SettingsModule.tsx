@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import {
+  BookOpen,
   BookType,
   Building2,
+  CheckCircle2,
   Code2,
   Coins,
   Copy,
@@ -458,15 +460,38 @@ export function SettingsModule({
             </Button>
           </div>
 
-          {/* 1-Click Institution Archetype Blueprints (Moodle-style Starter Presets) */}
-          <section className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-4">
-            <p className="mb-2.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
-              <Layers className="h-3.5 w-3.5 text-[var(--color-accent)]" />
-              Institution Blueprint (Adapts Terminology, Grading, Workflow & Modules in 1 Click)
-            </p>
-            <div className="grid grid-cols-1 gap-2 @md:grid-cols-2 @4xl:grid-cols-5">
+          {/* 1-Click Institution Archetype Blueprints */}
+          <section className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5">
+            <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--color-ink)]">
+                  <Layers className="h-3.5 w-3.5 text-[var(--color-accent)]" />
+                  Institution Edition &amp; Blueprint
+                </p>
+                <p className="mt-0.5 text-[11px] text-[var(--color-muted)]">
+                  Adapts terminology, grading scale, workflows, and enabled modules in one click.
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 gap-3 @md:grid-cols-2 @3xl:grid-cols-3">
               {INSTITUTION_BLUEPRINTS.map((bp) => {
                 const active = school.institutionType === bp.id
+                const features = bp.tagline
+                  .split('·')
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+                const Icon =
+                  bp.id === 'early-childhood'
+                    ? Sparkles
+                    : bp.id === 'primary-school'
+                      ? BookOpen
+                      : bp.id === 'secondary-school'
+                        ? Building2
+                        : bp.id === 'university-college'
+                          ? GraduationCap
+                          : bp.id === 'tvet-vocational'
+                            ? SlidersHorizontal
+                            : Layers
                 return (
                   <button
                     key={bp.id}
@@ -476,16 +501,55 @@ export function SettingsModule({
                       onNotice(`Applied "${bp.name}" blueprint to ${school.schoolName}.`)
                     }}
                     className={cn(
-                      'rounded-[var(--radius-md)] border p-3 text-left transition-colors',
+                      'group flex flex-col justify-between gap-3 rounded-[var(--radius-lg)] border p-4 text-left transition-all',
                       active
-                        ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)]/60'
-                        : 'border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] hover:bg-[var(--color-surface-muted)]'
+                        ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)]/50 ring-1 ring-[var(--color-accent)]/30 shadow-xs'
+                        : 'border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] hover:border-[var(--color-accent)]/40 hover:bg-[var(--color-surface)] hover:shadow-xs'
                     )}
                   >
-                    <p className="text-xs font-bold text-[var(--color-ink)]">{bp.name}</p>
-                    <p className="mt-0.5 text-[10px] leading-snug text-[var(--color-muted)]">
-                      {bp.tagline}
-                    </p>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2.5">
+                        <div
+                          className={cn(
+                            'flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-md)]',
+                            active
+                              ? 'bg-[var(--color-accent)] text-white'
+                              : 'bg-[var(--color-surface)] text-[var(--color-accent)] border border-[var(--color-border-subtle)]'
+                          )}
+                        >
+                          <Icon className="h-4 w-4" aria-hidden="true" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold leading-snug text-[var(--color-ink)]">
+                            {bp.name}
+                          </p>
+                          <p className="mt-0.5 text-[10px] font-medium uppercase tracking-wide text-[var(--color-muted)]">
+                            {bp.id.replace('-', ' ')}
+                          </p>
+                        </div>
+                      </div>
+                      {active && (
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--color-accent)] px-2 py-0.5 text-[10px] font-semibold text-white">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Active
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {features.map((feat) => (
+                        <span
+                          key={feat}
+                          className={cn(
+                            'rounded-[var(--radius-sm)] px-2 py-0.5 text-[10px] font-medium',
+                            active
+                              ? 'bg-[var(--color-surface)] text-[var(--color-ink)]'
+                              : 'bg-[var(--color-surface-muted)] text-[var(--color-body)]'
+                          )}
+                        >
+                          {feat}
+                        </span>
+                      ))}
+                    </div>
                   </button>
                 )
               })}
@@ -616,6 +680,62 @@ export function SettingsModule({
                   placeholder="Or paste logo image URL (https://...)"
                   className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
                 />
+              </div>
+
+              <div className="space-y-2 border-t border-[var(--color-border-subtle)] pt-3">
+                <label className="block text-xs font-medium">
+                  Official School Digital Stamp (for Report Cards &amp; Letters)
+                </label>
+                <div className="flex flex-wrap items-center gap-3">
+                  {school.stampUrl ? (
+                    <img
+                      src={school.stampUrl}
+                      alt={`${school.schoolName} official stamp`}
+                      className="h-12 w-12 rounded-full border border-[var(--color-border)] bg-white object-contain p-1"
+                    />
+                  ) : (
+                    <div className="flex h-12 w-12 items-center justify-center rounded-full border border-dashed border-[var(--color-border)] bg-[var(--color-surface-stripe)] text-[9px] font-bold uppercase text-[var(--color-muted)]">
+                      SEAL
+                    </div>
+                  )}
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 text-xs font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]">
+                    Upload Digital Stamp
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="sr-only"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0]
+                        if (!file) return
+                        if (file.size > 2 * 1024 * 1024) {
+                          onNotice('Stamp image is too large. Please choose a file under 2 MB.')
+                          return
+                        }
+                        const reader = new FileReader()
+                        reader.onload = () => {
+                          if (typeof reader.result === 'string') {
+                            updateSchool({ stampUrl: reader.result })
+                            onNotice(`Updated official digital stamp for ${school.schoolName}.`)
+                          }
+                        }
+                        reader.readAsDataURL(file)
+                      }}
+                    />
+                  </label>
+                  {school.stampUrl && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        updateSchool({ stampUrl: '' })
+                        onNotice('Removed custom digital stamp.')
+                      }}
+                    >
+                      Remove Stamp
+                    </Button>
+                  )}
+                </div>
               </div>
             </section>
 

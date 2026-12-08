@@ -197,6 +197,7 @@ export interface StaffMember {
   baseSalary: number
   allowances: number
   performanceRating: string
+  signatureUrl?: string
 }
 
 export interface LeaveRequest {

@@ -57,6 +57,7 @@ export interface SchoolTenantConfig {
   adminName: string
   adminRole: string
   logoUrl: string
+  stampUrl?: string
   accentColor: string
   ctaColor: string
   radiusStyle: RadiusStyle

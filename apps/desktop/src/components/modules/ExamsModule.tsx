@@ -30,7 +30,12 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog, useConfirmDialog } from '@/components/ui/confirm-dialog'
-import { ReportCardDocument, resolveLearnerReportLines } from '@/components/modules/ReportCardDocument'
+import {
+  ReportCardDocument,
+  exportReportCardAsPng,
+  resolveLearnerReportLines,
+  type ReportCardTemplate,
+} from '@/components/modules/ReportCardDocument'
 import { SubjectEnrollmentPanel } from '@/components/modules/SubjectEnrollmentPanel'
 import {
   DataTable,
@@ -172,6 +177,7 @@ export function ExamsModule({
 
   // Report Cards state & editable per-learner remarks
   const [selectedStudentId, setSelectedStudentId] = useState(() => students[0]?.id ?? '2150')
+  const [reportTemplate, setReportTemplate] = useState<ReportCardTemplate>('classic')
   const [reportClassFilter, setReportClassFilter] = useState<string>('ALL')
   const [teacherRemarks, setTeacherRemarks] = useState<Record<string, string>>({})
   const [headRemarks, setHeadRemarks] = useState<Record<string, string>>({})
@@ -255,6 +261,28 @@ export function ExamsModule({
         return matchSubject && matchQuery
       })
   }, [marks, selectedSubject, markSearch])
+
+  const rankByIndex = useMemo(() => {
+    const scored = filteredMarks
+      .filter(({ row }) => !row.absent)
+      .map(({ row, index }) => ({
+        index,
+        total: computeRowTotal(row.scores, row, schema, row.absent).total,
+      }))
+      .sort((a, b) => b.total - a.total)
+
+    const map = new Map<number, number>()
+    let currentRank = 0
+    let prevScore: number | null = null
+    scored.forEach((item, pos) => {
+      if (prevScore === null || item.total < prevScore) {
+        currentRank = pos + 1
+        prevScore = item.total
+      }
+      map.set(item.index, currentRank)
+    })
+    return map
+  }, [filteredMarks, schema])
 
   const sheetStats = useMemo(() => {
     const presentRows = filteredMarks.filter(({ row }) => !row.absent)
@@ -1227,6 +1255,7 @@ export function ExamsModule({
                       </th>
                     ))}
                     <th className="px-2 py-3 font-semibold">ABS</th>
+                    <th className="px-2 py-3 font-semibold">Rank</th>
                     <th className="px-2 py-3 font-semibold">Result</th>
                     <th className="hidden px-2 py-3 font-semibold xl:table-cell">Remark</th>
                     <th className="px-2.5 py-3 text-right font-semibold">Status</th>
@@ -1238,10 +1267,16 @@ export function ExamsModule({
                     const evalRes = gradingPlugin.evaluate(total, row.absent, passMark)
                     const stage = row.lockStatus ?? (row.moderated ? 'moderated' : 'draft')
                     const isLocked = stage === 'locked'
+                    const rank = rankByIndex.get(index)
                     return (
                       <tr
                         key={`${row.studentId}-${row.subject}-${index}`}
-                        className="border-b border-[var(--color-border-subtle)] last:border-b-0"
+                        className={cn(
+                          'border-b border-[var(--color-border-subtle)] last:border-b-0',
+                          rank === 1 && 'bg-[#FFFBEB]/65',
+                          rank === 2 && 'bg-[#F8FAFC]',
+                          rank === 3 && 'bg-[#FFF7ED]/55'
+                        )}
                       >
                         <td className="px-2.5 py-2.5">
                           <p className="font-semibold text-[var(--color-ink)]">{row.studentName}</p>
@@ -1283,6 +1318,25 @@ export function ExamsModule({
                             onChange={() => toggleAbsent(index)}
                             className="h-4 w-4 accent-[var(--color-danger)]"
                           />
+                        </td>
+                        <td className="px-2 py-2.5 tabular-nums">
+                          {row.absent || rank === undefined ? (
+                            <span className="text-[var(--color-muted)]">—</span>
+                          ) : rank === 1 ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-bold text-[#B45309] ring-1 ring-[#F59E0B]/40">
+                              #1 Top
+                            </span>
+                          ) : rank === 2 ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-bold text-[#334155] ring-1 ring-[#94A3B8]/40">
+                              #2
+                            </span>
+                          ) : rank === 3 ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#FFEDD5] px-2 py-0.5 text-[11px] font-bold text-[#9A3412] ring-1 ring-[#FB923C]/40">
+                              #3
+                            </span>
+                          ) : (
+                            <span className="font-semibold text-[var(--color-body)]">#{rank}</span>
+                          )}
                         </td>
                         <td className="px-2 py-2.5 tabular-nums">
                           <span className="font-bold text-[var(--color-ink)]">
@@ -1425,22 +1479,93 @@ export function ExamsModule({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <ExportFormatMenu
-                    variant="icon"
-                    tooltip="Export Report Card (PDF, Word, Excel, CSV)"
-                    onExport={handleExportSingleReport}
-                  />
-                  <ExportFormatMenu
-                    variant="icon"
-                    icon={FileSpreadsheet}
-                    tooltip="Export Batch Reports (PDF, Word, Excel, CSV)"
-                    onExport={handleExportBatchReports}
-                  />
-
-                  <span
-                    className="mx-1 h-5 w-px bg-[var(--color-border-subtle)]"
-                    aria-hidden="true"
-                  />
+                  <div className="inline-flex items-center rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-0.5 text-[11px]">
+                    {(['classic', 'modern', 'crest'] as const).map((tpl) => (
+                      <button
+                        key={tpl}
+                        type="button"
+                        onClick={() => setReportTemplate(tpl)}
+                        className={cn(
+                          'rounded-[var(--radius-sm)] px-2 py-1 font-medium capitalize transition-colors',
+                          reportTemplate === tpl
+                            ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+                            : 'text-[var(--color-muted)] hover:text-[var(--color-ink)]'
+                        )}
+                      >
+                        {tpl}
+                      </button>
+                    ))}
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 px-3 text-xs"
+                    onClick={() => handleExportSingleReport('pdf')}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Export PDF
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 px-3 text-xs"
+                    onClick={() => handleExportBatchReports('pdf')}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Batch PDF
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 px-3 text-xs"
+                    onClick={() => {
+                      if (!selectedReportLearner) return
+                      const { lines } = resolveLearnerReportLines(
+                        selectedReportLearner.id,
+                        marks,
+                        courses,
+                        enrollments,
+                        school.currentSession
+                      )
+                      const ev = allEvaluations.find(
+                        (item) => item.student.id === selectedReportLearner.id
+                      )
+                      const avg = ev?.averageScore ?? 0
+                      const evalRes = gradingPlugin.evaluate(avg, lines.length === 0, passMark)
+                      exportReportCardAsPng({
+                        schoolName: school.schoolName,
+                        motto: school.motto,
+                        session: school.currentSession,
+                        learnerName: selectedReportLearner.name,
+                        learnerId: selectedReportLearner.id,
+                        classLevel: selectedReportLearner.classLevel,
+                        averagePct: avg,
+                        grade: evalRes.grade,
+                        verificationCode: `VER-${school.shortCode}-${selectedReportLearner.id}`,
+                        lines: lines.map((l) => {
+                          const t = l.markRow
+                            ? computeRowTotal(l.markRow.scores, l.markRow, schema, l.markRow.absent).total
+                            : '—'
+                          const evItem = l.markRow
+                            ? gradingPlugin.evaluate(Number(t) || 0, l.markRow.absent, passMark)
+                            : { grade: '—', remark: 'Pending' }
+                          return {
+                            subjectName: l.subjectName,
+                            total: t === '—' ? '—' : `${t}%`,
+                            grade: evItem.grade,
+                            remark: evItem.remark,
+                          }
+                        }),
+                      })
+                      onNotice(`Exported report card PNG image for ${selectedReportLearner.name}.`)
+                    }}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Export PNG
+                  </Button>
 
                   <Button
                     type="button"
@@ -1470,6 +1595,7 @@ export function ExamsModule({
 
                   return (
                     <ReportCardDocument
+                      template={reportTemplate}
                       learner={selectedReportLearner}
                       studentRecord={selectedStudentRecord}
                       marks={marks}

@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import { Award, CheckCircle2, GraduationCap, Printer, Users } from 'lucide-react'
+import { Award, CheckCircle2, Download, GraduationCap, Printer, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { ExportFormatMenu } from '@/components/ui/export-menu'
 import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
 import { SegmentedBreakdownCard } from '@/components/ui/overview-charts'
 import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
@@ -132,13 +131,54 @@ export function ReportsModule({ onNavigateHome, onNotice }: ReportsModuleProps) 
               <Printer className="h-3.5 w-3.5" />
               Print
             </Button>
-            <ExportFormatMenu
-              variant="button"
-              buttonTone="primary"
-              label="Export Report"
-              tooltip="Export Report (PDF, Word, Excel, CSV)"
-              onExport={handleExportReport}
-            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9"
+              onClick={() => {
+                const canvas = document.createElement('canvas')
+                canvas.width = 760
+                canvas.height = 360
+                const ctx = canvas.getContext('2d')
+                if (ctx) {
+                  ctx.fillStyle = '#FFFFFF'
+                  ctx.fillRect(0, 0, 760, 360)
+                  ctx.fillStyle = '#0F223A'
+                  ctx.fillRect(0, 0, 760, 84)
+                  ctx.fillStyle = '#FFFFFF'
+                  ctx.font = 'bold 20px sans-serif'
+                  ctx.fillText(`${school.schoolName} — ${activeTab.toUpperCase()} REPORT`, 28, 42)
+                  ctx.font = '12px sans-serif'
+                  ctx.fillStyle = '#CBD5E1'
+                  ctx.fillText(`Period: ${term} · Official Summary Snapshot`, 28, 64)
+                  ctx.fillStyle = '#0F172A'
+                  ctx.font = 'bold 14px sans-serif'
+                  INSTITUTIONAL_METRICS.forEach((m, idx) => {
+                    const y = 130 + idx * 46
+                    ctx.fillText(`${m.label}: ${m.value} (${m.delta})`, 28, y)
+                  })
+                  const a = document.createElement('a')
+                  a.href = canvas.toDataURL('image/png')
+                  a.download = `${school.id}-${activeTab}-report.png`
+                  a.click()
+                  onNotice(`Exported ${activeTab} report as PNG image.`)
+                }
+              }}
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export Image (PNG)
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              className="h-9"
+              onClick={() => handleExportReport('pdf')}
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export PDF
+            </Button>
           </div>
         }
       />

@@ -39,7 +39,8 @@ import {
   type EnabledModulesMap,
 } from '@/data/moduleRegistry'
 import { cn } from '@/lib/utils'
-import type { CapacityStatus } from '@/services/ipc'
+import { canAccessNav } from '@/lib/rbac'
+import type { AuthSession, CapacityStatus } from '@/services/ipc'
 
 export interface DesktopReminderItem {
   id: string
@@ -92,6 +93,7 @@ interface DesktopChromeProps {
   onFocusSearch: () => void
   onOpenAiDrawer?: () => void
   aiDrawerOpen?: boolean
+  session?: AuthSession | null
   onLogout: () => void
   onNotice: (message: string) => void
 }
@@ -205,6 +207,7 @@ export function DesktopChrome({
   onFocusSearch,
   onOpenAiDrawer,
   aiDrawerOpen = false,
+  session = null,
   onLogout,
   onNotice,
 }: DesktopChromeProps) {
@@ -273,7 +276,8 @@ export function DesktopChrome({
   }, [])
 
   const isNavEnabled = (id: SidebarItemId) =>
-    isSidebarItemEnabled(id, enabledModules, school.editionScope, school.activeLevelFilter)
+    isSidebarItemEnabled(id, enabledModules, school.editionScope, school.activeLevelFilter) &&
+    canAccessNav(id, session)
 
   const handleToggleFullscreen = () => {
     try {
