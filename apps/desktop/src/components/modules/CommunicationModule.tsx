@@ -72,7 +72,10 @@ export function CommunicationModule({
 
   const handleBroadcast = (e: FormEvent) => {
     e.preventDefault()
-    if (!subject.trim() || !body.trim()) return
+    if (!subject.trim() || !body.trim()) {
+      onNotice('Cannot send broadcast: both Subject and Message Body are required.')
+      return
+    }
     const next: CommunicationMessage = {
       id: `MSG-${messages.length + 1}`,
       recipientGroup,
@@ -86,12 +89,15 @@ export function CommunicationModule({
     setMessages((prev) => [next, ...prev])
     setSubject('')
     setBody('')
-    onNotice(`Sent ${channel} ${category} to ${recipientGroup}.`)
+    onNotice(`Broadcast submitted successfully: sent ${channel} ${category} to ${recipientGroup}.`)
   }
 
   const handlePostNotice = (e: FormEvent) => {
     e.preventDefault()
-    if (!noticeTitle.trim()) return
+    if (!noticeTitle.trim()) {
+      onNotice('Cannot publish notice: enter a notice title first.')
+      return
+    }
     setNotices((prev) => [
       {
         id: `n-${prev.length + 1}`,
@@ -109,7 +115,10 @@ export function CommunicationModule({
 
   const handleSaveEditedNotice = (e: FormEvent) => {
     e.preventDefault()
-    if (!editingNotice || !editNoticeTitle.trim()) return
+    if (!editingNotice || !editNoticeTitle.trim()) {
+      onNotice('Cannot update notice: enter a notice title before saving.')
+      return
+    }
     setNotices((prev) =>
       prev.map((n) =>
         n.id === editingNotice.id
@@ -123,7 +132,10 @@ export function CommunicationModule({
 
   const handleSendReply = (e: FormEvent) => {
     e.preventDefault()
-    if (!replyText.trim() || !activeInquiry) return
+    if (!replyText.trim() || !activeInquiry) {
+      onNotice('Cannot send reply: enter a reply message first.')
+      return
+    }
     setInquiries((prev) =>
       prev.map((inq) =>
         inq.id === activeInquiry.id

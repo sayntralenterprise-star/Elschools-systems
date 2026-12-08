@@ -99,7 +99,10 @@ export function AcademicsModule({
 
   const handleAddCourseSubmit = (e: FormEvent) => {
     e.preventDefault()
-    if (!newCode.trim() || !newCourseName.trim()) return
+    if (!newCode.trim() || !newCourseName.trim()) {
+      onNotice('Cannot save course: enter both a Course Code and Course Name.')
+      return
+    }
     onAddCourse({
       code: newCode.trim().toUpperCase(),
       name: newCourseName.trim(),
@@ -139,7 +142,10 @@ export function AcademicsModule({
 
   const handleSaveClass = (e: FormEvent) => {
     e.preventDefault()
-    if (!clsLevel.trim() || !clsStream.trim()) return
+    if (!clsLevel.trim() || !clsStream.trim()) {
+      onNotice('Cannot save class: enter both Class Level and Stream/Section.')
+      return
+    }
     const payload = {
       name: clsLevel.trim(),
       stream: clsStream.trim(),

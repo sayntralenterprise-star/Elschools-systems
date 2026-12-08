@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import type { StudentRegistrationPayload } from '@/components/modules/RegistrationModule'
 import { Button } from '@/components/ui/button'
+import { FormFeedbackBanner, type FormFeedbackState } from '@/components/ui/form-feedback'
 import {
   DataTable,
   DataTableEmpty,
@@ -103,6 +104,7 @@ export function AdmissionsModule({
 
   // Stage 1: New / Edit Basic Application Modal
   const [newOpen, setNewOpen] = useState(false)
+  const [formFeedback, setFormFeedback] = useState<FormFeedbackState | null>(null)
   const [editingApplicantId, setEditingApplicantId] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [gender, setGender] = useState<'Male' | 'Female'>('Female')
@@ -160,7 +162,18 @@ export function AdmissionsModule({
 
   const handleSaveBasic = (e: FormEvent) => {
     e.preventDefault()
-    if (!name.trim() || !guardianName.trim()) return
+    const missing: string[] = []
+    if (!name.trim()) missing.push('Applicant Full Name is required.')
+    if (!guardianName.trim()) missing.push('Parent / Guardian Name is required.')
+    if (missing.length > 0) {
+      setFormFeedback({
+        type: 'error',
+        title: 'Please complete the required fields before submitting:',
+        details: missing,
+      })
+      return
+    }
+    setFormFeedback(null)
 
     if (editingApplicantId) {
       onUpdateApplicant(editingApplicantId, (prev) => ({
@@ -172,7 +185,7 @@ export function AdmissionsModule({
         guardianPhone: guardianPhone.trim() || prev.guardianPhone,
         notes: basicNote.trim() || undefined,
       }))
-      onNotice(`Updated application ${editingApplicantId} (${name.trim()}).`)
+      onNotice(`Application ${editingApplicantId} (${name.trim()}) updated and saved successfully.`)
     } else {
       const nextId = `APP-${101 + applicants.length}`
       onAddApplicant({
@@ -195,7 +208,7 @@ export function AdmissionsModule({
           passportPhoto: false,
         },
       })
-      onNotice(`Basic application ${nextId} submitted (Pending decision).`)
+      onNotice(`Application ${nextId} for ${name.trim()} submitted successfully and queued for Admissions review.`)
     }
 
     setName('')
@@ -677,7 +690,8 @@ export function AdmissionsModule({
                 : `Collect brief candidate details for admission decision at ${school.schoolName}.`}
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleSaveBasic} className="space-y-3">
+          <form noValidate onSubmit={handleSaveBasic} className="space-y-3">
+            <FormFeedbackBanner feedback={formFeedback} />
             <div>
               <label className="mb-1 block text-xs font-medium text-[var(--color-body)]">
                 Applicant Full Name *

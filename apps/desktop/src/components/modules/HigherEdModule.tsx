@@ -58,7 +58,10 @@ export function HigherEdModule({ students, onNotice }: HigherEdModuleProps) {
 
   const handleCreateFaculty = async (e: FormEvent) => {
     e.preventDefault()
-    if (!facCode.trim() || !facName.trim()) return
+    if (!facCode.trim() || !facName.trim()) {
+      onNotice('Cannot add faculty: both Faculty Code and Faculty Name are required.')
+      return
+    }
     await empBridge.createFaculty(facCode.trim(), facName.trim())
     setFacCode('')
     setFacName('')
@@ -69,7 +72,14 @@ export function HigherEdModule({ students, onNotice }: HigherEdModuleProps) {
   const handleCreateDept = async (e: FormEvent) => {
     e.preventDefault()
     const firstFac = heData?.catalogue.faculties[0]
-    if (!firstFac || !deptCode.trim() || !deptName.trim()) return
+    if (!firstFac) {
+      onNotice('Cannot add department: create a Faculty first.')
+      return
+    }
+    if (!deptCode.trim() || !deptName.trim()) {
+      onNotice('Cannot add department: both Department Code and Name are required.')
+      return
+    }
     await empBridge.createDepartment(firstFac.id, deptCode.trim(), deptName.trim())
     setDeptCode('')
     setDeptName('')
@@ -80,7 +90,14 @@ export function HigherEdModule({ students, onNotice }: HigherEdModuleProps) {
   const handleCreateCourse = async (e: FormEvent) => {
     e.preventDefault()
     const firstDept = heData?.catalogue.departments[0]
-    if (!firstDept || !courseCode.trim() || !courseTitle.trim()) return
+    if (!firstDept) {
+      onNotice('Cannot add course unit: create a Department first.')
+      return
+    }
+    if (!courseCode.trim() || !courseTitle.trim()) {
+      onNotice('Cannot add course unit: both Course Code and Course Title are required.')
+      return
+    }
     await empBridge.createCourse({
       department_id: firstDept.id,
       code: courseCode.trim(),

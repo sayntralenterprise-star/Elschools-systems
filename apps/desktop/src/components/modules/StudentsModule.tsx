@@ -35,6 +35,7 @@ import { StudentAvatar } from '@/components/Avatars'
 import { StudentAnalyticsView } from '@/components/StudentAnalyticsView'
 import { StudentBulkEditPanel } from '@/components/StudentBulkEditPanel'
 import { Button } from '@/components/ui/button'
+import { FormFeedbackBanner, type FormFeedbackState } from '@/components/ui/form-feedback'
 import {
   DataTable,
   DataTableEmpty,
@@ -262,8 +263,10 @@ export function StudentsModule({
   const [promoteNextClass, setPromoteNextClass] = useState('')
   const [promoteNextStream, setPromoteNextStream] = useState(defaultStream)
 
-  // Direct Registration Modal
+  // Direct Registration Full-Page State
   const [registerOpen, setRegisterOpen] = useState(false)
+  const [regFeedback, setRegFeedback] = useState<FormFeedbackState | null>(null)
+  const [regFieldErrors, setRegFieldErrors] = useState<Record<string, string>>({})
   const [regName, setRegName] = useState('')
   const [regGender, setRegGender] = useState<'Male' | 'Female'>('Female')
   const [regDob, setRegDob] = useState('2010-05-10')
@@ -507,12 +510,43 @@ export function StudentsModule({
     setRegEnrollPeriod(enrollmentPeriods[0] ?? school.currentSession)
     setRegEnrollType(school.enrollmentPolicy.enrollmentTypes[0] ?? 'Day')
     setRegCourseCodes(getSuggestedCourses(firstClass, firstDept))
+    setRegFeedback(null)
+    setRegFieldErrors({})
     setRegisterOpen(true)
   }
 
   const handleDirectRegisterSubmit = (e: FormEvent) => {
     e.preventDefault()
-    if (!regName.trim() || !regGuardianName.trim()) return
+    const errors: Record<string, string> = {}
+    if (!regName.trim()) {
+      errors.regName = `${terms.learnerSingular} full name is required.`
+    }
+    if (!regDob.trim()) {
+      errors.regDob = 'Date of birth is required.'
+    }
+    if (!regDate.trim()) {
+      errors.regDate = 'Registration date is required.'
+    }
+    if (!regGuardianName.trim()) {
+      errors.regGuardianName = `${terms.guardianLabel} full name is required.`
+    }
+    if (!regGuardianPhone.trim()) {
+      errors.regGuardianPhone = `${terms.guardianLabel} phone number is required.`
+    }
+    if (regUseCustomId && !regCustomId.trim()) {
+      errors.regCustomId = 'Enter a custom ID or uncheck "Override ID manually".'
+    }
+    if (Object.keys(errors).length > 0) {
+      setRegFieldErrors(errors)
+      setRegFeedback({
+        type: 'error',
+        title: 'Please review the highlighted fields before submitting:',
+        details: Object.values(errors),
+      })
+      return
+    }
+    setRegFieldErrors({})
+    setRegFeedback(null)
     const res = onDirectRegisterStudent({
       name: regName.trim(),
       gender: regGender,
@@ -541,7 +575,9 @@ export function StudentsModule({
     })
     setRegisterOpen(false)
     openStudentRecord(res.studentId, 'overview')
-    onNotice(`Registered ${regName.trim()} (${res.studentNumber}).`)
+    onNotice(
+      `Registration submitted successfully: ${regName.trim()} was assigned ID ${res.studentNumber} and saved to the ${terms.learnerPlural} directory.`
+    )
   }
 
   const openSingleEnrollModal = (targetStudent?: ManagedStudent) => {
@@ -651,7 +687,7 @@ export function StudentsModule({
   return (
     <div className="space-y-4">
       {/* VIEW 1: ERP FILTERABLE LIST VIEW */}
-      {viewMode === 'list' && (
+      {!registerOpen && viewMode === 'list' && (
         <>
           <ModuleHeader
             title={terms.learnerPlural}
@@ -1452,7 +1488,7 @@ export function StudentsModule({
       )}
 
       {/* VIEW 2: FULL-PAGE ERP STUDENT DOCUMENT RECORD */}
-      {viewMode === 'record' && selected && (
+      {!registerOpen && viewMode === 'record' && selected && (
         <div className="space-y-4">
           {/* Top ERP Breadcrumb + Record Stepper */}
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2084,19 +2120,37 @@ export function StudentsModule({
         </div>
       )}
 
-      {/* Modal 1: Direct Student Registration (with Auto Student ID & Course Selection) */}
-      <Dialog open={registerOpen} onOpenChange={setRegisterOpen}>
-        <DialogContent className="max-w-xl">
-          <DialogHeader>
-            <DialogTitle>Register New {terms.learnerSingular}</DialogTitle>
-            <DialogDescription>
-              Collect registration biodata at {school.schoolName} and generate an institutional ID automatically.
-            </DialogDescription>
-          </DialogHeader>
+      {/* Full-Page Direct Student Registration (with Auto Student ID & Course Selection) */}
+      {registerOpen && (
+        <div className="space-y-4">
+          <ModuleHeader
+            title={`Register New ${terms.learnerSingular}`}
+            subtitle={`Collect registration biodata at ${school.schoolName} and generate an institutional ID automatically.`}
+            breadcrumb={{
+              current: `Register New ${terms.learnerSingular}`,
+              onHome: onNavigateHome,
+            }}
+            actions={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setRegisterOpen(false)}
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Back to {terms.learnerPlural}
+              </Button>
+            }
+          />
+
+          <FormFeedbackBanner feedback={regFeedback} />
+
           <form
+            noValidate
             onSubmit={handleDirectRegisterSubmit}
-            className="max-h-[75vh] space-y-3 overflow-y-auto pr-1"
+            className="space-y-4"
           >
+            <SurfaceCard className="space-y-4 p-5">
             <div className="space-y-2 rounded-[var(--radius-md)] border border-[var(--color-accent)]/30 bg-[var(--color-accent-soft)] p-3 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -2122,12 +2176,25 @@ export function StudentsModule({
                 </label>
               </div>
               {regUseCustomId && (
-                <input
-                  value={regCustomId}
-                  onChange={(e) => setRegCustomId(e.target.value)}
-                  placeholder="Enter custom Student ID"
-                  className="h-8 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 font-mono text-xs"
-                />
+                <div>
+                  <input
+                    value={regCustomId}
+                    onChange={(e) => {
+                      setRegCustomId(e.target.value)
+                      if (regFieldErrors.regCustomId) {
+                        setRegFieldErrors((prev) => ({ ...prev, regCustomId: '' }))
+                      }
+                    }}
+                    placeholder="Enter custom Student ID"
+                    className={cn(
+                      'h-8 w-full rounded-[var(--radius-sm)] border bg-[var(--color-surface)] px-2.5 font-mono text-xs',
+                      regFieldErrors.regCustomId ? 'border-[#DC2626]' : 'border-[var(--color-border)]'
+                    )}
+                  />
+                  {regFieldErrors.regCustomId && (
+                    <p className="mt-1 text-[11px] text-[#DC2626]">{regFieldErrors.regCustomId}</p>
+                  )}
+                </div>
               )}
             </div>
 
@@ -2137,12 +2204,22 @@ export function StudentsModule({
                   Full Name *
                 </label>
                 <input
-                  required
                   value={regName}
-                  onChange={(e) => setRegName(e.target.value)}
+                  onChange={(e) => {
+                    setRegName(e.target.value)
+                    if (regFieldErrors.regName) {
+                      setRegFieldErrors((prev) => ({ ...prev, regName: '' }))
+                    }
+                  }}
                   placeholder="e.g. Samuel K. Nsubuga"
-                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                  className={cn(
+                    'h-9 w-full rounded-[var(--radius-md)] border px-3 text-xs',
+                    regFieldErrors.regName ? 'border-[#DC2626] bg-[#FEF2F2]/40' : 'border-[var(--color-border)]'
+                  )}
                 />
+                {regFieldErrors.regName && (
+                  <p className="mt-1 text-[11px] text-[#DC2626]">{regFieldErrors.regName}</p>
+                )}
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-[var(--color-body)]">
@@ -2267,11 +2344,22 @@ export function StudentsModule({
                   {terms.guardianLabel} Name *
                 </label>
                 <input
-                  required
                   value={regGuardianName}
-                  onChange={(e) => setRegGuardianName(e.target.value)}
-                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                  onChange={(e) => {
+                    setRegGuardianName(e.target.value)
+                    if (regFieldErrors.regGuardianName) {
+                      setRegFieldErrors((prev) => ({ ...prev, regGuardianName: '' }))
+                    }
+                  }}
+                  placeholder="e.g. Grace Nsubuga"
+                  className={cn(
+                    'h-9 w-full rounded-[var(--radius-md)] border px-3 text-xs',
+                    regFieldErrors.regGuardianName ? 'border-[#DC2626] bg-[#FEF2F2]/40' : 'border-[var(--color-border)]'
+                  )}
                 />
+                {regFieldErrors.regGuardianName && (
+                  <p className="mt-1 text-[11px] text-[#DC2626]">{regFieldErrors.regGuardianName}</p>
+                )}
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-[var(--color-body)]">
@@ -2288,11 +2376,22 @@ export function StudentsModule({
                   Guardian Phone *
                 </label>
                 <input
-                  required
                   value={regGuardianPhone}
-                  onChange={(e) => setRegGuardianPhone(e.target.value)}
-                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                  onChange={(e) => {
+                    setRegGuardianPhone(e.target.value)
+                    if (regFieldErrors.regGuardianPhone) {
+                      setRegFieldErrors((prev) => ({ ...prev, regGuardianPhone: '' }))
+                    }
+                  }}
+                  placeholder="e.g. +256 772 000000"
+                  className={cn(
+                    'h-9 w-full rounded-[var(--radius-md)] border px-3 text-xs',
+                    regFieldErrors.regGuardianPhone ? 'border-[#DC2626] bg-[#FEF2F2]/40' : 'border-[var(--color-border)]'
+                  )}
                 />
+                {regFieldErrors.regGuardianPhone && (
+                  <p className="mt-1 text-[11px] text-[#DC2626]">{regFieldErrors.regGuardianPhone}</p>
+                )}
               </div>
             </div>
 
@@ -2425,23 +2524,29 @@ export function StudentsModule({
               )}
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setRegisterOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" variant="primary" size="sm">
-                <UserPlus className="h-3.5 w-3.5" />
-                Save Registration
-              </Button>
+            </SurfaceCard>
+            <div className="flex items-center justify-between gap-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3">
+              <p className="text-[11px] text-[var(--color-muted)]">
+                Submitting saves the student biodata, guardian link, and initial enrollment to the local database.
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setRegisterOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" size="sm">
+                  <UserPlus className="h-3.5 w-3.5" />
+                  Save Registration
+                </Button>
+              </div>
             </div>
           </form>
-        </DialogContent>
-      </Dialog>
+        </div>
+      )}
 
       {/* Modal 2: Single-Student Period & Course Enrollment */}
       <Dialog open={enrollModalOpen && Boolean(selected)} onOpenChange={setEnrollModalOpen}>

@@ -2,10 +2,16 @@ import {
   empApi,
   type AcademicStandingView,
   type AcademicYearView,
+  type AcademicsCatalogue,
+  type AdmissionView,
   type AiAgentCode,
   type AiBalanceView,
   type AiQueryResultView,
   type AiUsageEntryView,
+  type AssessmentResultView,
+  type AssessmentView,
+  type AttendanceRecordView,
+  type AttendanceSummary,
   type AuditEventView,
   type AuthSession,
   type BackupRecordView,
@@ -14,26 +20,38 @@ import {
   type CalendarOverview,
   type CapacityStatus,
   type ChangeJournalStats,
+  type ClassView,
   type CloudStatusView,
   type CloudStorageUsageView,
   type CourseRegistrationView,
+  type CsvPreviewResult,
   type EcAllergyView,
   type EcCareLogView,
   type EcDomainView,
   type EcMilestoneView,
   type EcPickupLogView,
   type EntitlementSnapshot,
+  type ExpenseView,
+  type FeeStructureView,
+  type FinanceSummaryView,
   type FullExportResult,
   type GraduationClearanceView,
   type GuardianView,
   type HigherEdCatalogue,
   type InstitutionView,
+  type InvoiceView,
   type OfflineActivationRequestFile,
   type PermissionView,
   type PreparedAiPreview,
+  type ReceiptView,
+  type ReconciliationRowView,
   type ReleaseManifest,
+  type ReportCardView,
   type RoleView,
   type SetupWizardInput,
+  type StaffView,
+  type StudentView,
+  type SubjectView,
   type TermView,
   type TranscriptView,
   type UpdateHistoryItem,
@@ -628,6 +646,37 @@ function mutateBrowserState<T>(mutator: (state: BrowserEngineState) => { next: B
   const { next, result } = mutator(current)
   writeBrowserState(next)
   return result
+}
+
+function appendBrowserAudit(
+  s: BrowserEngineState,
+  eventType: string,
+  entityType: string,
+  entityId: string | null,
+  summary: Record<string, unknown>
+): BrowserEngineState {
+  const entry: AuditEventView = {
+    id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    actor_username: s.session?.username ?? 'system',
+    event_type: eventType,
+    entity_type: entityType,
+    entity_id: entityId,
+    summary_json: JSON.stringify(summary),
+    occurred_at: `${nowIso().slice(0, 19).replace('T', ' ')} UTC`,
+  }
+  return {
+    ...s,
+    auditEvents: [entry, ...s.auditEvents],
+    journalStats: {
+      ...s.journalStats,
+      total_entries: s.journalStats.total_entries + 1,
+      pending_entries: s.journalStats.pending_entries + 1,
+    },
+    cloudStatus: {
+      ...s.cloudStatus,
+      pending_changes: s.cloudStatus.pending_changes + 1,
+    },
+  }
 }
 
 function computePointsX100(scoreX100: number): { grade: string; pointsX100: number } {
@@ -1663,5 +1712,553 @@ export const empBridge = {
         },
       }
     })
+  },
+
+  // ---------------------------------------------------------------------------
+  // People & Admissions (Tauri SQLite + Browser Audit/Preview)
+  // ---------------------------------------------------------------------------
+  async listStudents(edition?: string): Promise<StudentView[]> {
+    if (isTauriRuntime()) return empApi.listStudents(edition)
+    return []
+  },
+
+  async createStudent(input: {
+    admission_no: string | null
+    first_name: string
+    last_name: string
+    other_names: string | null
+    date_of_birth: string | null
+    gender: string | null
+    edition: string
+    class_id: string | null
+    admission_date: string
+    medical_notes: string | null
+    special_needs_notes: string | null
+  }): Promise<StudentView> {
+    if (isTauriRuntime()) return empApi.createStudent(input)
+    return mutateBrowserState((s) => {
+      const id = `stu-${Date.now()}`
+      const created: StudentView = {
+        id,
+        admission_no: input.admission_no ?? `ADM-${Math.floor(1000 + Math.random() * 9000)}`,
+        first_name: input.first_name,
+        last_name: input.last_name,
+        other_names: input.other_names,
+        date_of_birth: input.date_of_birth,
+        gender: input.gender,
+        edition: input.edition,
+        status: 'active',
+        admission_date: input.admission_date,
+        class_id: input.class_id,
+      }
+      return {
+        next: appendBrowserAudit(s, 'create', 'student', id, { name: `${input.first_name} ${input.last_name}` }),
+        result: created,
+      }
+    })
+  },
+
+  async createAndLinkGuardian(input: {
+    student_id: string
+    full_name: string
+    phone_primary: string
+    email: string | null
+    relationship: string
+    is_primary_contact: boolean
+    is_pickup_authorised: boolean
+    is_financially_responsible: boolean
+  }): Promise<GuardianView> {
+    if (isTauriRuntime()) return empApi.createAndLinkGuardian(input)
+    return mutateBrowserState((s) => {
+      const id = `grd-${Date.now()}`
+      const created: GuardianView = {
+        id,
+        full_name: input.full_name,
+        phone_primary: input.phone_primary,
+        email: input.email,
+        relationship: input.relationship,
+        is_pickup_authorised: input.is_pickup_authorised,
+        is_financially_responsible: input.is_financially_responsible,
+        verification_status: 'verified',
+      }
+      const existing = s.ec.guardiansByStudent[input.student_id] ?? []
+      const nextState = appendBrowserAudit(
+        {
+          ...s,
+          ec: {
+            ...s.ec,
+            guardiansByStudent: {
+              ...s.ec.guardiansByStudent,
+              [input.student_id]: [...existing, created],
+            },
+          },
+        },
+        'create',
+        'guardian',
+        id,
+        { student_id: input.student_id, full_name: input.full_name }
+      )
+      return { next: nextState, result: created }
+    })
+  },
+
+  async listStaff(): Promise<StaffView[]> {
+    if (isTauriRuntime()) return empApi.listStaff()
+    return []
+  },
+
+  async createStaff(input: {
+    staff_no: string | null
+    full_name: string
+    role_category: string
+    phone: string | null
+    email: string | null
+    qualifications: string | null
+  }): Promise<StaffView> {
+    if (isTauriRuntime()) return empApi.createStaff(input)
+    return mutateBrowserState((s) => {
+      const id = `stf-${Date.now()}`
+      const created: StaffView = {
+        id,
+        staff_no: input.staff_no ?? `STF-${Math.floor(100 + Math.random() * 900)}`,
+        full_name: input.full_name,
+        role_category: input.role_category,
+        phone: input.phone,
+        email: input.email,
+        status: 'active',
+      }
+      return {
+        next: appendBrowserAudit(s, 'create', 'staff', id, { full_name: input.full_name }),
+        result: created,
+      }
+    })
+  },
+
+  async listAdmissions(): Promise<AdmissionView[]> {
+    if (isTauriRuntime()) return empApi.listAdmissions()
+    return []
+  },
+
+  async createAdmission(input: {
+    first_name: string
+    last_name: string
+    date_of_birth: string | null
+    gender: string | null
+    target_edition: string
+    target_class_or_programme_id: string | null
+    notes: string | null
+  }): Promise<AdmissionView> {
+    if (isTauriRuntime()) return empApi.createAdmission(input)
+    return mutateBrowserState((s) => {
+      const id = `adm-${Date.now()}`
+      const created: AdmissionView = {
+        id,
+        application_no: `APP-${Math.floor(1000 + Math.random() * 9000)}`,
+        first_name: input.first_name,
+        last_name: input.last_name,
+        target_edition: input.target_edition,
+        status: 'applied',
+        admitted_student_id: null,
+      }
+      return {
+        next: appendBrowserAudit(s, 'create', 'admission', id, { name: `${input.first_name} ${input.last_name}` }),
+        result: created,
+      }
+    })
+  },
+
+  async enrolAdmission(admissionId: string): Promise<StudentView> {
+    if (isTauriRuntime()) return empApi.enrolAdmission(admissionId)
+    return mutateBrowserState((s) => {
+      const id = `stu-${Date.now()}`
+      const created: StudentView = {
+        id,
+        admission_no: `ADM-${Math.floor(1000 + Math.random() * 9000)}`,
+        first_name: 'Admitted',
+        last_name: 'Student',
+        other_names: null,
+        date_of_birth: null,
+        gender: null,
+        edition: s.institution.edition_scope,
+        status: 'active',
+        admission_date: nowIso().slice(0, 10),
+        class_id: null,
+      }
+      return {
+        next: appendBrowserAudit(s, 'enrol', 'admission', admissionId, { student_id: id }),
+        result: created,
+      }
+    })
+  },
+
+  async previewStudentsCsv(csvText: string): Promise<CsvPreviewResult> {
+    if (isTauriRuntime()) return empApi.previewStudentsCsv(csvText)
+    const lines = csvText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+    const rows = lines.slice(1).map((line, i) => {
+      const [first_name = '', last_name = '', edition = 'secondary', gender = null, date_of_birth = null] = line.split(',').map((p) => p.trim())
+      const valid = Boolean(first_name && last_name)
+      return { line_number: i + 2, first_name, last_name, edition, gender, date_of_birth, valid, error: valid ? null : 'Missing first or last name' }
+    })
+    return { valid_count: rows.filter((r) => r.valid).length, error_count: rows.filter((r) => !r.valid).length, rows }
+  },
+
+  async commitStudentsCsv(csvText: string): Promise<StudentView[]> {
+    if (isTauriRuntime()) return empApi.commitStudentsCsv(csvText)
+    const preview = await empBridge.previewStudentsCsv(csvText)
+    return mutateBrowserState((s) => {
+      const created = preview.rows.filter((r) => r.valid).map((r, i) => ({
+        id: `stu-csv-${Date.now()}-${i}`,
+        admission_no: `ADM-${Math.floor(1000 + Math.random() * 9000)}`,
+        first_name: r.first_name,
+        last_name: r.last_name,
+        other_names: null,
+        date_of_birth: r.date_of_birth,
+        gender: r.gender,
+        edition: r.edition,
+        status: 'active',
+        admission_date: nowIso().slice(0, 10),
+        class_id: null,
+      }))
+      return {
+        next: appendBrowserAudit(s, 'csv_import', 'student', null, { count: created.length }),
+        result: created,
+      }
+    })
+  },
+
+  async transitionStudent(input: {
+    student_id: string
+    event_type: string
+    target_class_id: string | null
+    target_academic_year_id: string | null
+    reason: string
+    effective_date: string
+  }): Promise<void> {
+    if (isTauriRuntime()) return empApi.transitionStudent(input)
+    mutateBrowserState((s) => ({
+      next: appendBrowserAudit(s, input.event_type, 'student', input.student_id, {
+        target_class_id: input.target_class_id,
+        reason: input.reason,
+      }),
+      result: undefined,
+    }))
+  },
+
+  // ---------------------------------------------------------------------------
+  // Attendance (Tauri SQLite + Browser Audit)
+  // ---------------------------------------------------------------------------
+  async markAttendanceBatch(input: {
+    attendance_date: string
+    session_code: string | null
+    class_id: string | null
+    marks: Array<{ student_id: string; status: string; absence_reason: string | null }>
+  }): Promise<number> {
+    if (isTauriRuntime()) return empApi.markAttendanceBatch(input)
+    return mutateBrowserState((s) => ({
+      next: appendBrowserAudit(s, 'attendance_batch', 'attendance', input.attendance_date, {
+        count: input.marks.length,
+        session_code: input.session_code,
+      }),
+      result: input.marks.length,
+    }))
+  },
+
+  async listAttendanceByDate(attendanceDate: string): Promise<AttendanceRecordView[]> {
+    if (isTauriRuntime()) return empApi.listAttendanceByDate(attendanceDate)
+    return []
+  },
+
+  async getAttendanceSummary(attendanceDate: string): Promise<AttendanceSummary> {
+    if (isTauriRuntime()) return empApi.getAttendanceSummary(attendanceDate)
+    return { total: 0, present: 0, absent: 0, late: 0, excused: 0 }
+  },
+
+  // ---------------------------------------------------------------------------
+  // K-12 Academics & Marks (Tauri SQLite + Browser Audit)
+  // ---------------------------------------------------------------------------
+  async listAcademicsCatalogue(): Promise<AcademicsCatalogue> {
+    if (isTauriRuntime()) return empApi.listAcademicsCatalogue()
+    return { classes: [], subjects: [] }
+  },
+
+  async createClass(input: { edition: string; code: string; name: string; level_order: number }): Promise<ClassView> {
+    if (isTauriRuntime()) return empApi.createClass(input)
+    return mutateBrowserState((s) => {
+      const created: ClassView = { id: `cls-${Date.now()}`, ...input }
+      return { next: appendBrowserAudit(s, 'create', 'class', created.id, input), result: created }
+    })
+  },
+
+  async createSubject(input: {
+    edition: string
+    code: string
+    name: string
+    is_compulsory: boolean
+    subject_group: string | null
+  }): Promise<SubjectView> {
+    if (isTauriRuntime()) return empApi.createSubject(input)
+    return mutateBrowserState((s) => {
+      const created: SubjectView = { id: `sub-${Date.now()}`, ...input }
+      return { next: appendBrowserAudit(s, 'create', 'subject', created.id, input), result: created }
+    })
+  },
+
+  async listAssessments(): Promise<AssessmentView[]> {
+    if (isTauriRuntime()) return empApi.listAssessments()
+    return []
+  },
+
+  async createAssessment(input: {
+    edition: string
+    class_id: string | null
+    subject_id: string | null
+    name: string
+    assessment_type: string
+    max_score_x100: number
+    weight_percent_x100: number
+  }): Promise<AssessmentView> {
+    if (isTauriRuntime()) return empApi.createAssessment(input)
+    return mutateBrowserState((s) => {
+      const created: AssessmentView = { id: `asm-${Date.now()}`, ...input }
+      return { next: appendBrowserAudit(s, 'create', 'assessment', created.id, input), result: created }
+    })
+  },
+
+  async saveAssessmentResults(
+    assessmentId: string,
+    entries: Array<{
+      student_id: string
+      raw_score_x100: number | null
+      is_absent: boolean
+      teacher_remark: string | null
+    }>
+  ): Promise<AssessmentResultView[]> {
+    if (isTauriRuntime()) return empApi.saveAssessmentResults(assessmentId, entries)
+    return mutateBrowserState((s) => {
+      const results: AssessmentResultView[] = entries.map((e, idx) => ({
+        id: `res-${Date.now()}-${idx}`,
+        assessment_id: assessmentId,
+        student_id: e.student_id,
+        student_name: e.student_id,
+        raw_score_x100: e.raw_score_x100,
+        is_absent: e.is_absent,
+        teacher_remark: e.teacher_remark,
+        lock_status: 'draft',
+        amendment_reason: null,
+      }))
+      return {
+        next: appendBrowserAudit(s, 'save_results', 'assessment', assessmentId, { count: entries.length }),
+        result: results,
+      }
+    })
+  },
+
+  async listAssessmentResults(assessmentId: string): Promise<AssessmentResultView[]> {
+    if (isTauriRuntime()) return empApi.listAssessmentResults(assessmentId)
+    return []
+  },
+
+  async lockAssessment(assessmentId: string, targetStatus: string): Promise<number> {
+    if (isTauriRuntime()) return empApi.lockAssessment(assessmentId, targetStatus)
+    return mutateBrowserState((s) => ({
+      next: appendBrowserAudit(s, 'lock', 'assessment', assessmentId, { target_status: targetStatus }),
+      result: 1,
+    }))
+  },
+
+  async amendLockedResult(resultId: string, newScoreX100: number, reason: string): Promise<void> {
+    if (isTauriRuntime()) return empApi.amendLockedResult(resultId, newScoreX100, reason)
+    mutateBrowserState((s) => ({
+      next: appendBrowserAudit(s, 'amend', 'assessment_result', resultId, { new_score_x100: newScoreX100, reason }),
+      result: undefined,
+    }))
+  },
+
+  async generateReportCard(
+    studentId: string,
+    teacherComment: string | null,
+    headteacherComment: string | null
+  ): Promise<ReportCardView> {
+    if (isTauriRuntime()) return empApi.generateReportCard(studentId, teacherComment, headteacherComment)
+    return mutateBrowserState((s) => {
+      const created: ReportCardView = {
+        id: `rc-${Date.now()}`,
+        student_id: studentId,
+        student_name: studentId,
+        edition: s.institution.edition_scope,
+        summary_json: JSON.stringify({
+          term_name: s.terms.find((t) => t.is_active)?.name ?? 'Term 2',
+          teacher_comment: teacherComment,
+          headteacher_comment: headteacherComment,
+        }),
+        status: 'draft',
+        published_at: null,
+      }
+      return {
+        next: appendBrowserAudit(s, 'generate', 'report_card', created.id, { student_id: studentId }),
+        result: created,
+      }
+    })
+  },
+
+  async listReportCards(): Promise<ReportCardView[]> {
+    if (isTauriRuntime()) return empApi.listReportCards()
+    return []
+  },
+
+  // ---------------------------------------------------------------------------
+  // Finance (Tauri SQLite + Browser Audit)
+  // ---------------------------------------------------------------------------
+  async listFeeStructures(): Promise<FeeStructureView[]> {
+    if (isTauriRuntime()) return empApi.listFeeStructures()
+    return []
+  },
+
+  async createFeeStructure(input: {
+    edition: string
+    item_name: string
+    amount_minor: number
+    is_mandatory: boolean
+  }): Promise<FeeStructureView> {
+    if (isTauriRuntime()) return empApi.createFeeStructure(input)
+    return mutateBrowserState((s) => {
+      const created: FeeStructureView = {
+        id: `fs-${Date.now()}`,
+        currency_code: s.institution.currency_code,
+        ...input,
+      }
+      return { next: appendBrowserAudit(s, 'create', 'fee_structure', created.id, input), result: created }
+    })
+  },
+
+  async listInvoices(): Promise<InvoiceView[]> {
+    if (isTauriRuntime()) return empApi.listInvoices()
+    return []
+  },
+
+  async createInvoice(input: {
+    student_id: string
+    guardian_id: string | null
+    due_date: string | null
+    lines: Array<{
+      fee_structure_id: string | null
+      description: string
+      quantity: number
+      unit_amount_minor: number
+    }>
+  }): Promise<InvoiceView> {
+    if (isTauriRuntime()) return empApi.createInvoice(input)
+    return mutateBrowserState((s) => {
+      const total = input.lines.reduce((sum, l) => sum + l.quantity * l.unit_amount_minor, 0)
+      const created: InvoiceView = {
+        id: `inv-${Date.now()}`,
+        invoice_no: `INV-${Math.floor(1000 + Math.random() * 9000)}`,
+        student_id: input.student_id,
+        student_name: input.student_id,
+        issue_date: nowIso().slice(0, 10),
+        due_date: input.due_date,
+        total_minor: total,
+        paid_minor: 0,
+        balance_minor: total,
+        currency_code: s.institution.currency_code,
+        status: 'unpaid',
+      }
+      return {
+        next: appendBrowserAudit(s, 'create', 'invoice', created.id, { student_id: input.student_id, total_minor: total }),
+        result: created,
+      }
+    })
+  },
+
+  async recordPayment(input: {
+    invoice_id: string
+    amount_minor: number
+    payment_method: string
+    external_reference: string | null
+  }): Promise<ReceiptView> {
+    if (isTauriRuntime()) return empApi.recordPayment(input)
+    return mutateBrowserState((s) => {
+      const created: ReceiptView = {
+        receipt_id: `rct-${Date.now()}`,
+        receipt_no: `RCT-${Math.floor(1000 + Math.random() * 9000)}`,
+        payment_id: `pay-${Date.now()}`,
+        invoice_id: input.invoice_id,
+        amount_minor: input.amount_minor,
+        currency_code: s.institution.currency_code,
+        payment_method: input.payment_method,
+        external_reference: input.external_reference,
+        issued_at: nowIso(),
+      }
+      return {
+        next: appendBrowserAudit(s, 'payment', 'invoice', input.invoice_id, {
+          amount_minor: input.amount_minor,
+          method: input.payment_method,
+        }),
+        result: created,
+      }
+    })
+  },
+
+  async voidFinancialRecord(targetType: string, targetId: string, reason: string): Promise<void> {
+    if (isTauriRuntime()) return empApi.voidFinancialRecord(targetType, targetId, reason)
+    mutateBrowserState((s) => ({
+      next: appendBrowserAudit(s, 'void', targetType, targetId, { reason }),
+      result: undefined,
+    }))
+  },
+
+  async getFinanceSummary(): Promise<FinanceSummaryView> {
+    if (isTauriRuntime()) return empApi.getFinanceSummary()
+    return {
+      currency_code: 'UGX',
+      total_billed_minor: 0,
+      total_collected_minor: 0,
+      total_outstanding_minor: 0,
+      total_expenses_minor: 0,
+    }
+  },
+
+  async listExpenses(): Promise<ExpenseView[]> {
+    if (isTauriRuntime()) return empApi.listExpenses()
+    return []
+  },
+
+  async recordExpense(input: {
+    category: string
+    payee: string
+    description: string
+    amount_minor: number
+    payment_method: string
+    expense_date: string
+    is_petty_cash: boolean
+  }): Promise<ExpenseView> {
+    if (isTauriRuntime()) return empApi.recordExpense(input)
+    return mutateBrowserState((s) => {
+      const created: ExpenseView = {
+        id: `exp-${Date.now()}`,
+        category: input.category,
+        payee: input.payee,
+        description: input.description,
+        amount_minor: input.amount_minor,
+        currency_code: s.institution.currency_code,
+        expense_date: input.expense_date,
+        status: 'recorded',
+      }
+      return {
+        next: appendBrowserAudit(s, 'create', 'expense', created.id, {
+          category: input.category,
+          amount_minor: input.amount_minor,
+        }),
+        result: created,
+      }
+    })
+  },
+
+  async reconcileCsv(sourceType: string, providerName: string, csvText: string): Promise<ReconciliationRowView[]> {
+    if (isTauriRuntime()) return empApi.reconcileCsv(sourceType, providerName, csvText)
+    return mutateBrowserState((s) => ({
+      next: appendBrowserAudit(s, 'reconcile_csv', 'finance', null, { source_type: sourceType, provider_name: providerName }),
+      result: [],
+    }))
   },
 }

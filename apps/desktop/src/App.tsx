@@ -104,7 +104,7 @@ import {
 } from '@/lib/studentLifecycle'
 import { empBridge, isTauriRuntime } from '@/services/empBridge'
 import type { AuthSession, BootstrapStatus, EntitlementSnapshot } from '@/services/ipc'
-import type { AttendanceByYear, AttendanceCode, MonthName } from '@/types/attendance'
+import { MONTHS, type AttendanceByYear, type AttendanceCode, type MonthName } from '@/types/attendance'
 
 interface FloatingWindowItem {
   id: string
@@ -160,11 +160,22 @@ export function App() {
   const [selectedPeriodLabel, setSelectedPeriodLabel] = useState<string>(
     PERIOD_OPTIONS[0]?.label ?? 'April 2025'
   )
-  const [attendanceByYear, setAttendanceByYear] = useState<AttendanceByYear>(
-    INITIAL_ATTENDANCE_BY_YEAR
-  )
+  const [attendanceByYear, setAttendanceByYear] = useState<AttendanceByYear>(() => {
+    try {
+      const raw = localStorage.getItem('emp_attendance_v1')
+      if (raw) return JSON.parse(raw) as AttendanceByYear
+    } catch {
+      // fallback
+    }
+    return INITIAL_ATTENDANCE_BY_YEAR
+  })
   const [createModalOpen, setCreateModalOpen] = useState(false)
   const [statusMessage, setStatusMessage] = useState<string>('')
+  const [statusNoticeMeta, setStatusNoticeMeta] = useState<{
+    destination?: string
+    actionLabel?: string
+    onAction?: () => void
+  } | null>(null)
 
   // Deep-link states for cross-module and topbar navigation
   const [selectedStudentId, setSelectedStudentId] = useState<string>(INITIAL_STUDENTS[0]?.id ?? '2150')
@@ -362,15 +373,25 @@ export function App() {
   }
 
   const handlePromoteStudent = (studentId: string, nextClass: string, nextStream?: string) => {
-    setStudents((prev) =>
-      prev.map((s) =>
-        s.id === studentId
-          ? nextClass === 'Graduated'
-            ? { ...s, status: 'Graduated' }
-            : { ...s, classLevel: nextClass, ...(nextStream ? { stream: nextStream } : {}) }
-          : s
+      setStudents((prev) =>
+        prev.map((s) =>
+          s.id === studentId
+            ? nextClass === 'Graduated'
+              ? { ...s, status: 'Graduated' }
+              : { ...s, classLevel: nextClass, ...(nextStream ? { stream: nextStream } : {}) }
+            : s
+        )
       )
-    )
+      void empBridge
+        .transitionStudent({
+          student_id: studentId,
+          event_type: nextClass === 'Graduated' ? 'graduate' : 'promote',
+          target_class_id: nextClass === 'Graduated' ? null : nextClass,
+          target_academic_year_id: null,
+          reason: `Transitioned to ${nextClass}${nextStream ? ` (${nextStream})` : ''}`,
+          effective_date: new Date().toISOString().slice(0, 10),
+        })
+        .catch(() => {})
     logStudentActivity(
       studentId,
       'promotion',
@@ -413,6 +434,96 @@ export function App() {
       setEntitlements(ent)
       if (status.bundled_edition) {
         setLockedEdition(status.bundled_edition)
+      }
+      if (isTauriRuntime() && sess) {
+        const [dbStudents, dbAdmissions, dbStaff] = await Promise.all([
+          empBridge.listStudents().catch(() => []),
+          empBridge.listAdmissions().catch(() => []),
+          empBridge.listStaff().catch(() => []),
+        ])
+        if (dbStudents.length > 0) {
+          setStudents((prev) => {
+            const byId = new Map(prev.map((s) => [s.id, s]))
+            return dbStudents.map((sv) => {
+              const existing = byId.get(sv.id)
+              return {
+                id: sv.id,
+                studentNumber: sv.admission_no,
+                name: `${sv.first_name} ${sv.last_name}`.trim(),
+                gender: sv.gender === 'Female' ? 'Female' : 'Male',
+                dateOfBirth: sv.date_of_birth ?? existing?.dateOfBirth ?? '',
+                department: existing?.department ?? 'General',
+                classLevel: sv.class_id ?? existing?.classLevel ?? school.classLevels[0] ?? 'Senior 1',
+                stream: existing?.stream ?? 'A',
+                status: sv.status.charAt(0).toUpperCase() + sv.status.slice(1),
+                guardianName: existing?.guardianName ?? 'Parent / Guardian',
+                guardianRelation: existing?.guardianRelation ?? 'Guardian',
+                guardianPhone: existing?.guardianPhone ?? '',
+                email: existing?.email ?? '',
+                address: existing?.address ?? '',
+                bloodGroup: existing?.bloodGroup ?? 'O+',
+                allergies: existing?.allergies ?? 'None',
+                emergencyContactName: existing?.emergencyContactName ?? '',
+                emergencyContactPhone: existing?.emergencyContactPhone ?? '',
+                admissionDate: sv.admission_date,
+                gpa: existing?.gpa ?? 'N/A',
+                feeBalance: existing?.feeBalance ?? 0,
+                customFields: existing?.customFields,
+              }
+            })
+          })
+        }
+        if (dbAdmissions.length > 0) {
+          setApplicants((prev) => {
+            const byId = new Map(prev.map((a) => [a.id, a]))
+            return dbAdmissions.map((av) => {
+              const existing = byId.get(av.id)
+              return {
+                id: av.id,
+                name: `${av.first_name} ${av.last_name}`.trim(),
+                gender: existing?.gender ?? 'Male',
+                dateOfBirth: existing?.dateOfBirth ?? '',
+                applyingFor: existing?.applyingFor ?? school.classLevels[0] ?? 'Senior 1',
+                guardianName: existing?.guardianName ?? 'Parent / Guardian',
+                guardianPhone: existing?.guardianPhone ?? '',
+                email: existing?.email ?? '',
+                appliedDate: existing?.appliedDate ?? new Date().toISOString().slice(0, 10),
+                status: av.status === 'enrolled' ? 'Registered' : av.status.charAt(0).toUpperCase() + av.status.slice(1),
+                documents: existing?.documents ?? {
+                  birthCertificate: true,
+                  previousTranscript: true,
+                  immunizationRecord: false,
+                  passportPhoto: true,
+                },
+                studentId: av.admitted_student_id ?? existing?.studentId,
+                notes: existing?.notes,
+              }
+            })
+          })
+        }
+        if (dbStaff.length > 0) {
+          setStaff((prev) => {
+            const byId = new Map(prev.map((m) => [m.id, m]))
+            return dbStaff.map((st) => {
+              const existing = byId.get(st.id)
+              return {
+                id: st.id,
+                employeeNo: st.staff_no,
+                name: st.full_name,
+                role: st.role_category,
+                department: existing?.department ?? 'Academics',
+                email: st.email ?? existing?.email ?? '',
+                phone: st.phone ?? existing?.phone ?? '',
+                status: st.status === 'on_leave' ? 'On Leave' : 'Active',
+                weeklyPeriods: existing?.weeklyPeriods ?? 16,
+                maxPeriods: existing?.maxPeriods ?? 24,
+                baseSalary: existing?.baseSalary ?? 1800000,
+                allowances: existing?.allowances ?? 250000,
+                performanceRating: existing?.performanceRating ?? 'Exceeds Expectations',
+              }
+            })
+          })
+        }
       }
     } finally {
       setAuthReady(true)
@@ -457,15 +568,69 @@ export function App() {
 
   const noticeTimerRef = useRef<number | null>(null)
 
-  const showNotice = (msg: string) => {
+  const inferNoticeDestination = (
+    msg: string
+  ): { destination?: string; actionLabel?: string; onAction?: () => void } | null => {
+    const lower = msg.toLowerCase()
+    if (lower.includes('gradebook') || lower.includes('marksheet') || lower.includes('locked mark')) {
+      return {
+        destination: 'Saved to Exams & Marks · Local DB',
+        actionLabel: 'Open Marksheet',
+        onAction: () => setActiveNav('exam'),
+      }
+    }
+    if (lower.includes('voided') || lower.includes('audit')) {
+      return {
+        destination: 'Recorded in Audit Log · Immutable Ledger',
+        actionLabel: 'View Audit Log',
+        onAction: () => navigateTo('platform-ops', { platformTab: 'calendar-audit' }),
+      }
+    }
+    if (lower.includes('invoice') || lower.includes('payment') || lower.includes('expense') || lower.includes('reconciled') || lower.includes('fee structure')) {
+      return {
+        destination: 'Saved to Fees & Finance Ledger',
+        actionLabel: 'Open Finance',
+        onAction: () => setActiveNav('fees-collection'),
+      }
+    }
+    if (lower.includes('backup') || lower.includes('export') || lower.includes('archive')) {
+      return {
+        destination: 'Saved to SchoolData / Downloads',
+        actionLabel: 'Open Backups',
+        onAction: () => navigateTo('platform-ops', { platformTab: 'backups' }),
+      }
+    }
+    if (lower.includes('enrolled') || lower.includes('registered') || lower.includes('promoted')) {
+      return {
+        destination: 'Updated in Students & Enrollment',
+        actionLabel: 'Open Students',
+        onAction: () => setActiveNav('students'),
+      }
+    }
+    if (lower.includes('attendance') || /updated .+ \d{4} to [plah]/i.test(msg)) {
+      return {
+        destination: 'Saved to Attendance Matrix · Local DB',
+        actionLabel: 'View Attendance',
+        onAction: () => setActiveNav('attendance'),
+      }
+    }
+    return null
+  }
+
+  const showNotice = (
+    msg: string,
+    options?: { destination?: string; actionLabel?: string; onAction?: () => void }
+  ) => {
     setStatusMessage(msg)
+    setStatusNoticeMeta(options ?? inferNoticeDestination(msg))
     if (noticeTimerRef.current) {
       window.clearTimeout(noticeTimerRef.current)
     }
     noticeTimerRef.current = window.setTimeout(() => {
       setStatusMessage('')
+      setStatusNoticeMeta(null)
       noticeTimerRef.current = null
-    }, 4500)
+    }, 6500)
   }
 
   const markGlobalSetupDone = () => {
@@ -755,6 +920,14 @@ export function App() {
     showNotice(`Switched ${school.schoolName} to Core Academic modules only.`)
   }
 
+  useEffect(() => {
+    try {
+      localStorage.setItem('emp_attendance_v1', JSON.stringify(attendanceByYear))
+    } catch {
+      // ignore
+    }
+  }, [attendanceByYear])
+
   const handleSaveEntry = ({
     year,
     month,
@@ -779,6 +952,31 @@ export function App() {
         },
       }
     })
+    const monthIdx = Math.max(1, MONTHS.indexOf(month) + 1)
+    const attendanceDate = `${year}-${String(monthIdx).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+    const statusMap: Record<AttendanceCode, string> = {
+      P: 'present',
+      L: 'late',
+      A: 'absent',
+      H: 'excused',
+    }
+    const targetStudentId = selectedStudentId || students[0]?.id
+    if (targetStudentId) {
+      void empBridge
+        .markAttendanceBatch({
+          attendance_date: attendanceDate,
+          session_code: 'morning',
+          class_id: null,
+          marks: [
+            {
+              student_id: targetStudentId,
+              status: statusMap[code] ?? 'present',
+              absence_reason: code === 'A' ? 'Marked absent' : null,
+            },
+          ],
+        })
+        .catch((err) => showNotice(err instanceof Error ? err.message : String(err)))
+    }
     showNotice(`Updated ${month} ${day}, ${year} to ${code}.`)
   }
 
@@ -916,6 +1114,38 @@ export function App() {
     if (res.status !== 'locked') {
       marksRef.current = res.nextMarks
       setMarks(res.nextMarks)
+      void empBridge
+        .listAssessments()
+        .then(async (existing) => {
+          const name = `${payload.subject} Term Assessment`
+          const found = existing.find((a) => a.name === name)
+          const asm =
+            found ??
+            (await empBridge.createAssessment({
+              edition: school.editionScope,
+              class_id: null,
+              subject_id: null,
+              name,
+              assessment_type: 'summative',
+              max_score_x100: 10000,
+              weight_percent_x100: 10000,
+            }))
+          const updatedRow = res.nextMarks.find(
+            (m) => m.studentId === payload.studentId && m.subject === payload.subject
+          )
+          const totalScore = updatedRow
+            ? Object.values(updatedRow.scores ?? {}).reduce((sum, v) => sum + (Number(v) || 0), 0)
+            : res.scaledScore
+          return empBridge.saveAssessmentResults(asm.id, [
+            {
+              student_id: payload.studentId,
+              raw_score_x100: Math.round(totalScore * 100),
+              is_absent: false,
+              teacher_remark: updatedRow?.remark || null,
+            },
+          ])
+        })
+        .catch(() => {})
     }
     return {
       status: res.status,
@@ -1036,6 +1266,37 @@ export function App() {
         applicant.admissionLetterRef ? ` · Letter ${applicant.admissionLetterRef}` : ''
       }`
     )
+    const [firstName, ...restNames] = applicant.name.trim().split(/\s+/)
+    void empBridge
+      .createStudent({
+        admission_no: studentNumber,
+        first_name: firstName || applicant.name,
+        last_name: restNames.join(' ') || '-',
+        other_names: null,
+        date_of_birth: reg.dateOfBirth || null,
+        gender: applicant.gender,
+        edition: school.editionScope,
+        class_id: null,
+        admission_date: reg.admissionDate,
+        medical_notes: reg.allergies || null,
+        special_needs_notes: null,
+      })
+      .then((created) => {
+        if (applicant.guardianName && reg.guardianPhone) {
+          return empBridge.createAndLinkGuardian({
+            student_id: created.id,
+            full_name: applicant.guardianName,
+            phone_primary: reg.guardianPhone,
+            email: reg.email || null,
+            relationship: reg.guardianRelation || 'Guardian',
+            is_primary_contact: true,
+            is_pickup_authorised: true,
+            is_financially_responsible: true,
+          })
+        }
+        return undefined
+      })
+      .catch((err) => showNotice(err instanceof Error ? err.message : String(err)))
     setSelectedStudentId(studentId)
     setOpenRecordSignal((n) => n + 1)
     setActiveNav('students')
@@ -1106,6 +1367,37 @@ export function App() {
       'Direct Student Registration',
       `ID ${studentNumber} · ${reg.classLevel} (${reg.stream})`
     )
+    const [firstName, ...restNames] = reg.name.trim().split(/\s+/)
+    void empBridge
+      .createStudent({
+        admission_no: studentNumber,
+        first_name: firstName || reg.name,
+        last_name: restNames.join(' ') || '-',
+        other_names: null,
+        date_of_birth: reg.dateOfBirth || null,
+        gender: reg.gender,
+        edition: school.editionScope,
+        class_id: null,
+        admission_date: reg.admissionDate,
+        medical_notes: reg.allergies || null,
+        special_needs_notes: null,
+      })
+      .then((created) => {
+        if (reg.guardianName && reg.guardianPhone) {
+          return empBridge.createAndLinkGuardian({
+            student_id: created.id,
+            full_name: reg.guardianName,
+            phone_primary: reg.guardianPhone,
+            email: reg.email || null,
+            relationship: reg.guardianRelation || 'Guardian',
+            is_primary_contact: true,
+            is_pickup_authorised: true,
+            is_financially_responsible: true,
+          })
+        }
+        return undefined
+      })
+      .catch((err) => showNotice(err instanceof Error ? err.message : String(err)))
     setSelectedStudentId(studentId)
     setOpenRecordSignal((n) => n + 1)
     return { studentId, studentNumber }
@@ -1185,7 +1477,21 @@ export function App() {
               navigateTo('registration', applicantId ? { applicantId } : undefined)
             }
             onNavigateHome={() => setActiveNav('dashboard')}
-            onAddApplicant={(app) => setApplicants((prev) => [app, ...prev])}
+            onAddApplicant={(app) => {
+              setApplicants((prev) => [app, ...prev])
+              const [firstName, ...rest] = app.name.trim().split(/\s+/)
+              void empBridge
+                .createAdmission({
+                  first_name: firstName || app.name,
+                  last_name: rest.join(' ') || '-',
+                  date_of_birth: app.dateOfBirth || null,
+                  gender: app.gender,
+                  target_edition: school.editionScope,
+                  target_class_or_programme_id: null,
+                  notes: app.notes ?? null,
+                })
+                .catch((err) => showNotice(err instanceof Error ? err.message : String(err)))
+            }}
             onUpdateApplicant={(id, updater) =>
               setApplicants((prev) => prev.map((a) => (a.id === id ? updater(a) : a)))
             }
@@ -1239,6 +1545,16 @@ export function App() {
             onUpdateStatus={(id: string, status: StudentStatus) => {
               setStudents((prev) => prev.map((s) => (s.id === id ? { ...s, status } : s)))
               logStudentActivity(id, 'status', `Status Changed -> ${status}`, `Updated master registration status to ${status}`)
+              void empBridge
+                .transitionStudent({
+                  student_id: id,
+                  event_type: status.toLowerCase(),
+                  target_class_id: null,
+                  target_academic_year_id: null,
+                  reason: `Status updated to ${status}`,
+                  effective_date: new Date().toISOString().slice(0, 10),
+                })
+                .catch(() => {})
             }}
             onUpdateStudentCustomField={(id, fieldId, value) =>
               setStudents((prev) =>
@@ -1419,7 +1735,19 @@ export function App() {
         return (
           <StaffHrModule
             staff={staff}
-            onAddStaff={(member) => setStaff((prev) => [...prev, member])}
+            onAddStaff={(member) => {
+              setStaff((prev) => [...prev, member])
+              void empBridge
+                .createStaff({
+                  staff_no: member.employeeNo || null,
+                  full_name: member.name,
+                  role_category: member.role,
+                  phone: member.phone || null,
+                  email: member.email || null,
+                  qualifications: null,
+                })
+                .catch((err) => showNotice(err instanceof Error ? err.message : String(err)))
+            }}
             onUpdateStaff={(id, updater) =>
               setStaff((prev) => prev.map((m) => (m.id === id ? updater(m) : m)))
             }
@@ -1825,13 +2153,40 @@ export function App() {
         <div
           role="status"
           aria-live="polite"
-          className="no-print fixed bottom-5 right-5 z-[60] flex max-w-sm items-center gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[#0F2744] px-3.5 py-2.5 text-xs text-white shadow-xl"
+          className="no-print fixed bottom-5 right-5 z-[60] flex max-w-md items-start gap-2.5 rounded-[var(--radius-md)] border border-white/15 bg-[#0F2744] px-3.5 py-2.5 text-xs text-white shadow-xl"
         >
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-[#4ADE80]" aria-hidden="true" />
-          <span className="min-w-0 flex-1 leading-snug">{statusMessage}</span>
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#4ADE80]" aria-hidden="true" />
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="leading-snug font-medium">{statusMessage}</div>
+            {(statusNoticeMeta?.destination || statusNoticeMeta?.actionLabel) && (
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-white/75">
+                {statusNoticeMeta.destination && (
+                  <span className="rounded bg-white/10 px-1.5 py-0.5">
+                    {statusNoticeMeta.destination}
+                  </span>
+                )}
+                {statusNoticeMeta.actionLabel && statusNoticeMeta.onAction && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      statusNoticeMeta.onAction?.()
+                      setStatusMessage('')
+                      setStatusNoticeMeta(null)
+                    }}
+                    className="font-semibold text-[#93C5FD] underline-offset-2 hover:text-white hover:underline"
+                  >
+                    {statusNoticeMeta.actionLabel} →
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
           <button
             type="button"
-            onClick={() => setStatusMessage('')}
+            onClick={() => {
+              setStatusMessage('')
+              setStatusNoticeMeta(null)
+            }}
             aria-label="Dismiss notification"
             className="rounded p-0.5 text-white/70 transition-colors hover:bg-white/15 hover:text-white"
           >

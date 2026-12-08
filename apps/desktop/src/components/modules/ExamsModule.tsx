@@ -1,6 +1,7 @@
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ChangeEvent,
   type Dispatch,
@@ -516,6 +517,54 @@ export function ExamsModule({
     setHasUnsavedChanges(true)
   }
 
+  const assessmentIdCacheRef = useRef<Record<string, string>>({})
+
+  const ensureAssessmentId = async (subjectLabel: string): Promise<string> => {
+    const key = `${school.editionScope}:${subjectLabel}`
+    const cached = assessmentIdCacheRef.current[key]
+    if (cached) return cached
+    const existing = await empBridge.listAssessments().catch(() => [])
+    const match = existing.find((a) => a.name === `${subjectLabel} Term Assessment`)
+    if (match) {
+      assessmentIdCacheRef.current[key] = match.id
+      return match.id
+    }
+    const created = await empBridge.createAssessment({
+      edition: school.editionScope,
+      class_id: null,
+      subject_id: null,
+      name: `${subjectLabel} Term Assessment`,
+      assessment_type: 'summative',
+      max_score_x100: 10000,
+      weight_percent_x100: 10000,
+    })
+    assessmentIdCacheRef.current[key] = created.id
+    return created.id
+  }
+
+  const persistMarksheetRows = async (
+    rowsToSave: Array<{ row: StudentMarkRow }>,
+    targetLockStatus?: 'moderated' | 'locked'
+  ) => {
+    if (rowsToSave.length === 0) return
+    const assessmentId = await ensureAssessmentId(selectedSubject)
+    const saved = await empBridge.saveAssessmentResults(
+      assessmentId,
+      rowsToSave.map(({ row }) => ({
+        student_id: row.studentId,
+        raw_score_x100: row.absent
+          ? null
+          : Math.round(computeRowTotal(row.scores, row, schema, row.absent).total * 100),
+        is_absent: row.absent,
+        teacher_remark: row.remark || null,
+      }))
+    )
+    if (targetLockStatus) {
+      await empBridge.lockAssessment(assessmentId, targetLockStatus)
+    }
+    return saved
+  }
+
   const handleModerateAllVisible = () => {
     const visibleSet = new Set(filteredMarks.map((m) => m.index))
     setMarks((prev) =>
@@ -524,6 +573,9 @@ export function ExamsModule({
       )
     )
     setHasUnsavedChanges(false)
+    void persistMarksheetRows(filteredMarks, 'moderated').catch((err) =>
+      onNotice(err instanceof Error ? err.message : String(err))
+    )
     onNotice(`Moderated and approved ${visibleSet.size} marksheet entries.`)
   }
 
@@ -539,6 +591,9 @@ export function ExamsModule({
           prev.map((row, i) =>
             visibleSet.has(i) ? { ...row, moderated: true, lockStatus: 'locked' } : row
           )
+        )
+        void persistMarksheetRows(filteredMarks, 'locked').catch((err) =>
+          onNotice(err instanceof Error ? err.message : String(err))
         )
         void empBridge.logAuditEvent('marks_lock', 'marksheet', selectedSubject, {
           count: visibleSet.size,
@@ -585,6 +640,22 @@ export function ExamsModule({
       amendment_reason: amendReason.trim(),
       new_score: targetPct,
     })
+    if (targetRow) {
+      void ensureAssessmentId(targetRow.subject)
+        .then((assessmentId) => empBridge.listAssessmentResults(assessmentId))
+        .then((results) => {
+          const match = results.find((r) => r.student_id === targetRow.studentId)
+          if (match) {
+            return empBridge.amendLockedResult(
+              match.id,
+              Math.round(targetPct * 100),
+              amendReason.trim()
+            )
+          }
+          return undefined
+        })
+        .catch((err) => onNotice(err instanceof Error ? err.message : String(err)))
+    }
     setAmendIndex(null)
     setAmendReason('')
     onNotice(`Amended locked mark with audit reason (FR-032).`)
@@ -592,6 +663,9 @@ export function ExamsModule({
 
   const handleSaveSheet = () => {
     setHasUnsavedChanges(false)
+    void persistMarksheetRows(filteredMarks).catch((err) =>
+      onNotice(err instanceof Error ? err.message : String(err))
+    )
     onNotice(`Saved ${filteredMarks.length} marksheet entries.`)
   }
 

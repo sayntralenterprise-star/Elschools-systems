@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import {
   AlertCircle,
   Ban,
@@ -13,6 +13,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { FormFeedbackBanner, type FormFeedbackState } from '@/components/ui/form-feedback'
 import { ConfirmDialog, useConfirmDialog } from '@/components/ui/confirm-dialog'
 import { EmptyState } from '@/components/ui/empty-state'
 import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
@@ -44,7 +45,7 @@ import {
   type StudentInvoice,
 } from '@/data/mockSchoolCore'
 import { cn } from '@/lib/utils'
-import { empBridge } from '@/services/empBridge'
+import { empBridge, isTauriRuntime } from '@/services/empBridge'
 
 interface ExpenseItem {
   id: string
@@ -99,6 +100,64 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
   const [expenses, setExpenses] = useState<ExpenseItem[]>(INITIAL_EXPENSES)
   const [feeStructures, setFeeStructures] = useState<FeeStructureItem[]>(FEE_STRUCTURES)
 
+  useEffect(() => {
+    if (!isTauriRuntime()) return
+    void Promise.all([
+      empBridge.listFeeStructures().catch(() => []),
+      empBridge.listInvoices().catch(() => []),
+      empBridge.listExpenses().catch(() => []),
+    ]).then(([dbFs, dbInv, dbExp]) => {
+      if (dbFs.length > 0) {
+        setFeeStructures(
+          dbFs.map((f) => ({
+            id: f.id,
+            classLevel: f.item_name,
+            term: school.currentSession,
+            tuition: f.amount_minor,
+            labAndLibrary: 0,
+            transport: 0,
+            total: f.amount_minor,
+            plan: f.is_mandatory ? 'Mandatory' : 'Optional',
+          }))
+        )
+      }
+      if (dbInv.length > 0) {
+        setInvoices(
+          dbInv.map((inv) => ({
+            id: inv.id,
+            studentId: inv.student_id,
+            studentName: inv.student_name,
+            classLevel: school.classLevels[0] ?? 'Senior 1',
+            term: school.currentSession,
+            totalBilled: inv.total_minor,
+            discount: 0,
+            amountPaid: inv.paid_minor,
+            dueDate: inv.due_date ?? inv.issue_date,
+            status:
+              inv.status === 'voided'
+                ? 'Voided'
+                : inv.status === 'paid'
+                  ? 'Paid'
+                  : 'Partial',
+          }))
+        )
+      }
+      if (dbExp.length > 0) {
+        setExpenses(
+          dbExp.map((ex) => ({
+            id: ex.id,
+            category: ex.category,
+            description: ex.description,
+            vendor: ex.payee,
+            amount: ex.amount_minor,
+            date: ex.expense_date,
+            approvedBy: school.adminName,
+          }))
+        )
+      }
+    })
+  }, [school.adminName, school.classLevels, school.currentSession])
+
   // New Invoice Dialog state
   const [invoiceModalOpen, setInvoiceModalOpen] = useState(false)
   const [invStudentName, setInvStudentName] = useState('')
@@ -125,6 +184,7 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
 
   // Fee Structure Create / Edit Dialog state
   const [feeStructOpen, setFeeStructOpen] = useState(false)
+  const [feeFormFeedback, setFeeFormFeedback] = useState<FormFeedbackState | null>(null)
   const [editingFeeStructId, setEditingFeeStructId] = useState<string | null>(null)
   const [fsClassLevel, setFsClassLevel] = useState(school.classLevels[0] ?? 'Grade 10')
   const [fsTerm, setFsTerm] = useState(school.currentSession)
@@ -147,7 +207,16 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
 
   const handleConfirmVoid = (e: FormEvent) => {
     e.preventDefault()
-    if (!voidTarget || !voidReason.trim()) return
+    if (!voidTarget) return
+    if (!voidReason.trim()) {
+      setFeeFormFeedback({
+        type: 'error',
+        title: 'Mandatory audit reason required:',
+        details: ['Please enter a clear reason before voiding this financial record.'],
+      })
+      return
+    }
+    setFeeFormFeedback(null)
     const reason = voidReason.trim()
     if (voidTarget.kind === 'invoice') {
       setInvoices((prev) =>
@@ -158,7 +227,9 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
         prev.map((p) => (p.id === voidTarget.id ? { ...p, voided: true, voidReason: reason } : p))
       )
     }
-    void empBridge.logAuditEvent('void', voidTarget.kind, voidTarget.id, { reason })
+    void empBridge
+      .voidFinancialRecord(voidTarget.kind, voidTarget.id, reason)
+      .catch((err) => onNotice(err instanceof Error ? err.message : String(err)))
     onNotice(`Voided ${voidTarget.label} with audited reason (FR-085 immutable ledger).`)
     setVoidTarget(null)
     setVoidReason('')
@@ -192,13 +263,27 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
       )
     }
     setReconResults(parsed)
+    void empBridge
+      .reconcileCsv('mobile_money', 'MoMo/Bank', statementCsv)
+      .catch((err) => onNotice(err instanceof Error ? err.message : String(err)))
     onNotice(`Reconciled ${parsed.filter((r) => r.status === 'Matched').length}/${parsed.length} Mobile Money / Bank transactions.`)
   }
 
   const handleCreateInvoice = (e: FormEvent) => {
     e.preventDefault()
     const billedDisplay = Number(invBilled)
-    if (!invStudentName.trim() || !billedDisplay || billedDisplay <= 0) return
+    const missing: string[] = []
+    if (!invStudentName.trim()) missing.push('Student Full Name is required.')
+    if (!billedDisplay || billedDisplay <= 0) missing.push('Billed amount must be greater than 0.')
+    if (missing.length > 0) {
+      setFeeFormFeedback({
+        type: 'error',
+        title: 'Please fix the invoice details before submitting:',
+        details: missing,
+      })
+      return
+    }
+    setFeeFormFeedback(null)
     const totalBilledBase = fromDisplayAmount(billedDisplay)
     const discountBase = fromDisplayAmount(Math.max(0, Number(invDiscount) || 0))
     const nextId = `INV-${1041 + invoices.length}`
@@ -216,6 +301,26 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
       status: 'Partial',
     }
     setInvoices((prev) => [nextInv, ...prev])
+    void empBridge
+      .createInvoice({
+        student_id: nextInv.studentId,
+        guardian_id: null,
+        due_date: nextInv.dueDate || null,
+        lines: [
+          {
+            fee_structure_id: null,
+            description: `${nextInv.classLevel} (${nextInv.term})`,
+            quantity: 1,
+            unit_amount_minor: Math.max(1, Math.round(totalBilledBase - nextInv.discount)),
+          },
+        ],
+      })
+      .then((created) => {
+        setInvoices((prev) =>
+          prev.map((inv) => (inv.id === nextId ? { ...inv, id: created.id } : inv))
+        )
+      })
+      .catch((err) => onNotice(err instanceof Error ? err.message : String(err)))
     setInvStudentName('')
     setInvStudentId('')
     setInvBilled('1200')
@@ -231,6 +336,7 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
     const baseAmt = fromDisplayAmount(displayAmt)
     const receiptNo = `RCP-${9041 + payments.length}`
 
+    const resolvedRef = payRef.trim() || `${payMethod.slice(0, 3).toUpperCase()}-${Date.now().toString().slice(-5)}`
     setPayments((prev) => [
       {
         id: `PAY-${prev.length + 1}`,
@@ -238,7 +344,7 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
         studentName: payModalInvoice.studentName,
         amount: baseAmt,
         method: payMethod as PaymentRecord['method'],
-        reference: payRef.trim() || `${payMethod.slice(0, 3).toUpperCase()}-${Date.now().toString().slice(-5)}`,
+        reference: resolvedRef,
         date: '2025-04-15',
         reconciled: payMethod !== 'Cash',
       },
@@ -257,6 +363,15 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
         }
       })
     )
+
+    void empBridge
+      .recordPayment({
+        invoice_id: payModalInvoice.id,
+        amount_minor: Math.round(baseAmt),
+        payment_method: payMethod.toLowerCase().replace(/\s+/g, '_'),
+        external_reference: resolvedRef,
+      })
+      .catch((err) => onNotice(err instanceof Error ? err.message : String(err)))
 
     onNotice(`Recorded ${formatCurrency(baseAmt)} via ${payMethod} (${receiptNo}).`)
     setPayModalInvoice(null)
@@ -286,7 +401,18 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
   const handleSaveExpense = (e: FormEvent) => {
     e.preventDefault()
     const displayAmt = Number(expAmount)
-    if (!expDescription.trim() || !displayAmt || displayAmt <= 0) return
+    const missing: string[] = []
+    if (!expDescription.trim()) missing.push('Expense description is required.')
+    if (!displayAmt || displayAmt <= 0) missing.push('Expense amount must be greater than 0.')
+    if (missing.length > 0) {
+      setFeeFormFeedback({
+        type: 'error',
+        title: 'Please fix the expense details before submitting:',
+        details: missing,
+      })
+      return
+    }
+    setFeeFormFeedback(null)
     const baseAmt = fromDisplayAmount(displayAmt)
 
     if (editingExpenseId) {
@@ -319,6 +445,17 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
         },
         ...prev,
       ])
+      void empBridge
+        .recordExpense({
+          category: expCategory,
+          payee: expVendor.trim() || 'Campus Supplier',
+          description: expDescription.trim(),
+          amount_minor: Math.round(baseAmt),
+          payment_method: 'cash',
+          expense_date: expDate || new Date().toISOString().slice(0, 10),
+          is_petty_cash: false,
+        })
+        .catch((err) => onNotice(err instanceof Error ? err.message : String(err)))
       onNotice(`Logged expense ${nextId} (${formatCurrency(baseAmt)}).`)
     }
 
@@ -353,7 +490,15 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
 
   const handleSaveFeeStructure = (e: FormEvent) => {
     e.preventDefault()
-    if (!fsClassLevel.trim()) return
+    if (!fsClassLevel.trim()) {
+      setFeeFormFeedback({
+        type: 'error',
+        title: 'Class Level is required:',
+        details: ['Enter a class level (e.g. Senior 1) before saving the fee structure.'],
+      })
+      return
+    }
+    setFeeFormFeedback(null)
     const tuition = fromDisplayAmount(Math.max(0, Number(fsTuition) || 0))
     const labAndLibrary = fromDisplayAmount(Math.max(0, Number(fsLab) || 0))
     const transport = fromDisplayAmount(Math.max(0, Number(fsTransport) || 0))
@@ -377,6 +522,14 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
     } else {
       const nextId = `FS-${Date.now().toString().slice(-4)}-${feeStructures.length + 1}`
       setFeeStructures((prev) => [...prev, { id: nextId, ...payload }])
+      void empBridge
+        .createFeeStructure({
+          edition: school.editionScope,
+          item_name: `${payload.classLevel} (${payload.term})`,
+          amount_minor: Math.round(total),
+          is_mandatory: true,
+        })
+        .catch((err) => onNotice(err instanceof Error ? err.message : String(err)))
       onNotice(`Created fee structure for ${payload.classLevel} (${formatCurrency(total)}).`)
     }
     setFeeStructOpen(false)
@@ -874,7 +1027,8 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
             <DialogTitle>Issue Student Fee Invoice</DialogTitle>
             <DialogDescription>Create a new fee invoice for {school.currentSession}.</DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleCreateInvoice} className="space-y-3">
+          <form noValidate onSubmit={handleCreateInvoice} className="space-y-3">
+            <FormFeedbackBanner feedback={feeFormFeedback} />
             <div>
               <label className="mb-1 block text-xs font-medium">Student Full Name *</label>
               <input
@@ -1017,7 +1171,8 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
               {voidTarget?.label} cannot be deleted silently. Enter an audited reason to record an official void event.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleConfirmVoid} className="space-y-3">
+          <form noValidate onSubmit={handleConfirmVoid} className="space-y-3">
+            <FormFeedbackBanner feedback={feeFormFeedback} />
             <div>
               <label className="mb-1 block text-xs font-medium">Mandatory Void Reason *</label>
               <input
@@ -1048,7 +1203,8 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
             <DialogTitle>{editingExpenseId ? 'Edit School Expense' : 'Log School Expense'}</DialogTitle>
             <DialogDescription>Record or update an approved operational expenditure.</DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleSaveExpense} className="space-y-3">
+          <form noValidate onSubmit={handleSaveExpense} className="space-y-3">
+            <FormFeedbackBanner feedback={feeFormFeedback} />
             <div className="grid grid-cols-3 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-medium">Category</label>
@@ -1124,7 +1280,8 @@ export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
             <DialogTitle>{editingFeeStructId ? 'Edit Fee Structure' : 'Add Fee Structure'}</DialogTitle>
             <DialogDescription>Configure class fee breakdown ({school.currencyCode}).</DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleSaveFeeStructure} className="space-y-3">
+          <form noValidate onSubmit={handleSaveFeeStructure} className="space-y-3">
+            <FormFeedbackBanner feedback={feeFormFeedback} />
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-medium">Class Level *</label>

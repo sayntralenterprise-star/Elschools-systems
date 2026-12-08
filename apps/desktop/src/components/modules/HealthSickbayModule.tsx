@@ -117,7 +117,10 @@ export function HealthSickbayModule({
 
   const handleSaveLog = (e: FormEvent) => {
     e.preventDefault()
-    if (!symptom.trim() || !medication.trim()) return
+    if (!symptom.trim() || !medication.trim()) {
+      onNotice('Cannot save clinic log: enter both Symptom/Complaint and Medication/Action.')
+      return
+    }
 
     const targetStudent =
       students.find((s) => s.id === studentId) ??
