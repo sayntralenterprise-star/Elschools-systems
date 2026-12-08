@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import {
   BookOpen,
   BookType,
@@ -336,6 +336,66 @@ export function SettingsModule({
     onNotice(`Added custom field "${newField.label}".`)
   }
 
+  const badgeInputRef = useRef<HTMLInputElement | null>(null)
+  const stampInputRef = useRef<HTMLInputElement | null>(null)
+
+  const handleImageFileSelect = (
+    e: ChangeEvent<HTMLInputElement>,
+    onLoaded: (dataUrl: string) => void
+  ) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    if (file.size > 4 * 1024 * 1024) {
+      onNotice('Image file is too large. Please choose an image under 4 MB.')
+      return
+    }
+    try {
+      const reader = new FileReader()
+      reader.onerror = () => {
+        onNotice('Could not read the selected image file. Please try another PNG or JPG.')
+      }
+      reader.onload = () => {
+        try {
+          const raw = typeof reader.result === 'string' ? reader.result : ''
+          if (!raw) return
+          if (file.type === 'image/svg+xml' || raw.length < 180_000) {
+            onLoaded(raw)
+            return
+          }
+          const img = new Image()
+          img.onerror = () => onLoaded(raw)
+          img.onload = () => {
+            try {
+              const maxDim = 512
+              const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1))
+              const w = Math.max(1, Math.round((img.width || maxDim) * scale))
+              const h = Math.max(1, Math.round((img.height || maxDim) * scale))
+              const canvas = document.createElement('canvas')
+              canvas.width = w
+              canvas.height = h
+              const ctx = canvas.getContext('2d')
+              if (!ctx) {
+                onLoaded(raw)
+                return
+              }
+              ctx.drawImage(img, 0, 0, w, h)
+              onLoaded(canvas.toDataURL('image/png'))
+            } catch {
+              onLoaded(raw)
+            }
+          }
+          img.src = raw
+        } catch {
+          onNotice('Failed to process image.')
+        }
+      }
+      reader.readAsDataURL(file)
+    } catch {
+      onNotice('Unable to open the selected image file.')
+    }
+  }
+
   const handleAddRole = (e: FormEvent) => {
     e.preventDefault()
     const clean = newRoleName.trim()
@@ -636,30 +696,26 @@ export function SettingsModule({
                   Official School Badge / Logo
                 </label>
                 <div className="flex flex-wrap items-center gap-2">
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 text-xs font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]">
+                  <input
+                    ref={badgeInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) =>
+                      handleImageFileSelect(e, (dataUrl) => {
+                        updateSchool({ logoUrl: dataUrl })
+                        onNotice(`Updated official badge/logo for ${school.schoolName}.`)
+                      })
+                    }
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => badgeInputRef.current?.click()}
+                  >
                     Upload School Badge
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="sr-only"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0]
-                        if (!file) return
-                        if (file.size > 2 * 1024 * 1024) {
-                          onNotice('Badge image is too large. Please choose a file under 2 MB.')
-                          return
-                        }
-                        const reader = new FileReader()
-                        reader.onload = () => {
-                          if (typeof reader.result === 'string') {
-                            updateSchool({ logoUrl: reader.result })
-                            onNotice(`Updated official badge/logo for ${school.schoolName}.`)
-                          }
-                        }
-                        reader.readAsDataURL(file)
-                      }}
-                    />
-                  </label>
+                  </Button>
                   {school.logoUrl && (
                     <Button
                       type="button"
@@ -675,7 +731,7 @@ export function SettingsModule({
                   )}
                 </div>
                 <input
-                  value={school.logoUrl.startsWith('data:') ? '' : school.logoUrl}
+                  value={(school.logoUrl ?? '').startsWith('data:') ? '' : (school.logoUrl ?? '')}
                   onChange={(e) => updateSchool({ logoUrl: e.target.value })}
                   placeholder="Or paste logo image URL (https://...)"
                   className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
@@ -698,30 +754,26 @@ export function SettingsModule({
                       SEAL
                     </div>
                   )}
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 text-xs font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]">
+                  <input
+                    ref={stampInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) =>
+                      handleImageFileSelect(e, (dataUrl) => {
+                        updateSchool({ stampUrl: dataUrl })
+                        onNotice(`Updated official digital stamp for ${school.schoolName}.`)
+                      })
+                    }
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => stampInputRef.current?.click()}
+                  >
                     Upload Digital Stamp
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="sr-only"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0]
-                        if (!file) return
-                        if (file.size > 2 * 1024 * 1024) {
-                          onNotice('Stamp image is too large. Please choose a file under 2 MB.')
-                          return
-                        }
-                        const reader = new FileReader()
-                        reader.onload = () => {
-                          if (typeof reader.result === 'string') {
-                            updateSchool({ stampUrl: reader.result })
-                            onNotice(`Updated official digital stamp for ${school.schoolName}.`)
-                          }
-                        }
-                        reader.readAsDataURL(file)
-                      }}
-                    />
-                  </label>
+                  </Button>
                   {school.stampUrl && (
                     <Button
                       type="button"

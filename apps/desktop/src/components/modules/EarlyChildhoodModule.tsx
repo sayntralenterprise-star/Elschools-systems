@@ -5,13 +5,21 @@ import {
   Baby,
   CheckCircle2,
   Clock,
+  Download,
   Filter,
   HeartHandshake,
+  Printer,
   ShieldCheck,
   Sparkles,
   UserCheck,
   Utensils,
 } from 'lucide-react'
+import { SchoolBrandMark, StudentAvatar } from '@/components/Avatars'
+import {
+  VerificationQrSvg,
+  computeVerificationHash,
+  exportReportCardAsPng,
+} from '@/components/modules/ReportCardDocument'
 import { Button } from '@/components/ui/button'
 import {
   DataTable,
@@ -88,7 +96,7 @@ export function EarlyChildhoodModule({
   onNavigateHome,
   onNotice,
 }: EarlyChildhoodModuleProps) {
-  const { terms } = useSchoolConfig()
+  const { school, terms } = useSchoolConfig()
   const [ecData, setEcData] = useState<BrowserEcState | null>(null)
   const [logScope, setLogScope] = useState<'all' | 'selected'>('all')
   const [selectedStudentId, setSelectedStudentId] = useState<string>(students[0]?.id ?? '')
@@ -642,6 +650,112 @@ export function EarlyChildhoodModule({
               </DataTableShell>
             </SurfaceCard>
           </div>
+
+          {selectedStudent && (
+            <SurfaceCard as="section" className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] pb-3">
+                <div className="flex items-center gap-3">
+                  <SchoolBrandMark
+                    shortCode={school.shortCode}
+                    logoUrl={school.logoUrl}
+                    schoolName={school.schoolName}
+                    className="h-10 w-10"
+                  />
+                  <div>
+                    <h3 className="text-sm font-bold text-[var(--color-ink)]">
+                      {school.schoolName} — Verified Developmental Progress Report
+                    </h3>
+                    <p className="text-[11px] text-[var(--color-muted)]">
+                      {school.currentSession} · Early Childhood Edition
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const childObs = milestones.filter((m) => m.student_id === selectedStudent.id)
+                      const verCode = `VER-${school.shortCode}-${computeVerificationHash(`EC:${selectedStudent.id}:${childObs.length}`)}`
+                      exportReportCardAsPng({
+                        schoolName: school.schoolName,
+                        motto: school.motto,
+                        session: school.currentSession,
+                        learnerName: selectedStudent.name,
+                        learnerId: selectedStudent.studentNumber,
+                        classLevel: `${selectedStudent.classLevel} (${selectedStudent.stream})`,
+                        averagePct: avgMastery,
+                        grade: `${achievedOrExceedingCount} Achieved`,
+                        verificationCode: verCode,
+                        lines: childObs.slice(0, 8).map((o) => ({
+                          subjectName: o.domain_name,
+                          total: o.rating.toUpperCase(),
+                          grade: o.observed_at,
+                          remark: o.milestone_text,
+                        })),
+                      })
+                      onNotice(`Exported verified Early Childhood progress report PNG for ${selectedStudent.name}.`)
+                    }}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Export PNG
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    onClick={() => window.print()}
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    Export / Print PDF
+                  </Button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] p-4 text-xs">
+                <div className="flex items-center gap-3">
+                  <StudentAvatar
+                    className="h-12 w-12 shrink-0 border border-[var(--color-border)]"
+                    photoUrl={selectedStudent.photoUrl}
+                    name={selectedStudent.name}
+                  />
+                  <div>
+                    <p className="font-bold text-[var(--color-ink)]">{selectedStudent.name}</p>
+                    <p className="text-[11px] text-[var(--color-muted)]">
+                      ID: {selectedStudent.studentNumber} · {selectedStudent.classLevel} ({selectedStudent.stream})
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-4">
+                  <div className="text-center">
+                    {school.stampUrl ? (
+                      <img
+                        src={school.stampUrl}
+                        alt={`${school.schoolName} official stamp`}
+                        className="mx-auto h-11 w-11 rounded-full object-contain"
+                      />
+                    ) : (
+                      <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full border-2 border-dashed border-[#1E3A8A]/45 text-[8px] font-bold uppercase text-[#1E3A8A]/70">
+                        SEAL
+                      </div>
+                    )}
+                    <p className="mt-1 text-[10px] text-[var(--color-muted)]">{school.adminName}</p>
+                  </div>
+                  <div className="flex flex-col items-center gap-0.5">
+                    <VerificationQrSvg
+                      value={`VER-${school.shortCode}-${computeVerificationHash(`EC:${selectedStudent.id}:${milestones.length}`)}`}
+                      size={50}
+                    />
+                    <span className="font-mono text-[9px] font-semibold text-[var(--color-ink)]">
+                      VER-{school.shortCode}-
+                      {computeVerificationHash(`EC:${selectedStudent.id}:${milestones.length}`)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </SurfaceCard>
+          )}
         </>
       )}
 
@@ -846,6 +960,112 @@ export function EarlyChildhoodModule({
               </div>
             </SurfaceCard>
           </div>
+
+          {selectedStudent && (
+            <SurfaceCard as="section" className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] pb-3">
+                <div className="flex items-center gap-3">
+                  <SchoolBrandMark
+                    shortCode={school.shortCode}
+                    logoUrl={school.logoUrl}
+                    schoolName={school.schoolName}
+                    className="h-10 w-10"
+                  />
+                  <div>
+                    <h3 className="text-sm font-bold text-[var(--color-ink)]">
+                      {school.schoolName} — Verified Developmental Progress Report
+                    </h3>
+                    <p className="text-[11px] text-[var(--color-muted)]">
+                      {school.currentSession} · Early Childhood Edition
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const childObs = milestones.filter((m) => m.student_id === selectedStudent.id)
+                      const verCode = `VER-${school.shortCode}-${computeVerificationHash(`EC:${selectedStudent.id}:${childObs.length}`)}`
+                      exportReportCardAsPng({
+                        schoolName: school.schoolName,
+                        motto: school.motto,
+                        session: school.currentSession,
+                        learnerName: selectedStudent.name,
+                        learnerId: selectedStudent.studentNumber,
+                        classLevel: `${selectedStudent.classLevel} (${selectedStudent.stream})`,
+                        averagePct: avgMastery,
+                        grade: `${achievedOrExceedingCount} Achieved`,
+                        verificationCode: verCode,
+                        lines: childObs.slice(0, 8).map((o) => ({
+                          subjectName: o.domain_name,
+                          total: o.rating.toUpperCase(),
+                          grade: o.observed_at,
+                          remark: o.milestone_text,
+                        })),
+                      })
+                      onNotice(`Exported verified Early Childhood progress report PNG for ${selectedStudent.name}.`)
+                    }}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Export PNG
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    onClick={() => window.print()}
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    Export / Print PDF
+                  </Button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] p-4 text-xs">
+                <div className="flex items-center gap-3">
+                  <StudentAvatar
+                    className="h-12 w-12 shrink-0 border border-[var(--color-border)]"
+                    photoUrl={selectedStudent.photoUrl}
+                    name={selectedStudent.name}
+                  />
+                  <div>
+                    <p className="font-bold text-[var(--color-ink)]">{selectedStudent.name}</p>
+                    <p className="text-[11px] text-[var(--color-muted)]">
+                      ID: {selectedStudent.studentNumber} · {selectedStudent.classLevel} ({selectedStudent.stream})
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-4">
+                  <div className="text-center">
+                    {school.stampUrl ? (
+                      <img
+                        src={school.stampUrl}
+                        alt={`${school.schoolName} official stamp`}
+                        className="mx-auto h-11 w-11 rounded-full object-contain"
+                      />
+                    ) : (
+                      <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full border-2 border-dashed border-[#1E3A8A]/45 text-[8px] font-bold uppercase text-[#1E3A8A]/70">
+                        SEAL
+                      </div>
+                    )}
+                    <p className="mt-1 text-[10px] text-[var(--color-muted)]">{school.adminName}</p>
+                  </div>
+                  <div className="flex flex-col items-center gap-0.5">
+                    <VerificationQrSvg
+                      value={`VER-${school.shortCode}-${computeVerificationHash(`EC:${selectedStudent.id}:${milestones.length}`)}`}
+                      size={50}
+                    />
+                    <span className="font-mono text-[9px] font-semibold text-[var(--color-ink)]">
+                      VER-{school.shortCode}-
+                      {computeVerificationHash(`EC:${selectedStudent.id}:${milestones.length}`)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </SurfaceCard>
+          )}
         </>
       )}
 
@@ -1017,6 +1237,112 @@ export function EarlyChildhoodModule({
               </DataTableShell>
             </SurfaceCard>
           </div>
+
+          {selectedStudent && (
+            <SurfaceCard as="section" className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] pb-3">
+                <div className="flex items-center gap-3">
+                  <SchoolBrandMark
+                    shortCode={school.shortCode}
+                    logoUrl={school.logoUrl}
+                    schoolName={school.schoolName}
+                    className="h-10 w-10"
+                  />
+                  <div>
+                    <h3 className="text-sm font-bold text-[var(--color-ink)]">
+                      {school.schoolName} — Verified Developmental Progress Report
+                    </h3>
+                    <p className="text-[11px] text-[var(--color-muted)]">
+                      {school.currentSession} · Early Childhood Edition
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const childObs = milestones.filter((m) => m.student_id === selectedStudent.id)
+                      const verCode = `VER-${school.shortCode}-${computeVerificationHash(`EC:${selectedStudent.id}:${childObs.length}`)}`
+                      exportReportCardAsPng({
+                        schoolName: school.schoolName,
+                        motto: school.motto,
+                        session: school.currentSession,
+                        learnerName: selectedStudent.name,
+                        learnerId: selectedStudent.studentNumber,
+                        classLevel: `${selectedStudent.classLevel} (${selectedStudent.stream})`,
+                        averagePct: avgMastery,
+                        grade: `${achievedOrExceedingCount} Achieved`,
+                        verificationCode: verCode,
+                        lines: childObs.slice(0, 8).map((o) => ({
+                          subjectName: o.domain_name,
+                          total: o.rating.toUpperCase(),
+                          grade: o.observed_at,
+                          remark: o.milestone_text,
+                        })),
+                      })
+                      onNotice(`Exported verified Early Childhood progress report PNG for ${selectedStudent.name}.`)
+                    }}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Export PNG
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    onClick={() => window.print()}
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    Export / Print PDF
+                  </Button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] p-4 text-xs">
+                <div className="flex items-center gap-3">
+                  <StudentAvatar
+                    className="h-12 w-12 shrink-0 border border-[var(--color-border)]"
+                    photoUrl={selectedStudent.photoUrl}
+                    name={selectedStudent.name}
+                  />
+                  <div>
+                    <p className="font-bold text-[var(--color-ink)]">{selectedStudent.name}</p>
+                    <p className="text-[11px] text-[var(--color-muted)]">
+                      ID: {selectedStudent.studentNumber} · {selectedStudent.classLevel} ({selectedStudent.stream})
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-4">
+                  <div className="text-center">
+                    {school.stampUrl ? (
+                      <img
+                        src={school.stampUrl}
+                        alt={`${school.schoolName} official stamp`}
+                        className="mx-auto h-11 w-11 rounded-full object-contain"
+                      />
+                    ) : (
+                      <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full border-2 border-dashed border-[#1E3A8A]/45 text-[8px] font-bold uppercase text-[#1E3A8A]/70">
+                        SEAL
+                      </div>
+                    )}
+                    <p className="mt-1 text-[10px] text-[var(--color-muted)]">{school.adminName}</p>
+                  </div>
+                  <div className="flex flex-col items-center gap-0.5">
+                    <VerificationQrSvg
+                      value={`VER-${school.shortCode}-${computeVerificationHash(`EC:${selectedStudent.id}:${milestones.length}`)}`}
+                      size={50}
+                    />
+                    <span className="font-mono text-[9px] font-semibold text-[var(--color-ink)]">
+                      VER-{school.shortCode}-
+                      {computeVerificationHash(`EC:${selectedStudent.id}:${milestones.length}`)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </SurfaceCard>
+          )}
         </>
       )}
 
@@ -1169,6 +1495,112 @@ export function EarlyChildhoodModule({
               </div>
             </SurfaceCard>
           </div>
+
+          {selectedStudent && (
+            <SurfaceCard as="section" className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] pb-3">
+                <div className="flex items-center gap-3">
+                  <SchoolBrandMark
+                    shortCode={school.shortCode}
+                    logoUrl={school.logoUrl}
+                    schoolName={school.schoolName}
+                    className="h-10 w-10"
+                  />
+                  <div>
+                    <h3 className="text-sm font-bold text-[var(--color-ink)]">
+                      {school.schoolName} — Verified Developmental Progress Report
+                    </h3>
+                    <p className="text-[11px] text-[var(--color-muted)]">
+                      {school.currentSession} · Early Childhood Edition
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const childObs = milestones.filter((m) => m.student_id === selectedStudent.id)
+                      const verCode = `VER-${school.shortCode}-${computeVerificationHash(`EC:${selectedStudent.id}:${childObs.length}`)}`
+                      exportReportCardAsPng({
+                        schoolName: school.schoolName,
+                        motto: school.motto,
+                        session: school.currentSession,
+                        learnerName: selectedStudent.name,
+                        learnerId: selectedStudent.studentNumber,
+                        classLevel: `${selectedStudent.classLevel} (${selectedStudent.stream})`,
+                        averagePct: avgMastery,
+                        grade: `${achievedOrExceedingCount} Achieved`,
+                        verificationCode: verCode,
+                        lines: childObs.slice(0, 8).map((o) => ({
+                          subjectName: o.domain_name,
+                          total: o.rating.toUpperCase(),
+                          grade: o.observed_at,
+                          remark: o.milestone_text,
+                        })),
+                      })
+                      onNotice(`Exported verified Early Childhood progress report PNG for ${selectedStudent.name}.`)
+                    }}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Export PNG
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    onClick={() => window.print()}
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    Export / Print PDF
+                  </Button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] p-4 text-xs">
+                <div className="flex items-center gap-3">
+                  <StudentAvatar
+                    className="h-12 w-12 shrink-0 border border-[var(--color-border)]"
+                    photoUrl={selectedStudent.photoUrl}
+                    name={selectedStudent.name}
+                  />
+                  <div>
+                    <p className="font-bold text-[var(--color-ink)]">{selectedStudent.name}</p>
+                    <p className="text-[11px] text-[var(--color-muted)]">
+                      ID: {selectedStudent.studentNumber} · {selectedStudent.classLevel} ({selectedStudent.stream})
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-4">
+                  <div className="text-center">
+                    {school.stampUrl ? (
+                      <img
+                        src={school.stampUrl}
+                        alt={`${school.schoolName} official stamp`}
+                        className="mx-auto h-11 w-11 rounded-full object-contain"
+                      />
+                    ) : (
+                      <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full border-2 border-dashed border-[#1E3A8A]/45 text-[8px] font-bold uppercase text-[#1E3A8A]/70">
+                        SEAL
+                      </div>
+                    )}
+                    <p className="mt-1 text-[10px] text-[var(--color-muted)]">{school.adminName}</p>
+                  </div>
+                  <div className="flex flex-col items-center gap-0.5">
+                    <VerificationQrSvg
+                      value={`VER-${school.shortCode}-${computeVerificationHash(`EC:${selectedStudent.id}:${milestones.length}`)}`}
+                      size={50}
+                    />
+                    <span className="font-mono text-[9px] font-semibold text-[var(--color-ink)]">
+                      VER-{school.shortCode}-
+                      {computeVerificationHash(`EC:${selectedStudent.id}:${milestones.length}`)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </SurfaceCard>
+          )}
         </>
       )}
     </div>

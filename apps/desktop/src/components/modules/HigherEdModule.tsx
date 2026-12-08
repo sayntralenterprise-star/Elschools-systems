@@ -1,5 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Award, BookOpen, CheckCircle2, FileText, GraduationCap, Layers, Printer } from 'lucide-react'
+import { Award, BookOpen, CheckCircle2, Download, FileText, GraduationCap, Layers, Printer } from 'lucide-react'
+import { SchoolBrandMark, StudentAvatar } from '@/components/Avatars'
+import {
+  VerificationQrSvg,
+  computeVerificationHash,
+  exportReportCardAsPng,
+} from '@/components/modules/ReportCardDocument'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useSchoolConfig } from '@/context/SchoolConfigContext'
@@ -492,18 +498,117 @@ export function HigherEdModule({ students, onNotice }: HigherEdModuleProps) {
                 </div>
               )}
 
-              {transcript && (
-                <div className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 text-xs">
-                  <div className="flex flex-wrap items-center justify-between border-b border-[var(--color-border-subtle)] pb-3">
-                    <div>
-                      <p className="text-sm font-bold text-[var(--color-ink)]">{school.schoolName} — Official Academic Transcript</p>
-                      <p className="text-[var(--color-muted)]">Transcript ID: {transcript.id} · Issued {transcript.issued_at.slice(0, 10)}</p>
+              {transcript && selectedStudent && (
+                <div className="space-y-4 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-subtle)] pb-3">
+                    <div className="flex items-center gap-3">
+                      <SchoolBrandMark
+                        shortCode={school.shortCode}
+                        logoUrl={school.logoUrl}
+                        schoolName={school.schoolName}
+                        className="h-11 w-11"
+                      />
+                      <div>
+                        <p className="text-sm font-bold text-[var(--color-ink)]">
+                          {school.schoolName} — Official Senate Academic Transcript
+                        </p>
+                        <p className="text-[var(--color-muted)]">
+                          Transcript ID: {transcript.id} · Issued {transcript.issued_at.slice(0, 10)}
+                        </p>
+                      </div>
                     </div>
-                    <span className="rounded-full bg-[var(--color-accent-soft)] px-3 py-1 font-bold text-[var(--color-accent)]">
-                      CGPA {formatFixedX100(transcript.cgpa_x100)}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-[var(--color-accent-soft)] px-3 py-1 font-bold text-[var(--color-accent)]">
+                        CGPA {formatFixedX100(transcript.cgpa_x100)}
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          const verCode = `VER-${school.shortCode}-${computeVerificationHash(`HE:${transcript.id}:${selectedStudent.id}`)}`
+                          exportReportCardAsPng({
+                            schoolName: school.schoolName,
+                            motto: school.motto,
+                            session: school.currentSession,
+                            learnerName: selectedStudent.name,
+                            learnerId: selectedStudent.studentNumber,
+                            classLevel: selectedStudent.classLevel,
+                            averagePct: Number(formatFixedX100(transcript.cgpa_x100)),
+                            grade: `CGPA ${formatFixedX100(transcript.cgpa_x100)}`,
+                            verificationCode: verCode,
+                            lines: (heData?.registrations ?? [])
+                              .filter((r) => r.student_id === selectedStudent.id)
+                              .map((r) => ({
+                                subjectName: `${r.course_code} · ${r.course_title}`,
+                                total: `${(r.credit_units_x100 / 100).toFixed(1)} CU`,
+                                grade: r.final_grade ?? 'IP',
+                                remark: r.registration_status,
+                              })),
+                          })
+                          onNotice(`Exported verified Senate transcript PNG for ${selectedStudent.name}.`)
+                        }}
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        Export PNG
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="primary"
+                        onClick={() => window.print()}
+                      >
+                        <Printer className="h-3.5 w-3.5" />
+                        Export / Print PDF
+                      </Button>
+                    </div>
                   </div>
-                  <pre className="mt-3 whitespace-pre-wrap break-all rounded-[var(--radius-sm)] bg-[var(--color-surface-stripe)] p-3 font-mono text-[11px] text-[var(--color-body)]">
+
+                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-sm)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] p-3">
+                    <div className="flex items-center gap-3">
+                      <StudentAvatar
+                        className="h-12 w-12 shrink-0 border border-[var(--color-border)]"
+                        photoUrl={selectedStudent.photoUrl}
+                        name={selectedStudent.name}
+                      />
+                      <div>
+                        <p className="font-bold text-[var(--color-ink)]">{selectedStudent.name}</p>
+                        <p className="text-[11px] text-[var(--color-muted)]">
+                          ID: {selectedStudent.studentNumber} · {selectedStudent.department}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-4">
+                      <div className="text-center">
+                        {school.stampUrl ? (
+                          <img
+                            src={school.stampUrl}
+                            alt={`${school.schoolName} official stamp`}
+                            className="mx-auto h-11 w-11 rounded-full object-contain"
+                          />
+                        ) : (
+                          <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full border-2 border-dashed border-[#1E3A8A]/45 text-[8px] font-bold uppercase text-[#1E3A8A]/70">
+                            SEAL
+                          </div>
+                        )}
+                        <p className="mt-1 text-[10px] text-[var(--color-muted)]">
+                          Academic Registrar · {school.adminName}
+                        </p>
+                      </div>
+                      <div className="flex flex-col items-center gap-0.5">
+                        <VerificationQrSvg
+                          value={`VER-${school.shortCode}-${computeVerificationHash(`HE:${transcript.id}:${selectedStudent.id}`)}`}
+                          size={50}
+                        />
+                        <span className="font-mono text-[9px] font-semibold text-[var(--color-ink)]">
+                          VER-{school.shortCode}-
+                          {computeVerificationHash(`HE:${transcript.id}:${selectedStudent.id}`)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <pre className="whitespace-pre-wrap break-all rounded-[var(--radius-sm)] bg-[var(--color-surface-stripe)] p-3 font-mono text-[11px] text-[var(--color-body)]">
                     {transcript.snapshot_json}
                   </pre>
                 </div>

@@ -77,7 +77,7 @@ export function resolveLearnerReportLines(
 
 export type ReportCardTemplate = 'classic' | 'modern' | 'crest'
 
-function computeVerificationHash(seed: string): string {
+export function computeVerificationHash(seed: string): string {
   let h1 = 0x811c9dc5
   for (let i = 0; i < seed.length; i += 1) {
     h1 ^= seed.charCodeAt(i)
@@ -86,7 +86,7 @@ function computeVerificationHash(seed: string): string {
   return (h1 >>> 0).toString(36).toUpperCase().padStart(7, '0').slice(0, 7)
 }
 
-function VerificationQrSvg({ value, size = 64 }: { value: string; size?: number }) {
+export function VerificationQrSvg({ value, size = 64 }: { value: string; size?: number }) {
   const grid = 21
   let seed = 2166136261
   for (let i = 0; i < value.length; i += 1) {
