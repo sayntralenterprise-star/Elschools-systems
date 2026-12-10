@@ -4,6 +4,7 @@ import { AttendanceKpiRow } from '@/components/AttendanceKpiRow'
 import { AttendanceMatrix } from '@/components/AttendanceMatrix'
 import { StudentAvatar } from '@/components/Avatars'
 import { AttendanceSubViews } from '@/components/modules/AttendanceSubViews'
+import { DailyRollCallView } from '@/components/modules/DailyRollCallView'
 import { Button } from '@/components/ui/button'
 import { ExportFormatMenu } from '@/components/ui/export-menu'
 import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
@@ -19,6 +20,7 @@ import {
   MONTHS,
   type AttendanceByYear,
   type AttendanceFilter,
+  type AttendanceYearMatrix,
 } from '@/types/attendance'
 
 interface AttendanceModuleProps {
@@ -50,14 +52,15 @@ export function AttendanceModule({
   onOpenReports,
   onNotice,
 }: AttendanceModuleProps) {
-  const [sectionTab, setSectionTab] = useState<'student' | 'staff' | 'permissions'>('student')
+  const [sectionTab, setSectionTab] = useState<'daily' | 'student' | 'staff' | 'permissions'>('daily')
   const [selectedStudentId, setSelectedStudentId] = useState<string>(STUDENT_PROFILE.id)
   const [filter, setFilter] = useState<AttendanceFilter>('ALL')
   const [matrixSearch, setMatrixSearch] = useState('')
 
   const activePeriod =
     PERIOD_OPTIONS.find((p) => p.label === selectedPeriodLabel) ?? PERIOD_OPTIONS[0]
-  const activeMatrix = attendanceByYear[activePeriod.year] ?? attendanceByYear[2025]!
+  const activeMatrix: AttendanceYearMatrix =
+    attendanceByYear[activePeriod.year] ?? attendanceByYear[2025] ?? ({} as AttendanceYearMatrix)
 
   const summary = useMemo(
     () => computeAttendanceSummary(activeMatrix, activePeriod.year),
@@ -134,13 +137,22 @@ export function AttendanceModule({
 
       <Tabs
         value={sectionTab}
-        onValueChange={(v) => setSectionTab(v as 'student' | 'staff' | 'permissions')}
+        onValueChange={(v) => setSectionTab(v as 'daily' | 'student' | 'staff' | 'permissions')}
       >
         <TabsList className="border-b-0 pb-0" aria-label="Attendance management sections">
+          <TabsTrigger value="daily">Daily Roll Call &amp; Today</TabsTrigger>
           <TabsTrigger value="student">Student Matrix</TabsTrigger>
-          <TabsTrigger value="staff">Staff Roll Call</TabsTrigger>
+          <TabsTrigger value="staff">Staff Check-In &amp; Roll Call</TabsTrigger>
           <TabsTrigger value="permissions">Permissions & Late Passes</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="daily" className="mt-4">
+          <DailyRollCallView
+            students={students}
+            onNotifyParent={onNotifyParent}
+            onNotice={onNotice}
+          />
+        </TabsContent>
 
         <TabsContent value="student" className="mt-4">
           <SurfaceCard as="section" padding="none" className="space-y-5 p-4 sm:p-6">

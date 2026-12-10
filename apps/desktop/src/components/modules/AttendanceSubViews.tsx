@@ -1,5 +1,5 @@
-import { useState } from 'react'
 import { BellRing, Check, Clock, X } from 'lucide-react'
+import { StaffCheckInView } from '@/components/modules/StaffCheckInView'
 import { Button } from '@/components/ui/button'
 import type { PermissionRequestItem, StaffMember } from '@/data/mockSchoolCore'
 import { cn } from '@/lib/utils'
@@ -21,84 +21,8 @@ export function AttendanceSubViews({
   onNotifyParent,
   onNotice,
 }: AttendanceSubViewsProps) {
-  const [staffStatus, setStaffStatus] = useState<Record<string, 'Present' | 'Late' | 'On Leave'>>(
-    () =>
-      Object.fromEntries(
-        staff.map((s) => [s.id, s.status === 'On Leave' ? 'On Leave' : 'Present'])
-      )
-  )
-
   if (mode === 'staff') {
-    return (
-      <section className="rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5">
-        <div className="mb-4 flex items-center justify-between">
-          <div>
-            <h2 className="text-sm font-bold text-[var(--color-ink)]">Staff Daily Attendance</h2>
-            <p className="text-xs text-[var(--color-muted)]">
-              Mark and review teacher and staff check-in status for today.
-            </p>
-          </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="primary"
-            onClick={() => onNotice('Saved staff attendance roll call.')}
-          >
-            Save Roll Call
-          </Button>
-        </div>
-
-        <div className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-subtle)]">
-          <table className="w-full border-collapse text-left text-xs">
-            <thead>
-              <tr className="border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)]">
-                <th className="px-4 py-3 font-semibold">Employee No</th>
-                <th className="px-4 py-3 font-semibold">Staff Member</th>
-                <th className="px-4 py-3 font-semibold">Department</th>
-                <th className="px-4 py-3 font-semibold">Check In</th>
-                <th className="px-4 py-3 font-semibold">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {staff.map((member) => {
-                const st = staffStatus[member.id] ?? 'Present'
-                return (
-                  <tr
-                    key={member.id}
-                    className="border-b border-[var(--color-border-subtle)] last:border-b-0"
-                  >
-                    <td className="px-4 py-3 font-medium text-[var(--color-accent)]">
-                      {member.employeeNo}
-                    </td>
-                    <td className="px-4 py-3 font-semibold text-[var(--color-ink)]">{member.name}</td>
-                    <td className="px-4 py-3 text-[var(--color-body)]">{member.department}</td>
-                    <td className="px-4 py-3 text-[var(--color-muted)]">
-                      {st === 'Present' ? '07:42 AM' : st === 'Late' ? '08:25 AM' : '—'}
-                    </td>
-                    <td className="px-4 py-3">
-                      <select
-                        value={st}
-                        onChange={(e) =>
-                          setStaffStatus((prev) => ({
-                            ...prev,
-                            [member.id]: e.target.value as 'Present' | 'Late' | 'On Leave',
-                          }))
-                        }
-                        className="h-8 rounded-[var(--radius-sm)] border border-[var(--color-border)] px-2 text-xs"
-                      >
-                        <option value="Present">Present</option>
-                        <option value="Late">Late</option>
-                        <option value="On Leave">On Leave</option>
-                      </select>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    )
+    return <StaffCheckInView staff={staff} onNotice={onNotice} />
   }
 
   return (

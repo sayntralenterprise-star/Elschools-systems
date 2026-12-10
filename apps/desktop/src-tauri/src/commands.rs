@@ -16,8 +16,12 @@ use emp_core::academics::{
 };
 use emp_core::attendance::{
     attendance_summary, ec_record_pickup as core_ec_record_pickup, list_attendance_by_date,
-    list_ec_pickups, mark_student_attendance_batch, AttendanceRecordView, AttendanceSummary,
-    EcPickupInput, EcPickupLogView, MarkAttendanceBatchInput,
+    list_ec_pickups, list_staff_attendance as core_list_staff_attendance,
+    mark_student_attendance_batch, staff_attendance_close_day as core_staff_attendance_close_day,
+    staff_attendance_correct as core_staff_attendance_correct,
+    staff_check_in as core_staff_check_in, staff_check_out as core_staff_check_out,
+    AttendanceRecordView, AttendanceSummary, EcPickupInput, EcPickupLogView,
+    MarkAttendanceBatchInput, StaffAttendanceRecordView,
 };
 use emp_core::audit::{list_audit_events, AuditEventView};
 use emp_core::auth::{
@@ -66,6 +70,12 @@ use emp_core::institution::{
 use emp_core::licensing::{
     activate_online, generate_offline_request, import_offline_response, CachedLicenceSummary,
     OfflineActivationRequestFile,
+};
+use emp_core::payroll::{
+    approve_payroll_run as core_approve_payroll_run, close_payroll_run as core_close_payroll_run,
+    list_payroll_lines as core_list_payroll_lines, list_payroll_runs as core_list_payroll_runs,
+    mark_payroll_paid as core_mark_payroll_paid, save_draft_payroll_run as core_save_draft_payroll_run,
+    PayrollLineInput, PayrollLineView, PayrollRunView,
 };
 use emp_core::people::{
     commit_students_csv, create_admission, create_and_link_guardian, create_staff, create_student,
@@ -1822,4 +1832,169 @@ pub fn ai_index_document(
     let conn = state.open_db()?;
     require_permission(&conn, &session.user_id, "institution.manage")?;
     index_ai_knowledge_doc(&conn, &document_title, &edition_domain, &content)
+}
+
+#[tauri::command]
+pub fn staff_attendance_check_in(
+    state: State<'_, AppState>,
+    staff_id: String,
+    attendance_date: String,
+    check_in_at: String,
+    status: String,
+    notes: Option<String>,
+) -> EmpResult<StaffAttendanceRecordView> {
+    let session = state.current_session()?;
+    let conn = state.open_db()?;
+    core_staff_check_in(
+        &conn,
+        &session,
+        &state.installation_id,
+        &staff_id,
+        &attendance_date,
+        &check_in_at,
+        &status,
+        notes.as_deref(),
+    )
+}
+
+#[tauri::command]
+pub fn staff_attendance_check_out(
+    state: State<'_, AppState>,
+    staff_id: String,
+    attendance_date: String,
+    check_out_at: String,
+    notes: Option<String>,
+) -> EmpResult<StaffAttendanceRecordView> {
+    let session = state.current_session()?;
+    let conn = state.open_db()?;
+    core_staff_check_out(
+        &conn,
+        &session,
+        &state.installation_id,
+        &staff_id,
+        &attendance_date,
+        &check_out_at,
+        notes.as_deref(),
+    )
+}
+
+#[tauri::command]
+pub fn staff_attendance_list(
+    state: State<'_, AppState>,
+    date_or_month_prefix: String,
+) -> EmpResult<Vec<StaffAttendanceRecordView>> {
+    let session = state.current_session()?;
+    let conn = state.open_db()?;
+    core_list_staff_attendance(&conn, &session.institution_id, &date_or_month_prefix)
+}
+
+#[tauri::command]
+pub fn staff_attendance_correct(
+    state: State<'_, AppState>,
+    staff_id: String,
+    attendance_date: String,
+    status: String,
+    check_in_at: Option<String>,
+    check_out_at: Option<String>,
+    reason: String,
+) -> EmpResult<StaffAttendanceRecordView> {
+    let session = state.current_session()?;
+    let conn = state.open_db()?;
+    core_staff_attendance_correct(
+        &conn,
+        &session,
+        &state.installation_id,
+        &staff_id,
+        &attendance_date,
+        &status,
+        check_in_at.as_deref(),
+        check_out_at.as_deref(),
+        &reason,
+    )
+}
+
+#[tauri::command]
+pub fn staff_attendance_close_day(
+    state: State<'_, AppState>,
+    attendance_date: String,
+    on_leave_staff_ids: Vec<String>,
+) -> EmpResult<usize> {
+    let session = state.current_session()?;
+    let mut conn = state.open_db()?;
+    core_staff_attendance_close_day(
+        &mut conn,
+        &session,
+        &state.installation_id,
+        &attendance_date,
+        &on_leave_staff_ids,
+    )
+}
+
+#[tauri::command]
+pub fn payroll_save_draft_run(
+    state: State<'_, AppState>,
+    period_month: String,
+    lines: Vec<PayrollLineInput>,
+) -> EmpResult<PayrollRunView> {
+    let session = state.current_session()?;
+    let mut conn = state.open_db()?;
+    require_permission(&conn, &session.user_id, "finance.write")?;
+    core_save_draft_payroll_run(
+        &mut conn,
+        &session,
+        &state.installation_id,
+        &period_month,
+        &lines,
+    )
+}
+
+#[tauri::command]
+pub fn payroll_list_runs(state: State<'_, AppState>) -> EmpResult<Vec<PayrollRunView>> {
+    let session = state.current_session()?;
+    let conn = state.open_db()?;
+    core_list_payroll_runs(&conn, &session.institution_id)
+}
+
+#[tauri::command]
+pub fn payroll_list_lines(
+    state: State<'_, AppState>,
+    run_id: String,
+) -> EmpResult<Vec<PayrollLineView>> {
+    let _session = state.current_session()?;
+    let conn = state.open_db()?;
+    core_list_payroll_lines(&conn, &run_id)
+}
+
+#[tauri::command]
+pub fn payroll_approve_run(
+    state: State<'_, AppState>,
+    run_id: String,
+) -> EmpResult<PayrollRunView> {
+    let session = state.current_session()?;
+    let conn = state.open_db()?;
+    require_permission(&conn, &session.user_id, "finance.write")?;
+    core_approve_payroll_run(&conn, &session, &state.installation_id, &run_id)
+}
+
+#[tauri::command]
+pub fn payroll_mark_paid(
+    state: State<'_, AppState>,
+    run_id: String,
+    payment_method: String,
+) -> EmpResult<PayrollRunView> {
+    let session = state.current_session()?;
+    let mut conn = state.open_db()?;
+    require_permission(&conn, &session.user_id, "finance.write")?;
+    core_mark_payroll_paid(&mut conn, &session, &state.installation_id, &run_id, &payment_method)
+}
+
+#[tauri::command]
+pub fn payroll_close_run(
+    state: State<'_, AppState>,
+    run_id: String,
+) -> EmpResult<PayrollRunView> {
+    let session = state.current_session()?;
+    let conn = state.open_db()?;
+    require_permission(&conn, &session.user_id, "finance.write")?;
+    core_close_payroll_run(&conn, &session, &state.installation_id, &run_id)
 }

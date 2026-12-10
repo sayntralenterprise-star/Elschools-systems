@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import {
   AlertTriangle,
   ArrowRight,
@@ -58,6 +58,9 @@ import {
   type SimpleAdmissionStage,
 } from '@/lib/admissionLetter'
 import type { EnrollmentRecord } from '@/lib/studentLifecycle'
+import { generateNextApplicantId } from '@/lib/studentLifecycle'
+import { exportDocument } from '@/lib/exportEngine'
+import { readResizedImageFile } from '@/lib/imageUpload'
 import { cn } from '@/lib/utils'
 import type { CapacityStatus } from '@/services/ipc'
 
@@ -115,10 +118,20 @@ export function AdmissionsModule({
   const [editingApplicantId, setEditingApplicantId] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [gender, setGender] = useState<'Male' | 'Female'>('Female')
+  const [dob, setDob] = useState('')
   const [applyingFor, setApplyingFor] = useState(school.classLevels[0] ?? 'Grade 10')
   const [guardianName, setGuardianName] = useState('')
   const [guardianPhone, setGuardianPhone] = useState('')
+  const [email, setEmail] = useState('')
   const [basicNote, setBasicNote] = useState('')
+  const [photoUrl, setPhotoUrl] = useState('')
+  const [docs, setDocs] = useState({
+    birthCertificate: false,
+    previousTranscript: false,
+    immunizationRecord: false,
+    passportPhoto: false,
+  })
+  const applicantPhotoRef = useRef<HTMLInputElement | null>(null)
 
   // Stage 2: Decision (Reject reason) & Official Admission Letter Modal
   const [rejectTarget, setRejectTarget] = useState<Applicant | null>(null)
@@ -147,24 +160,87 @@ export function AdmissionsModule({
 
   const openCreateBasic = () => {
     setEditingApplicantId(null)
+    setFormFeedback(null)
     setName('')
     setGender('Female')
+    setDob('')
     setApplyingFor(school.classLevels[0] ?? 'Grade 10')
     setGuardianName('')
     setGuardianPhone('')
+    setEmail('')
     setBasicNote('')
+    setPhotoUrl('')
+    setDocs({
+      birthCertificate: false,
+      previousTranscript: false,
+      immunizationRecord: false,
+      passportPhoto: false,
+    })
     setNewOpen(true)
   }
 
   const openEditApplicant = (app: Applicant) => {
     setEditingApplicantId(app.id)
+    setFormFeedback(null)
     setName(app.name)
     setGender(app.gender)
+    setDob(app.dateOfBirth || '')
     setApplyingFor(app.applyingFor)
     setGuardianName(app.guardianName)
     setGuardianPhone(app.guardianPhone)
+    setEmail(app.email || '')
     setBasicNote(app.notes ?? app.transferFrom ?? '')
+    setPhotoUrl('')
+    setDocs({ ...app.documents })
     setNewOpen(true)
+  }
+
+  const handleGenerateBlankForm = (format: 'pdf' | 'docx' = 'pdf') => {
+    const formSerial = `FORM-${new Date().getFullYear()}-${String(applicants.length + 1).padStart(4, '0')}`
+    exportDocument(
+      {
+        filenameBase: `application-form-${school.shortCode.toLowerCase()}-${formSerial}`,
+        title: `${school.schoolName} — Official Admission Application Form`,
+        subtitle: `Session: ${school.currentSession} · Form Serial: ${formSerial} · Verification: ${school.shortCode}-${formSerial}`,
+        sheetName: 'Application Form',
+        sections: [
+          {
+            heading: 'Section A: Applicant Biodata',
+            headers: ['Field', 'Applicant Entry'],
+            rows: [
+              ['Full Name (Surname First)', '______________________________________________'],
+              ['Gender', '[  ] Female    [  ] Male'],
+              ['Date of Birth (DD/MM/YYYY)', '____ / ____ / ________'],
+              [`Class / ${terms.cohortSingular} Applied For`, school.classLevels.join(' / ')],
+              ['Previous School Attended', '______________________________________________'],
+              ['Email Address (if any)', '______________________________________________'],
+            ],
+          },
+          {
+            heading: `Section B: ${terms.guardianLabel} Contact Details`,
+            headers: ['Field', 'Guardian Entry'],
+            rows: [
+              [`${terms.guardianLabel} Full Name`, '______________________________________________'],
+              ['Relationship to Applicant', '______________________________________________'],
+              ['Primary Phone Number', '______________________________________________'],
+              ['Residential Address', '______________________________________________'],
+            ],
+          },
+          {
+            heading: 'Section C: Required Documents Checklist (Office Use)',
+            headers: ['Document', 'Attached'],
+            rows: [
+              ['Birth Certificate / Notification Copy', '[  ] Yes   [  ] No'],
+              ['Previous School Report / Transcript', '[  ] Yes   [  ] No'],
+              ['Immunization / Medical Record', '[  ] Yes   [  ] No'],
+              ['2 Passport-Size Photographs', '[  ] Yes   [  ] No'],
+            ],
+          },
+        ],
+      },
+      format
+    )
+    onNotice(`Generated blank Admission Application Form (${formSerial}) as ${format.toUpperCase()}.`)
   }
 
   const handleSaveBasic = (e: FormEvent) => {
@@ -187,33 +263,32 @@ export function AdmissionsModule({
         ...prev,
         name: name.trim(),
         gender,
+        dateOfBirth: dob || prev.dateOfBirth,
         applyingFor,
         guardianName: guardianName.trim(),
         guardianPhone: guardianPhone.trim() || prev.guardianPhone,
+        email: email.trim(),
         notes: basicNote.trim() || undefined,
+        transferFrom: basicNote.trim() || prev.transferFrom,
+        documents: { ...docs },
       }))
       onNotice(`Application ${editingApplicantId} (${name.trim()}) updated and saved successfully.`)
     } else {
-      const nextId = `APP-${101 + applicants.length}`
+      const nextId = generateNextApplicantId(applicants.map((a) => a.id))
       onAddApplicant({
         id: nextId,
         name: name.trim(),
         gender,
-        dateOfBirth: '2010-01-01',
+        dateOfBirth: dob,
         applyingFor,
         guardianName: guardianName.trim(),
         guardianPhone: guardianPhone.trim() || '+256 700 000000',
-        email: '',
+        email: email.trim(),
         appliedDate: todayIso,
         status: 'Pending',
         notes: basicNote.trim() || undefined,
         transferFrom: basicNote.trim() || undefined,
-        documents: {
-          birthCertificate: false,
-          previousTranscript: false,
-          immunizationRecord: false,
-          passportPhoto: false,
-        },
+        documents: { ...docs, passportPhoto: docs.passportPhoto || Boolean(photoUrl) },
       })
       onNotice(`Application ${nextId} for ${name.trim()} submitted successfully and queued for Admissions review.`)
     }
@@ -293,6 +368,16 @@ export function AdmissionsModule({
                 Configure ID &amp; Policy
               </Button>
             )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => handleGenerateBlankForm('pdf')}
+              className="h-9 rounded-[var(--radius-md)]"
+            >
+              <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+              Blank Application Form (PDF)
+            </Button>
             {onOpenRegistration && (
               <Button
                 type="button"
@@ -684,23 +769,70 @@ export function AdmissionsModule({
         </DataTableShell>
       </SurfaceCard>
 
-      {/* Step 1: Minimal Basic Application Slide-Over Workspace */}
+      {/* Step 1: Full Application Slide-Over Workspace */}
       <SlideOver open={newOpen} onOpenChange={setNewOpen}>
-        <SlideOverContent size="md">
+        <SlideOverContent size="lg">
           <SlideOverHeader>
             <SlideOverTitle>
-              {editingApplicantId ? 'Edit Application' : 'New Basic Application'}
+              {editingApplicantId ? 'Edit Application' : 'New Admission Application'}
             </SlideOverTitle>
             <SlideOverDescription>
               {editingApplicantId
                 ? `Update candidate details for ${editingApplicantId}.`
-                : `Collect brief candidate details for admission decision at ${school.schoolName}.`}
+                : `Collect complete candidate biodata, guardian contacts, and documents at ${school.schoolName}.`}
             </SlideOverDescription>
           </SlideOverHeader>
-          <form noValidate onSubmit={handleSaveBasic} className="space-y-3">
+          <form noValidate onSubmit={handleSaveBasic} className="space-y-3 text-xs">
             <FormFeedbackBanner feedback={formFeedback} />
+
+            <div className="flex flex-wrap items-center gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] p-3">
+              {photoUrl ? (
+                <img
+                  src={photoUrl}
+                  alt="Applicant portrait"
+                  className="h-12 w-12 rounded-[var(--radius-md)] border border-[var(--color-border)] object-cover"
+                />
+              ) : (
+                <div className="flex h-12 w-12 items-center justify-center rounded-[var(--radius-md)] border border-dashed border-[var(--color-border)] text-[10px] text-[var(--color-muted)]">
+                  Photo
+                </div>
+              )}
+              <input
+                ref={applicantPhotoRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  e.target.value = ''
+                  if (!file) return
+                  void readResizedImageFile(file, { maxBytes: 4 * 1024 * 1024, maxDimension: 512 })
+                    .then((url) => {
+                      setPhotoUrl(url)
+                      setDocs((d) => ({ ...d, passportPhoto: true }))
+                    })
+                    .catch((err) =>
+                      setFormFeedback({
+                        type: 'error',
+                        title: 'Could not import applicant photo:',
+                        details: [err instanceof Error ? err.message : 'Please try another image.'],
+                      })
+                    )
+                }}
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 px-2.5 text-[11px]"
+                onClick={() => applicantPhotoRef.current?.click()}
+              >
+                Import Applicant Photo
+              </Button>
+            </div>
+
             <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--color-body)]">
+              <label className="mb-1 block font-medium text-[var(--color-body)]">
                 Applicant Full Name *
               </label>
               <input
@@ -712,28 +844,37 @@ export function AdmissionsModule({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--color-body)]">
-                  Gender
-                </label>
+                <label className="mb-1 block font-medium text-[var(--color-body)]">Gender</label>
                 <select
                   value={gender}
                   onChange={(e) => setGender(e.target.value as 'Male' | 'Female')}
-                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-xs"
                 >
                   <option value="Female">Female</option>
                   <option value="Male">Male</option>
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--color-body)]">
+                <label className="mb-1 block font-medium text-[var(--color-body)]">
+                  Date of Birth
+                </label>
+                <input
+                  type="date"
+                  value={dob}
+                  onChange={(e) => setDob(e.target.value)}
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-[var(--color-body)]">
                   Applying For ({terms.cohortSingular})
                 </label>
                 <select
                   value={applyingFor}
                   onChange={(e) => setApplyingFor(e.target.value)}
-                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-xs"
                 >
                   {school.classLevels.map((lvl) => (
                     <option key={lvl} value={lvl}>
@@ -744,9 +885,9 @@ export function AdmissionsModule({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--color-body)]">
+                <label className="mb-1 block font-medium text-[var(--color-body)]">
                   {terms.guardianLabel} Name *
                 </label>
                 <input
@@ -758,7 +899,7 @@ export function AdmissionsModule({
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--color-body)]">
+                <label className="mb-1 block font-medium text-[var(--color-body)]">
                   Contact Phone *
                 </label>
                 <input
@@ -769,18 +910,51 @@ export function AdmissionsModule({
                   className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
                 />
               </div>
+              <div>
+                <label className="mb-1 block font-medium text-[var(--color-body)]">Email</label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="guardian@example.com"
+                  className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
+                />
+              </div>
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--color-body)]">
-                Previous School / Brief Note (Optional)
+              <label className="mb-1 block font-medium text-[var(--color-body)]">
+                Previous School / Notes
               </label>
               <input
                 value={basicNote}
                 onChange={(e) => setBasicNote(e.target.value)}
-                placeholder="Optional note for admissions review"
+                placeholder="Previous school name and admission notes"
                 className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--color-border)] px-3 text-xs"
               />
+            </div>
+
+            <div className="space-y-2 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] p-3">
+              <p className="font-semibold text-[var(--color-ink)]">Submitted Documents Checklist</p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {(
+                  [
+                    ['birthCertificate', 'Birth Certificate'],
+                    ['previousTranscript', 'Previous Transcript / Report'],
+                    ['immunizationRecord', 'Medical / Immunization Record'],
+                    ['passportPhoto', 'Passport Photo'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <label key={key} className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={docs[key]}
+                      onChange={(e) => setDocs((prev) => ({ ...prev, [key]: e.target.checked }))}
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
             </div>
 
             <div className="flex justify-end gap-2 pt-2">

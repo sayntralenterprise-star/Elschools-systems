@@ -17,6 +17,7 @@ pub mod grading;
 pub mod institution;
 pub mod licensing;
 pub mod paths;
+pub mod payroll;
 pub mod people;
 pub mod rbac;
 pub mod state;

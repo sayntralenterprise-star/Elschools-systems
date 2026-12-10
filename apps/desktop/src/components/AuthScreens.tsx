@@ -11,6 +11,19 @@ interface LoginScreenProps {
   onSignedIn: (session: AuthSession) => void
 }
 
+function extractErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message) return err.message
+  if (typeof err === 'string' && err.trim()) return err
+  if (typeof err === 'object' && err !== null) {
+    const obj = err as { message?: unknown; user_action?: unknown }
+    const msg = typeof obj.message === 'string' ? obj.message : ''
+    const action = typeof obj.user_action === 'string' ? obj.user_action : ''
+    if (msg && action && action !== msg) return `${msg} ${action}`
+    if (msg) return msg
+  }
+  return fallback
+}
+
 export function LoginScreen({ status, onSignedIn }: LoginScreenProps) {
   const { school } = useSchoolConfig()
   const [username, setUsername] = useState(isTauriRuntime() ? '' : 'director')
@@ -26,7 +39,7 @@ export function LoginScreen({ status, onSignedIn }: LoginScreenProps) {
       const sess = await empBridge.login(username, password)
       onSignedIn(sess)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sign-in failed.')
+      setError(extractErrorMessage(err, 'Sign-in failed.'))
     } finally {
       setBusy(false)
     }
@@ -43,10 +56,10 @@ export function LoginScreen({ status, onSignedIn }: LoginScreenProps) {
             className="h-11 w-11"
           />
           <h1 className="mt-3 text-lg font-bold tracking-tight text-[var(--color-ink)]">
-            {status?.institution?.name ?? school.schoolName}
+            {status?.institution?.name ?? 'EduManage Pro'}
           </h1>
           <p className="mt-1 text-xs text-[var(--color-muted)]">
-            Offline Authentication (Argon2id) · {school.editionScope.replace('_', ' ')}
+            Sign in to your school workspace · {(status?.bundled_edition ?? school.editionScope).replace('_', ' ')}
           </p>
         </div>
 
@@ -111,7 +124,7 @@ export function SetupWizardView({ status, onComplete }: SetupWizardProps) {
     term_start: '2026-02-02',
     term_end: '2026-05-01',
     admin_full_name: '',
-    admin_username: 'director',
+    admin_username: '',
     admin_password: '',
   })
   const [busy, setBusy] = useState(false)
@@ -125,7 +138,7 @@ export function SetupWizardView({ status, onComplete }: SetupWizardProps) {
       const [inst, sess] = await empBridge.completeSetup(form)
       onComplete(inst, sess)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Setup failed.')
+      setError(extractErrorMessage(err, 'Setup failed.'))
     } finally {
       setBusy(false)
     }
@@ -137,7 +150,7 @@ export function SetupWizardView({ status, onComplete }: SetupWizardProps) {
         <div className="flex items-center justify-between border-b border-[var(--color-border-subtle)] px-6 py-5">
           <div>
             <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--color-accent)]">
-              <ShieldCheck className="h-4 w-4" /> First-Time Institution Setup (FR-001)
+              <ShieldCheck className="h-4 w-4" /> First-Time Institution Setup
             </p>
             <h1 className="mt-1 text-xl font-bold text-[var(--color-ink)]">Configure Local School Engine</h1>
           </div>
@@ -185,17 +198,31 @@ export function SetupWizardView({ status, onComplete }: SetupWizardProps) {
               <input
                 type="text"
                 required
+                placeholder="e.g. Sarah Namukasa"
                 value={form.admin_full_name}
                 onChange={(e) => setForm({ ...form, admin_full_name: e.target.value })}
                 className="h-9 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] px-3"
               />
             </div>
             <div>
+              <label className="mb-1 block font-semibold">Admin Username (min 3 chars) *</label>
+              <input
+                type="text"
+                required
+                minLength={3}
+                placeholder="e.g. director"
+                value={form.admin_username}
+                onChange={(e) => setForm({ ...form, admin_username: e.target.value })}
+                className="h-9 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] px-3"
+              />
+            </div>
+            <div className="sm:col-span-2">
               <label className="mb-1 block font-semibold">Admin Password (min 8 chars) *</label>
               <input
                 type="password"
                 required
                 minLength={8}
+                placeholder="Enter a strong password (at least 8 characters)"
                 value={form.admin_password}
                 onChange={(e) => setForm({ ...form, admin_password: e.target.value })}
                 className="h-9 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] px-3"

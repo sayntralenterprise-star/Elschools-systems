@@ -35,6 +35,7 @@ import {
   UserPlus,
 } from 'lucide-react'
 import { StudentAvatar } from '@/components/Avatars'
+import { readResizedImageFile } from '@/lib/imageUpload'
 import {
   InstitutionalIdCardDrawer,
   type IdCardPersonData,
@@ -165,6 +166,7 @@ interface StudentsModuleProps {
   onAddBehaviourNote: (item: StudentBehaviourItem) => void
   onPromoteStudent: (studentId: string, nextClass: string, nextStream?: string) => void
   onBulkUpdateStudents: (staged: StagedStudentChangesMap) => number
+  onUpdateStudentProfile?: (id: string, updates: Partial<ManagedStudent>) => void
   onDeleteStudent?: (id: string) => void
   onOpenPolicySettings?: () => void
   onOpenAttendance: () => void
@@ -225,6 +227,7 @@ export function StudentsModule({
   onAddBehaviourNote,
   onPromoteStudent,
   onBulkUpdateStudents,
+  onUpdateStudentProfile,
   onDeleteStudent,
   onOpenPolicySettings,
   onOpenAttendance,
@@ -303,6 +306,28 @@ export function StudentsModule({
   const [regDate, setRegDate] = useState(todayIso)
   const [regUseCustomId, setRegUseCustomId] = useState(false)
   const [regCustomId, setRegCustomId] = useState('')
+  const regPhotoInputRef = useRef<HTMLInputElement | null>(null)
+
+  // Edit Student Profile Slide-Over State
+  const [editProfileOpen, setEditProfileOpen] = useState(false)
+  const [editFeedback, setEditFeedback] = useState<FormFeedbackState | null>(null)
+  const [editName, setEditName] = useState('')
+  const [editPhotoUrl, setEditPhotoUrl] = useState('')
+  const [editGender, setEditGender] = useState<'Male' | 'Female'>('Female')
+  const [editDob, setEditDob] = useState('')
+  const [editClassLevel, setEditClassLevel] = useState('')
+  const [editStream, setEditStream] = useState('')
+  const [editDept, setEditDept] = useState('')
+  const [editGuardianName, setEditGuardianName] = useState('')
+  const [editGuardianRelation, setEditGuardianRelation] = useState('Parent')
+  const [editGuardianPhone, setEditGuardianPhone] = useState('')
+  const [editEmail, setEditEmail] = useState('')
+  const [editAddress, setEditAddress] = useState('')
+  const [editBloodGroup, setEditBloodGroup] = useState('O+')
+  const [editAllergies, setEditAllergies] = useState('None')
+  const [editEmergencyName, setEditEmergencyName] = useState('')
+  const [editEmergencyPhone, setEditEmergencyPhone] = useState('')
+  const editPhotoInputRef = useRef<HTMLInputElement | null>(null)
   const [regCustomFields, setRegCustomFields] = useState<Record<string, string>>({})
   const [regEnrollNow, setRegEnrollNow] = useState(
     school.enrollmentPolicy.mode === 'auto_on_registration'
@@ -366,6 +391,65 @@ export function StudentsModule({
     onSelectStudentId?.(id)
     setRecordTab(tab)
     setViewMode('record')
+  }
+
+  const openEditProfileModal = (stu?: ManagedStudent) => {
+    const target = stu ?? selected
+    if (!target) return
+    setEditFeedback(null)
+    setEditName(target.name)
+    setEditPhotoUrl(target.photoUrl ?? '')
+    setEditGender(target.gender === 'Male' ? 'Male' : 'Female')
+    setEditDob(target.dateOfBirth)
+    setEditClassLevel(target.classLevel)
+    setEditStream(target.stream)
+    setEditDept(target.department)
+    setEditGuardianName(target.guardianName)
+    setEditGuardianRelation(target.guardianRelation)
+    setEditGuardianPhone(target.guardianPhone)
+    setEditEmail(target.email)
+    setEditAddress(target.address)
+    setEditBloodGroup(target.bloodGroup || 'O+')
+    setEditAllergies(target.allergies || 'None')
+    setEditEmergencyName(target.emergencyContactName)
+    setEditEmergencyPhone(target.emergencyContactPhone)
+    setEditProfileOpen(true)
+  }
+
+  const handleSaveProfileEdit = (e: FormEvent) => {
+    e.preventDefault()
+    if (!selected) return
+    const missing: string[] = []
+    if (!editName.trim()) missing.push(`${terms.learnerSingular} full name is required.`)
+    if (!editGuardianName.trim()) missing.push(`${terms.guardianLabel} name is required.`)
+    if (missing.length > 0) {
+      setEditFeedback({
+        type: 'error',
+        title: 'Please fix the highlighted fields before saving:',
+        details: missing,
+      })
+      return
+    }
+    onUpdateStudentProfile?.(selected.id, {
+      name: editName.trim(),
+      photoUrl: editPhotoUrl || undefined,
+      gender: editGender,
+      dateOfBirth: editDob,
+      classLevel: editClassLevel,
+      stream: editStream,
+      department: editDept.trim() || defaultDept,
+      guardianName: editGuardianName.trim(),
+      guardianRelation: editGuardianRelation.trim() || 'Parent',
+      guardianPhone: editGuardianPhone.trim(),
+      email: editEmail.trim(),
+      address: editAddress.trim(),
+      bloodGroup: editBloodGroup,
+      allergies: editAllergies.trim() || 'None',
+      emergencyContactName: editEmergencyName.trim() || editGuardianName.trim(),
+      emergencyContactPhone: editEmergencyPhone.trim() || editGuardianPhone.trim(),
+    })
+    setEditProfileOpen(false)
+    onNotice(`Updated profile for ${editName.trim()} (${selected.studentNumber}).`)
   }
 
   const getPeriodEnrollmentForStudent = (studentId: string, period: string) =>
@@ -707,7 +791,7 @@ export function StudentsModule({
   return (
     <div className="space-y-4">
       {/* VIEW 1: ERP FILTERABLE LIST VIEW */}
-      {!registerOpen && viewMode === 'list' && (
+      {!registerOpen && (viewMode === 'list' || !selected) && (
         <>
           <ModuleHeader
             title={terms.learnerPlural}
@@ -1754,6 +1838,16 @@ export function StudentsModule({
                   size="sm"
                   variant="outline"
                   className="h-9"
+                  onClick={() => openEditProfileModal(selected)}
+                >
+                  <Pencil className="h-3.5 w-3.5 text-[var(--color-accent)]" aria-hidden="true" />
+                  Edit Profile
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-9"
                   onClick={() => openPromoteModal()}
                 >
                   <ArrowUpRight className="h-3.5 w-3.5 text-[var(--color-accent)]" aria-hidden="true" />
@@ -2368,33 +2462,35 @@ export function StudentsModule({
                   Import a passport photo (PNG, JPG, or WebP, max 2 MB) for ID cards and report cards.
                 </p>
                 <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]">
-                    Import Photo
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="sr-only"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0]
-                        if (!file) return
-                        if (file.size > 2 * 1024 * 1024) {
+                  <input
+                    ref={regPhotoInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0]
+                      e.target.value = ''
+                      if (!file) return
+                      void readResizedImageFile(file, { maxBytes: 4 * 1024 * 1024, maxDimension: 512 })
+                        .then((dataUrl) => setRegPhotoUrl(dataUrl))
+                        .catch((err) =>
                           setRegFeedback({
                             type: 'error',
-                            title: 'Profile picture is too large:',
-                            details: ['Please choose an image smaller than 2 MB.'],
+                            title: 'Could not import profile picture:',
+                            details: [err instanceof Error ? err.message : 'Please try another image file.'],
                           })
-                          return
-                        }
-                        const reader = new FileReader()
-                        reader.onload = () => {
-                          if (typeof reader.result === 'string') {
-                            setRegPhotoUrl(reader.result)
-                          }
-                        }
-                        reader.readAsDataURL(file)
-                      }}
-                    />
-                  </label>
+                        )
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2.5 text-[11px]"
+                    onClick={() => regPhotoInputRef.current?.click()}
+                  >
+                    Import Photo
+                  </Button>
                   {regPhotoUrl && (
                     <Button
                       type="button"
@@ -3439,6 +3535,237 @@ export function StudentsModule({
         person={idCardPerson}
         onNotice={onNotice}
       />
+
+      {/* Slide-Over: Edit Student Profile */}
+      <SlideOver open={editProfileOpen && Boolean(selected)} onOpenChange={setEditProfileOpen}>
+        <SlideOverContent size="lg">
+          <SlideOverHeader>
+            <SlideOverTitle>
+              Edit {terms.learnerSingular} Profile — {selected?.name}
+            </SlideOverTitle>
+            <SlideOverDescription>
+              Update biodata, photo, {terms.cohortSingular.toLowerCase()} placement, and {terms.guardianLabel.toLowerCase()} contacts.
+            </SlideOverDescription>
+          </SlideOverHeader>
+          <form noValidate onSubmit={handleSaveProfileEdit} className="space-y-3 text-xs">
+            <FormFeedbackBanner feedback={editFeedback} />
+
+            <div className="flex flex-wrap items-center gap-3 rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] p-3">
+              <StudentAvatar
+                className="h-14 w-14 shrink-0 border border-[var(--color-border)]"
+                photoUrl={editPhotoUrl}
+                name={editName}
+              />
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="font-semibold text-[var(--color-ink)]">Profile Picture</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={editPhotoInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0]
+                      e.target.value = ''
+                      if (!file) return
+                      void readResizedImageFile(file, { maxBytes: 4 * 1024 * 1024, maxDimension: 512 })
+                        .then((dataUrl) => setEditPhotoUrl(dataUrl))
+                        .catch((err) =>
+                          setEditFeedback({
+                            type: 'error',
+                            title: 'Could not import photo:',
+                            details: [err instanceof Error ? err.message : 'Please try another image file.'],
+                          })
+                        )
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2.5 text-[11px]"
+                    onClick={() => editPhotoInputRef.current?.click()}
+                  >
+                    Import Photo
+                  </Button>
+                  {editPhotoUrl && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-[11px]"
+                      onClick={() => setEditPhotoUrl('')}
+                    >
+                      Remove Photo
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="mb-1 block font-medium text-[var(--color-body)]">Full Name *</label>
+                <input
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="h-8 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] px-2.5 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-[var(--color-body)]">Gender</label>
+                <select
+                  value={editGender}
+                  onChange={(e) => setEditGender(e.target.value as 'Male' | 'Female')}
+                  className="h-8 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-xs"
+                >
+                  <option value="Female">Female</option>
+                  <option value="Male">Male</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-[var(--color-body)]">Date of Birth</label>
+                <input
+                  type="date"
+                  value={editDob}
+                  onChange={(e) => setEditDob(e.target.value)}
+                  className="h-8 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] px-2.5 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-[var(--color-body)]">{terms.cohortSingular}</label>
+                <select
+                  value={editClassLevel}
+                  onChange={(e) => setEditClassLevel(e.target.value)}
+                  className="h-8 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-xs"
+                >
+                  {school.classLevels.map((lvl) => (
+                    <option key={lvl} value={lvl}>
+                      {lvl}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-[var(--color-body)]">Stream / Cohort</label>
+                <select
+                  value={editStream}
+                  onChange={(e) => setEditStream(e.target.value)}
+                  className="h-8 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-xs"
+                >
+                  {taxonomy.streams.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-[var(--color-body)]">{terms.departmentLabel}</label>
+                <select
+                  value={editDept}
+                  onChange={(e) => setEditDept(e.target.value)}
+                  className="h-8 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-xs"
+                >
+                  {taxonomy.departments.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-[var(--color-body)]">Blood Group</label>
+                <select
+                  value={editBloodGroup}
+                  onChange={(e) => setEditBloodGroup(e.target.value)}
+                  className="h-8 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-xs"
+                >
+                  {['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'].map((bg) => (
+                    <option key={bg} value={bg}>
+                      {bg}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-[var(--color-body)]">{terms.guardianLabel} Name *</label>
+                <input
+                  value={editGuardianName}
+                  onChange={(e) => setEditGuardianName(e.target.value)}
+                  className="h-8 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] px-2.5 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-[var(--color-body)]">Relation</label>
+                <input
+                  value={editGuardianRelation}
+                  onChange={(e) => setEditGuardianRelation(e.target.value)}
+                  className="h-8 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] px-2.5 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-[var(--color-body)]">{terms.guardianLabel} Phone</label>
+                <input
+                  value={editGuardianPhone}
+                  onChange={(e) => setEditGuardianPhone(e.target.value)}
+                  className="h-8 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] px-2.5 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-[var(--color-body)]">Email</label>
+                <input
+                  type="email"
+                  value={editEmail}
+                  onChange={(e) => setEditEmail(e.target.value)}
+                  className="h-8 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] px-2.5 text-xs"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="mb-1 block font-medium text-[var(--color-body)]">Residential Address</label>
+                <input
+                  value={editAddress}
+                  onChange={(e) => setEditAddress(e.target.value)}
+                  className="h-8 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] px-2.5 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-[var(--color-body)]">Allergies / Medical Notes</label>
+                <input
+                  value={editAllergies}
+                  onChange={(e) => setEditAllergies(e.target.value)}
+                  className="h-8 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] px-2.5 text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-[var(--color-body)]">Emergency Contact Name</label>
+                <input
+                  value={editEmergencyName}
+                  onChange={(e) => setEditEmergencyName(e.target.value)}
+                  className="h-8 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] px-2.5 text-xs"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="mb-1 block font-medium text-[var(--color-body)]">Emergency Contact Phone</label>
+                <input
+                  value={editEmergencyPhone}
+                  onChange={(e) => setEditEmergencyPhone(e.target.value)}
+                  className="h-8 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] px-2.5 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-[var(--color-border)] pt-3">
+              <Button type="button" size="sm" variant="outline" onClick={() => setEditProfileOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" size="sm" variant="primary">
+                Save Profile Changes
+              </Button>
+            </div>
+          </form>
+        </SlideOverContent>
+      </SlideOver>
     </div>
   )
 }

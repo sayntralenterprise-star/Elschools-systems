@@ -21,7 +21,9 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { KpiCard, KpiCardGrid } from '@/components/ui/kpi-card'
 import { TableRowActions, type RowActionItem } from '@/components/ui/row-actions'
 import { ModuleHeader, SurfaceCard } from '@/components/ui/surface-card'
+import { TermControlCenter } from '@/components/modules/TermControlCenter'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import type { SidebarItemId } from '@/data/mockAttendance'
 import { useSchoolConfig } from '@/context/SchoolConfigContext'
 import {
   ACADEMIC_CALENDAR_EVENTS,
@@ -39,6 +41,7 @@ interface AcademicsModuleProps {
   onAddCourse: (course: SubjectCourse) => void
   onUpdateCourse?: (code: string, updater: (prev: SubjectCourse) => SubjectCourse) => void
   onDeleteCourse?: (code: string) => void
+  onNavigate?: (navId: SidebarItemId) => void
   onNavigateHome?: () => void
   onNotice: (message: string) => void
 }
@@ -49,6 +52,7 @@ export function AcademicsModule({
   onAddCourse,
   onUpdateCourse,
   onDeleteCourse,
+  onNavigate,
   onNavigateHome,
   onNotice,
 }: AcademicsModuleProps) {
@@ -295,12 +299,22 @@ export function AcademicsModule({
         />
       </KpiCardGrid>
 
-      <Tabs defaultValue="classes">
+      <Tabs defaultValue="lifecycle">
         <TabsList className="border-b-0 pb-0" aria-label="Academics sections">
+          <TabsTrigger value="lifecycle">Term Lifecycle (Begin / Mid / End)</TabsTrigger>
           <TabsTrigger value="classes">{terms.cohortPlural}</TabsTrigger>
           <TabsTrigger value="subjects">{terms.unitPlural} &amp; Curriculum</TabsTrigger>
           <TabsTrigger value="calendar">Academic Calendar</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="lifecycle" className="mt-4">
+          <TermControlCenter
+            students={students}
+            courses={courses}
+            onNavigate={onNavigate}
+            onNotice={onNotice}
+          />
+        </TabsContent>
 
         <TabsContent value="classes" className="mt-4">
           <SurfaceCard as="section">

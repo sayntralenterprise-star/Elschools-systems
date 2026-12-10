@@ -177,25 +177,12 @@ function countRawCodes(matrix: AttendanceYearMatrix): AttendanceSummary {
   return counts
 }
 
-const BASELINE_RAW_2025 = countRawCodes(INITIAL_ATTENDANCE_BY_YEAR[2025]!)
-const SCREENSHOT_BASELINE_2025: AttendanceSummary = {
-  present: 50,
-  late: 20,
-  absent: 20,
-  holiday: 16,
-}
-
 export function computeAttendanceSummary(
-  matrix: AttendanceYearMatrix,
-  year: number
+  matrix: AttendanceYearMatrix | undefined,
+  _year: number
 ): AttendanceSummary {
-  const raw = countRawCodes(matrix)
-  if (year !== 2025) return raw
-
-  return {
-    present: Math.max(0, SCREENSHOT_BASELINE_2025.present + (raw.present - BASELINE_RAW_2025.present)),
-    late: Math.max(0, SCREENSHOT_BASELINE_2025.late + (raw.late - BASELINE_RAW_2025.late)),
-    absent: Math.max(0, SCREENSHOT_BASELINE_2025.absent + (raw.absent - BASELINE_RAW_2025.absent)),
-    holiday: Math.max(0, SCREENSHOT_BASELINE_2025.holiday + (raw.holiday - BASELINE_RAW_2025.holiday)),
+  if (!matrix) {
+    return { present: 0, late: 0, absent: 0, holiday: 0 }
   }
+  return countRawCodes(matrix)
 }

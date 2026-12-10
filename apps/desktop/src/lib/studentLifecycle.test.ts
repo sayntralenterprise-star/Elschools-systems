@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   evaluateEnrollmentEligibility,
+  generateNextApplicantId,
   generateStaffId,
   generateStudentId,
   getDefaultPoliciesForInstitution,
@@ -196,5 +197,11 @@ describe('studentLifecycle — Enrollment Cadence & Eligibility', () => {
     const existing = ['LM-TCH-2026-001', 'LM-NTS-2026-001']
     expect(generateStaffId('teaching', 'LM', existing, 2026)).toBe('LM-TCH-2026-002')
     expect(generateStaffId('non_teaching', 'LM', existing, 2026)).toBe('LM-NTS-2026-002')
+  })
+
+  it('generates non-repeating sequential applicant IDs even after deletions', () => {
+    const next = generateNextApplicantId(['APP-2026-0001', 'APP-2026-0003'], 2026)
+    expect(next).toBe('APP-2026-0004')
+    expect(generateNextApplicantId([], 2026)).toBe('APP-2026-0001')
   })
 })

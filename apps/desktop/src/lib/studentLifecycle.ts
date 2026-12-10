@@ -683,3 +683,25 @@ export function generateStaffId(
     seq += 1
   }
 }
+
+export function generateNextApplicantId(
+  existingIds: string[],
+  year = new Date().getFullYear()
+): string {
+  const prefix = `APP-${year}-`
+  let maxSeq = 0
+  for (const raw of existingIds) {
+    const id = raw.trim().toUpperCase()
+    if (id.startsWith(prefix)) {
+      const n = Number(id.slice(prefix.length))
+      if (Number.isFinite(n) && n > maxSeq) maxSeq = n
+    } else {
+      const m = /^APP-(\d+)$/.exec(id)
+      if (m) {
+        const n = Number(m[1])
+        if (Number.isFinite(n) && n > maxSeq) maxSeq = n
+      }
+    }
+  }
+  return `${prefix}${String(maxSeq + 1).padStart(4, '0')}`
+}

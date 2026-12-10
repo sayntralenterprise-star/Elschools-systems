@@ -41,6 +41,9 @@ import {
   type InstitutionView,
   type InvoiceView,
   type OfflineActivationRequestFile,
+  type PayrollLineInput,
+  type PayrollLineView,
+  type PayrollRunView,
   type PermissionView,
   type PreparedAiPreview,
   type ReceiptView,
@@ -49,6 +52,7 @@ import {
   type ReportCardView,
   type RoleView,
   type SetupWizardInput,
+  type StaffAttendanceRecordView,
   type StaffView,
   type StudentView,
   type SubjectView,
@@ -1954,10 +1958,40 @@ export const empBridge = {
     marks: Array<{ student_id: string; status: string; absence_reason: string | null }>
   }): Promise<number> {
     if (isTauriRuntime()) return empApi.markAttendanceBatch(input)
+    const sessionCode = input.session_code ?? 'morning'
+    try {
+      const key = 'emp.browserAttendance.v1'
+      const raw = typeof window !== 'undefined' ? localStorage.getItem(key) : null
+      const existing: AttendanceRecordView[] = raw ? (JSON.parse(raw) as AttendanceRecordView[]) : []
+      const incomingIds = new Set(input.marks.map((m) => m.student_id))
+      const filtered = existing.filter(
+        (r) =>
+          !(
+            r.attendance_date === input.attendance_date &&
+            r.session_code === sessionCode &&
+            incomingIds.has(r.student_id)
+          )
+      )
+      const nextRows: AttendanceRecordView[] = input.marks.map((m) => ({
+        id: `att-${input.attendance_date}-${sessionCode}-${m.student_id}`,
+        student_id: m.student_id,
+        student_name: '',
+        admission_no: '',
+        attendance_date: input.attendance_date,
+        session_code: sessionCode,
+        status: m.status,
+        absence_reason: m.absence_reason,
+      }))
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(key, JSON.stringify([...nextRows, ...filtered]))
+      }
+    } catch {
+      // ignore storage errors
+    }
     return mutateBrowserState((s) => ({
       next: appendBrowserAudit(s, 'attendance_batch', 'attendance', input.attendance_date, {
         count: input.marks.length,
-        session_code: input.session_code,
+        session_code: sessionCode,
       }),
       result: input.marks.length,
     }))
@@ -1965,12 +1999,284 @@ export const empBridge = {
 
   async listAttendanceByDate(attendanceDate: string): Promise<AttendanceRecordView[]> {
     if (isTauriRuntime()) return empApi.listAttendanceByDate(attendanceDate)
-    return []
+    try {
+      const raw = typeof window !== 'undefined' ? localStorage.getItem('emp.browserAttendance.v1') : null
+      const all: AttendanceRecordView[] = raw ? (JSON.parse(raw) as AttendanceRecordView[]) : []
+      return all.filter((r) => r.attendance_date === attendanceDate)
+    } catch {
+      return []
+    }
   },
 
   async getAttendanceSummary(attendanceDate: string): Promise<AttendanceSummary> {
     if (isTauriRuntime()) return empApi.getAttendanceSummary(attendanceDate)
-    return { total: 0, present: 0, absent: 0, late: 0, excused: 0 }
+    const rows = await this.listAttendanceByDate(attendanceDate)
+    return {
+      total: rows.length,
+      present: rows.filter((r) => r.status === 'present').length,
+      absent: rows.filter((r) => r.status === 'absent').length,
+      late: rows.filter((r) => r.status === 'late').length,
+      excused: rows.filter((r) => r.status === 'excused').length,
+    }
+  },
+
+  async listStaffAttendance(dateOrMonthPrefix: string): Promise<StaffAttendanceRecordView[]> {
+    if (isTauriRuntime()) return empApi.staffAttendanceList(dateOrMonthPrefix)
+    try {
+      const raw = typeof window !== 'undefined' ? localStorage.getItem('emp.browserStaffAttendance.v1') : null
+      const all: StaffAttendanceRecordView[] = raw ? (JSON.parse(raw) as StaffAttendanceRecordView[]) : []
+      return all.filter((r) => r.attendance_date.startsWith(dateOrMonthPrefix))
+    } catch {
+      return []
+    }
+  },
+
+  async staffCheckIn(input: {
+    staff_id: string
+    staff_name?: string
+    staff_no?: string
+    attendance_date: string
+    check_in_at: string
+    status: 'present' | 'late'
+    notes: string | null
+  }): Promise<StaffAttendanceRecordView> {
+    if (isTauriRuntime()) {
+      return empApi.staffAttendanceCheckIn({
+        staff_id: input.staff_id,
+        attendance_date: input.attendance_date,
+        check_in_at: input.check_in_at,
+        status: input.status,
+        notes: input.notes,
+      })
+    }
+    const rec: StaffAttendanceRecordView = {
+      id: `stf-att-${input.attendance_date}-${input.staff_id}`,
+      staff_id: input.staff_id,
+      staff_name: input.staff_name ?? 'Staff',
+      staff_no: input.staff_no ?? 'STF',
+      attendance_date: input.attendance_date,
+      status: input.status,
+      check_in_at: input.check_in_at,
+      check_out_at: null,
+      notes: input.notes,
+    }
+    try {
+      const key = 'emp.browserStaffAttendance.v1'
+      const raw = typeof window !== 'undefined' ? localStorage.getItem(key) : null
+      const existing: StaffAttendanceRecordView[] = raw ? (JSON.parse(raw) as StaffAttendanceRecordView[]) : []
+      const filtered = existing.filter(
+        (r) => !(r.staff_id === input.staff_id && r.attendance_date === input.attendance_date)
+      )
+      if (typeof window !== 'undefined') localStorage.setItem(key, JSON.stringify([rec, ...filtered]))
+    } catch {
+      // ignore
+    }
+    return rec
+  },
+
+  async staffCheckOut(input: {
+    staff_id: string
+    attendance_date: string
+    check_out_at: string
+    notes: string | null
+  }): Promise<StaffAttendanceRecordView> {
+    if (isTauriRuntime()) return empApi.staffAttendanceCheckOut(input)
+    const key = 'emp.browserStaffAttendance.v1'
+    const raw = typeof window !== 'undefined' ? localStorage.getItem(key) : null
+    const existing: StaffAttendanceRecordView[] = raw ? (JSON.parse(raw) as StaffAttendanceRecordView[]) : []
+    const found = existing.find(
+      (r) => r.staff_id === input.staff_id && r.attendance_date === input.attendance_date
+    )
+    if (!found) throw new Error('Cannot check out before checking in for this date.')
+    const updated: StaffAttendanceRecordView = {
+      ...found,
+      check_out_at: input.check_out_at,
+      notes: input.notes ?? found.notes,
+    }
+    const next = existing.map((r) => (r.id === found.id ? updated : r))
+    if (typeof window !== 'undefined') localStorage.setItem(key, JSON.stringify(next))
+    return updated
+  },
+
+  async staffCorrectAttendance(input: {
+    staff_id: string
+    staff_name?: string
+    staff_no?: string
+    attendance_date: string
+    status: 'present' | 'late' | 'absent' | 'leave'
+    check_in_at: string | null
+    check_out_at: string | null
+    reason: string
+  }): Promise<StaffAttendanceRecordView> {
+    if (isTauriRuntime()) {
+      return empApi.staffAttendanceCorrect({
+        staff_id: input.staff_id,
+        attendance_date: input.attendance_date,
+        status: input.status,
+        check_in_at: input.check_in_at,
+        check_out_at: input.check_out_at,
+        reason: input.reason,
+      })
+    }
+    const rec: StaffAttendanceRecordView = {
+      id: `stf-att-${input.attendance_date}-${input.staff_id}`,
+      staff_id: input.staff_id,
+      staff_name: input.staff_name ?? 'Staff',
+      staff_no: input.staff_no ?? 'STF',
+      attendance_date: input.attendance_date,
+      status: input.status,
+      check_in_at: input.check_in_at,
+      check_out_at: input.check_out_at,
+      notes: input.reason,
+    }
+    const key = 'emp.browserStaffAttendance.v1'
+    const raw = typeof window !== 'undefined' ? localStorage.getItem(key) : null
+    const existing: StaffAttendanceRecordView[] = raw ? (JSON.parse(raw) as StaffAttendanceRecordView[]) : []
+    const filtered = existing.filter(
+      (r) => !(r.staff_id === input.staff_id && r.attendance_date === input.attendance_date)
+    )
+    if (typeof window !== 'undefined') localStorage.setItem(key, JSON.stringify([rec, ...filtered]))
+    return rec
+  },
+
+  async staffCloseDay(
+    attendanceDate: string,
+    onLeaveStaffIds: string[],
+    allStaff: Array<{ id: string; name: string; employeeNo: string }> = []
+  ): Promise<number> {
+    if (isTauriRuntime()) return empApi.staffAttendanceCloseDay(attendanceDate, onLeaveStaffIds)
+    const key = 'emp.browserStaffAttendance.v1'
+    const raw = typeof window !== 'undefined' ? localStorage.getItem(key) : null
+    const existing: StaffAttendanceRecordView[] = raw ? (JSON.parse(raw) as StaffAttendanceRecordView[]) : []
+    const seen = new Set(existing.filter((r) => r.attendance_date === attendanceDate).map((r) => r.staff_id))
+    const leaveSet = new Set(onLeaveStaffIds)
+    const added: StaffAttendanceRecordView[] = []
+    for (const s of allStaff) {
+      if (seen.has(s.id)) continue
+      const onLeave = leaveSet.has(s.id)
+      added.push({
+        id: `stf-att-${attendanceDate}-${s.id}`,
+        staff_id: s.id,
+        staff_name: s.name,
+        staff_no: s.employeeNo,
+        attendance_date: attendanceDate,
+        status: onLeave ? 'leave' : 'absent',
+        check_in_at: null,
+        check_out_at: null,
+        notes: onLeave ? 'Approved leave (day close)' : 'No check-in recorded (day close)',
+      })
+    }
+    if (typeof window !== 'undefined') localStorage.setItem(key, JSON.stringify([...added, ...existing]))
+    return added.length
+  },
+
+  async payrollListRuns(): Promise<PayrollRunView[]> {
+    if (isTauriRuntime()) return empApi.payrollListRuns()
+    try {
+      const raw = typeof window !== 'undefined' ? localStorage.getItem('emp.browserPayrollRuns.v1') : null
+      return raw ? (JSON.parse(raw) as PayrollRunView[]) : []
+    } catch {
+      return []
+    }
+  },
+
+  async payrollListLines(runId: string): Promise<PayrollLineView[]> {
+    if (isTauriRuntime()) return empApi.payrollListLines(runId)
+    try {
+      const raw = typeof window !== 'undefined' ? localStorage.getItem('emp.browserPayrollLines.v1') : null
+      const all: PayrollLineView[] = raw ? (JSON.parse(raw) as PayrollLineView[]) : []
+      return all.filter((l) => l.payroll_run_id === runId)
+    } catch {
+      return []
+    }
+  },
+
+  async payrollSaveDraftRun(periodMonth: string, lines: PayrollLineInput[]): Promise<PayrollRunView> {
+    if (isTauriRuntime()) return empApi.payrollSaveDraftRun(periodMonth, lines)
+    const runs = await this.payrollListRuns()
+    const existing = runs.find((r) => r.period_month === periodMonth)
+    if (existing && existing.status !== 'draft') {
+      throw new Error(`Payroll for ${periodMonth} is already '${existing.status}' and locked.`)
+    }
+    const runId = existing?.id ?? `pay-${periodMonth}-${Date.now()}`
+    const totalGross = lines.reduce((s, l) => s + l.gross_pay_minor, 0)
+    const totalNet = lines.reduce((s, l) => s + l.net_pay_minor, 0)
+    const run: PayrollRunView = {
+      id: runId,
+      period_month: periodMonth,
+      status: 'draft',
+      payment_method: null,
+      expense_id: null,
+      approved_at: null,
+      paid_at: null,
+      closed_at: null,
+      total_gross_minor: totalGross,
+      total_deductions_minor: Math.max(0, totalGross - totalNet),
+      total_net_minor: totalNet,
+      line_count: lines.length,
+    }
+    const nextRuns = [run, ...runs.filter((r) => r.id !== runId)]
+    const rawLines = typeof window !== 'undefined' ? localStorage.getItem('emp.browserPayrollLines.v1') : null
+    const prevLines: PayrollLineView[] = rawLines ? (JSON.parse(rawLines) as PayrollLineView[]) : []
+    const nextLines: PayrollLineView[] = [
+      ...lines.map((l, idx) => ({ ...l, id: `pl-${runId}-${idx}`, payroll_run_id: runId })),
+      ...prevLines.filter((l) => l.payroll_run_id !== runId),
+    ]
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('emp.browserPayrollRuns.v1', JSON.stringify(nextRuns))
+      localStorage.setItem('emp.browserPayrollLines.v1', JSON.stringify(nextLines))
+    }
+    return run
+  },
+
+  async payrollApproveRun(runId: string): Promise<PayrollRunView> {
+    if (isTauriRuntime()) return empApi.payrollApproveRun(runId)
+    const runs = await this.payrollListRuns()
+    const target = runs.find((r) => r.id === runId)
+    if (!target) throw new Error('Payroll run not found.')
+    const updated: PayrollRunView = { ...target, status: 'approved', approved_at: nowIso() }
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(
+        'emp.browserPayrollRuns.v1',
+        JSON.stringify(runs.map((r) => (r.id === runId ? updated : r)))
+      )
+    }
+    return updated
+  },
+
+  async payrollMarkPaid(runId: string, paymentMethod: string): Promise<PayrollRunView> {
+    if (isTauriRuntime()) return empApi.payrollMarkPaid(runId, paymentMethod)
+    const runs = await this.payrollListRuns()
+    const target = runs.find((r) => r.id === runId)
+    if (!target) throw new Error('Payroll run not found.')
+    const updated: PayrollRunView = {
+      ...target,
+      status: 'paid',
+      payment_method: paymentMethod,
+      paid_at: nowIso(),
+    }
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(
+        'emp.browserPayrollRuns.v1',
+        JSON.stringify(runs.map((r) => (r.id === runId ? updated : r)))
+      )
+    }
+    return updated
+  },
+
+  async payrollCloseRun(runId: string): Promise<PayrollRunView> {
+    if (isTauriRuntime()) return empApi.payrollCloseRun(runId)
+    const runs = await this.payrollListRuns()
+    const target = runs.find((r) => r.id === runId)
+    if (!target) throw new Error('Payroll run not found.')
+    const updated: PayrollRunView = { ...target, status: 'closed', closed_at: nowIso() }
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(
+        'emp.browserPayrollRuns.v1',
+        JSON.stringify(runs.map((r) => (r.id === runId ? updated : r)))
+      )
+    }
+    return updated
   },
 
   // ---------------------------------------------------------------------------

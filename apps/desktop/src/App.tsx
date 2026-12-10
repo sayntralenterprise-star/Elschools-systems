@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CheckCircle2, X } from 'lucide-react'
+import { ErrorBoundary } from '@/components/ui/error-boundary'
 import { LoginScreen, SetupWizardView } from '@/components/AuthScreens'
 import { CreateAttendanceModal } from '@/components/CreateAttendanceModal'
 import { DesktopChrome, type DesktopReminderItem } from '@/components/DesktopChrome'
@@ -130,7 +131,7 @@ interface FloatingWindowItem {
 }
 
 export function App() {
-  const { school, terms, updateSchool, setLockedEdition } = useSchoolConfig()
+  const { school, terms, updateSchool, applyBlueprint, setLockedEdition } = useSchoolConfig()
   const enabledModules = school.enabledModules
 
   const [bootStatus, setBootStatus] = useState<BootstrapStatus | null>(null)
@@ -175,7 +176,7 @@ export function App() {
     } catch {
       // fallback
     }
-    return INITIAL_ATTENDANCE_BY_YEAR
+    return isTauriRuntime() ? {} : INITIAL_ATTENDANCE_BY_YEAR
   })
   const [createModalOpen, setCreateModalOpen] = useState(false)
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false)
@@ -187,7 +188,9 @@ export function App() {
   } | null>(null)
 
   // Deep-link states for cross-module and topbar navigation
-  const [selectedStudentId, setSelectedStudentId] = useState<string>(INITIAL_STUDENTS[0]?.id ?? '2150')
+  const [selectedStudentId, setSelectedStudentId] = useState<string>(() =>
+    isTauriRuntime() ? '' : (INITIAL_STUDENTS[0]?.id ?? '2150')
+  )
   const [selectedApplicantId, setSelectedApplicantId] = useState<string | null>(null)
   const [openRecordSignal, setOpenRecordSignal] = useState<number>(0)
   const [commTab, setCommTab] = useState<'notices' | 'broadcast' | 'inquiries'>('broadcast')
@@ -195,70 +198,78 @@ export function App() {
   const [platformTab, setPlatformTab] = useState<PlatformTabId>('licensing')
   const [gradingSubject, setGradingSubject] = useState<string>('ALL')
 
-  // Shared Core School Operations State (persisted locally across reloads)
+  // Shared Core School Operations State (persisted locally across reloads; clean in Tauri runtime)
   const [applicants, setApplicants] = useState<Applicant[]>(() => {
     try {
       const raw = localStorage.getItem('emp_admissions_v1')
-      return raw ? (JSON.parse(raw) as Applicant[]) : INITIAL_APPLICANTS
+      if (raw) return JSON.parse(raw) as Applicant[]
     } catch {
-      return INITIAL_APPLICANTS
+      // fallback
     }
+    return isTauriRuntime() ? [] : INITIAL_APPLICANTS
   })
   const [students, setStudents] = useState<ManagedStudent[]>(() => {
     try {
       const raw = localStorage.getItem('emp_students_v1')
-      return raw ? (JSON.parse(raw) as ManagedStudent[]) : INITIAL_STUDENTS
+      if (raw) return JSON.parse(raw) as ManagedStudent[]
     } catch {
-      return INITIAL_STUDENTS
+      // fallback
     }
+    return isTauriRuntime() ? [] : INITIAL_STUDENTS
   })
   const [enrollments, setEnrollments] = useState<EnrollmentRecord[]>(() => {
     try {
       const raw = localStorage.getItem('emp_enrollments_v1')
-      return raw ? (JSON.parse(raw) as EnrollmentRecord[]) : INITIAL_ENROLLMENTS
+      if (raw) return JSON.parse(raw) as EnrollmentRecord[]
     } catch {
-      return INITIAL_ENROLLMENTS
+      // fallback
     }
+    return isTauriRuntime() ? [] : INITIAL_ENROLLMENTS
   })
   const [academicRecords, setAcademicRecords] = useState<AcademicTermRecord[]>(() => {
     try {
       const raw = localStorage.getItem('emp_academic_records_v1')
-      return raw ? (JSON.parse(raw) as AcademicTermRecord[]) : INITIAL_ACADEMIC_RECORDS
+      if (raw) return JSON.parse(raw) as AcademicTermRecord[]
     } catch {
-      return INITIAL_ACADEMIC_RECORDS
+      // fallback
     }
+    return isTauriRuntime() ? [] : INITIAL_ACADEMIC_RECORDS
   })
   const [courses, setCourses] = useState<SubjectCourse[]>(() => {
     try {
       const raw = localStorage.getItem('emp_courses_v1')
-      return raw ? (JSON.parse(raw) as SubjectCourse[]) : INITIAL_SUBJECTS
+      if (raw) return JSON.parse(raw) as SubjectCourse[]
     } catch {
-      return INITIAL_SUBJECTS
+      // fallback
     }
+    return INITIAL_SUBJECTS
   })
   const [behaviourRecords, setBehaviourRecords] = useState<StudentBehaviourItem[]>(() => {
     try {
       const raw = localStorage.getItem('emp_behaviour_v1')
-      return raw ? (JSON.parse(raw) as StudentBehaviourItem[]) : INITIAL_STUDENT_BEHAVIOUR
+      if (raw) return JSON.parse(raw) as StudentBehaviourItem[]
     } catch {
-      return INITIAL_STUDENT_BEHAVIOUR
+      // fallback
     }
+    return isTauriRuntime() ? [] : INITIAL_STUDENT_BEHAVIOUR
   })
   const [activityLog, setActivityLog] = useState<StudentActivityEvent[]>(() => {
     try {
       const raw = localStorage.getItem('emp_activity_v1')
-      return raw ? (JSON.parse(raw) as StudentActivityEvent[]) : INITIAL_ACTIVITY_EVENTS
+      if (raw) return JSON.parse(raw) as StudentActivityEvent[]
     } catch {
-      return INITIAL_ACTIVITY_EVENTS
+      // fallback
     }
+    return isTauriRuntime() ? [] : INITIAL_ACTIVITY_EVENTS
   })
   const [marks, setMarks] = useState<StudentMarkRow[]>(() => {
     try {
       const raw = localStorage.getItem('emp_marks_v1')
-      return raw ? (JSON.parse(raw) as StudentMarkRow[]) : INITIAL_MARKS
+      if (raw) return JSON.parse(raw) as StudentMarkRow[]
     } catch {
-      return INITIAL_MARKS
+      // fallback
     }
+    return isTauriRuntime() ? [] : INITIAL_MARKS
   })
   const marksRef = useRef<StudentMarkRow[]>(marks)
   marksRef.current = marks
@@ -424,25 +435,43 @@ export function App() {
     }
     return diffs.length
   }
-  const [staff, setStaff] = useState<StaffMember[]>(INITIAL_STAFF)
-  const [permissions, setPermissions] = useState<PermissionRequestItem[]>(
-    INITIAL_PERMISSION_REQUESTS
+  const [staff, setStaff] = useState<StaffMember[]>(() => (isTauriRuntime() ? [] : INITIAL_STAFF))
+  const [permissions, setPermissions] = useState<PermissionRequestItem[]>(() =>
+    isTauriRuntime() ? [] : INITIAL_PERMISSION_REQUESTS
   )
 
   const activeStudentsCount = students.filter((s) => s.status === 'Active').length
+  const activeStudentsCountRef = useRef(activeStudentsCount)
+  activeStudentsCountRef.current = activeStudentsCount
 
   const refreshEngineState = useCallback(async () => {
     try {
-      const [status, sess, ent] = await Promise.all([
+      const [status, sess] = await Promise.all([
         empBridge.getBootstrapStatus(),
         empBridge.getSession(),
-        empBridge.getLicenceStatus(activeStudentsCount),
       ])
       setBootStatus(status)
       setSession(sess)
-      setEntitlements(ent)
+      if (sess) {
+        const ent = await empBridge.getLicenceStatus(activeStudentsCountRef.current).catch(() => null)
+        if (ent) setEntitlements(ent)
+      }
       if (status.bundled_edition) {
         setLockedEdition(status.bundled_edition)
+      }
+      if (
+        isTauriRuntime() &&
+        status.institution?.name &&
+        (school.schoolName === 'EduManage Pro' || school.schoolName === 'LMSTICK Model Academy')
+      ) {
+        updateSchool({
+          schoolName: status.institution.name,
+          shortCode: status.institution.name
+            .split(/\s+/)
+            .map((w) => w[0]?.toUpperCase() ?? '')
+            .join('')
+            .slice(0, 3) || 'EMP',
+        })
       }
       if (isTauriRuntime() && sess) {
         const [dbStudents, dbAdmissions, dbStaff] = await Promise.all([
@@ -450,94 +479,95 @@ export function App() {
           empBridge.listAdmissions().catch(() => []),
           empBridge.listStaff().catch(() => []),
         ])
-        if (dbStudents.length > 0) {
-          setStudents((prev) => {
-            const byId = new Map(prev.map((s) => [s.id, s]))
-            return dbStudents.map((sv) => {
-              const existing = byId.get(sv.id)
-              return {
-                id: sv.id,
-                studentNumber: sv.admission_no,
-                name: `${sv.first_name} ${sv.last_name}`.trim(),
-                gender: sv.gender === 'Female' ? 'Female' : 'Male',
-                dateOfBirth: sv.date_of_birth ?? existing?.dateOfBirth ?? '',
-                department: existing?.department ?? 'General',
-                classLevel: sv.class_id ?? existing?.classLevel ?? school.classLevels[0] ?? 'Senior 1',
-                stream: existing?.stream ?? 'A',
-                status: sv.status.charAt(0).toUpperCase() + sv.status.slice(1),
-                guardianName: existing?.guardianName ?? 'Parent / Guardian',
-                guardianRelation: existing?.guardianRelation ?? 'Guardian',
-                guardianPhone: existing?.guardianPhone ?? '',
-                email: existing?.email ?? '',
-                address: existing?.address ?? '',
-                bloodGroup: existing?.bloodGroup ?? 'O+',
-                allergies: existing?.allergies ?? 'None',
-                emergencyContactName: existing?.emergencyContactName ?? '',
-                emergencyContactPhone: existing?.emergencyContactPhone ?? '',
-                admissionDate: sv.admission_date,
-                gpa: existing?.gpa ?? 'N/A',
-                feeBalance: existing?.feeBalance ?? 0,
-                customFields: existing?.customFields,
-              }
-            })
+        setStudents((prev) => {
+          const byId = new Map(prev.map((s) => [s.id, s]))
+          const byNo = new Map(prev.map((s) => [s.studentNumber, s]))
+          const dbMapped: ManagedStudent[] = dbStudents.map((sv) => {
+            const existing = byId.get(sv.id) ?? byNo.get(sv.admission_no)
+            return {
+              id: sv.id,
+              studentNumber: sv.admission_no,
+              name: `${sv.first_name} ${sv.last_name}`.trim(),
+              gender: (sv.gender === 'Female' ? 'Female' : 'Male') as 'Male' | 'Female',
+              dateOfBirth: sv.date_of_birth ?? existing?.dateOfBirth ?? '',
+              department: existing?.department ?? 'General',
+              classLevel: sv.class_id ?? existing?.classLevel ?? school.classLevels[0] ?? 'Senior 1',
+              stream: existing?.stream ?? 'A',
+              status: sv.status.charAt(0).toUpperCase() + sv.status.slice(1),
+              guardianName: existing?.guardianName ?? 'Parent / Guardian',
+              guardianRelation: existing?.guardianRelation ?? 'Guardian',
+              guardianPhone: existing?.guardianPhone ?? '',
+              email: existing?.email ?? '',
+              address: existing?.address ?? '',
+              bloodGroup: existing?.bloodGroup ?? 'O+',
+              allergies: existing?.allergies ?? 'None',
+              emergencyContactName: existing?.emergencyContactName ?? '',
+              emergencyContactPhone: existing?.emergencyContactPhone ?? '',
+              admissionDate: sv.admission_date,
+              gpa: existing?.gpa ?? 'N/A',
+              feeBalance: existing?.feeBalance ?? 0,
+              photoUrl: existing?.photoUrl,
+              customFields: existing?.customFields,
+            }
           })
-        }
-        if (dbAdmissions.length > 0) {
-          setApplicants((prev) => {
-            const byId = new Map(prev.map((a) => [a.id, a]))
-            return dbAdmissions.map((av) => {
-              const existing = byId.get(av.id)
-              return {
-                id: av.id,
-                name: `${av.first_name} ${av.last_name}`.trim(),
-                gender: existing?.gender ?? 'Male',
-                dateOfBirth: existing?.dateOfBirth ?? '',
-                applyingFor: existing?.applyingFor ?? school.classLevels[0] ?? 'Senior 1',
-                guardianName: existing?.guardianName ?? 'Parent / Guardian',
-                guardianPhone: existing?.guardianPhone ?? '',
-                email: existing?.email ?? '',
-                appliedDate: existing?.appliedDate ?? new Date().toISOString().slice(0, 10),
-                status: av.status === 'enrolled' ? 'Registered' : av.status.charAt(0).toUpperCase() + av.status.slice(1),
-                documents: existing?.documents ?? {
-                  birthCertificate: true,
-                  previousTranscript: true,
-                  immunizationRecord: false,
-                  passportPhoto: true,
-                },
-                studentId: av.admitted_student_id ?? existing?.studentId,
-                notes: existing?.notes,
-              }
-            })
+          const seenNos = new Set(dbStudents.map((sv) => sv.admission_no))
+          const pendingLocal = prev.filter((s) => !seenNos.has(s.studentNumber))
+          return [...pendingLocal, ...dbMapped]
+        })
+        setApplicants((prev) => {
+          const byId = new Map(prev.map((a) => [a.id, a]))
+          return dbAdmissions.map((av) => {
+            const existing = byId.get(av.id)
+            return {
+              id: av.id,
+              name: `${av.first_name} ${av.last_name}`.trim(),
+              gender: existing?.gender ?? 'Male',
+              dateOfBirth: existing?.dateOfBirth ?? '',
+              applyingFor: existing?.applyingFor ?? school.classLevels[0] ?? 'Senior 1',
+              guardianName: existing?.guardianName ?? 'Parent / Guardian',
+              guardianPhone: existing?.guardianPhone ?? '',
+              email: existing?.email ?? '',
+              appliedDate: existing?.appliedDate ?? new Date().toISOString().slice(0, 10),
+              status: av.status === 'enrolled' ? 'Registered' : av.status.charAt(0).toUpperCase() + av.status.slice(1),
+              documents: existing?.documents ?? {
+                birthCertificate: true,
+                previousTranscript: true,
+                immunizationRecord: false,
+                passportPhoto: true,
+              },
+              studentId: av.admitted_student_id ?? existing?.studentId,
+              notes: existing?.notes,
+            }
           })
-        }
-        if (dbStaff.length > 0) {
-          setStaff((prev) => {
-            const byId = new Map(prev.map((m) => [m.id, m]))
-            return dbStaff.map((st) => {
-              const existing = byId.get(st.id)
-              return {
-                id: st.id,
-                employeeNo: st.staff_no,
-                name: st.full_name,
-                role: st.role_category,
-                department: existing?.department ?? 'Academics',
-                email: st.email ?? existing?.email ?? '',
-                phone: st.phone ?? existing?.phone ?? '',
-                status: st.status === 'on_leave' ? 'On Leave' : 'Active',
-                weeklyPeriods: existing?.weeklyPeriods ?? 16,
-                maxPeriods: existing?.maxPeriods ?? 24,
-                baseSalary: existing?.baseSalary ?? 1800000,
-                allowances: existing?.allowances ?? 250000,
-                performanceRating: existing?.performanceRating ?? 'Exceeds Expectations',
-              }
-            })
+        })
+        setStaff((prev) => {
+          const byId = new Map(prev.map((m) => [m.id, m]))
+          return dbStaff.map((st) => {
+            const existing = byId.get(st.id)
+            return {
+              id: st.id,
+              employeeNo: st.staff_no,
+              name: st.full_name,
+              role: st.role_category,
+              department: existing?.department ?? 'Academics',
+              email: st.email ?? existing?.email ?? '',
+              phone: st.phone ?? existing?.phone ?? '',
+              status: st.status === 'on_leave' ? 'On Leave' : 'Active',
+              weeklyPeriods: existing?.weeklyPeriods ?? 16,
+              maxPeriods: existing?.maxPeriods ?? 24,
+              baseSalary: existing?.baseSalary ?? 1800000,
+              allowances: existing?.allowances ?? 250000,
+              performanceRating: existing?.performanceRating ?? 'Exceeds Expectations',
+              photoUrl: existing?.photoUrl,
+              signatureUrl: existing?.signatureUrl,
+            }
           })
-        }
+        })
       }
     } finally {
       setAuthReady(true)
     }
-  }, [activeStudentsCount, setLockedEdition])
+  }, [setLockedEdition])
 
   useEffect(() => {
     void refreshEngineState()
@@ -1399,6 +1429,14 @@ export function App() {
         special_needs_notes: null,
       })
       .then((created) => {
+        setStudents((prev) => prev.map((s) => (s.id === studentId ? { ...s, id: created.id } : s)))
+        setEnrollments((prev) =>
+          prev.map((e) => (e.studentId === studentId ? { ...e, studentId: created.id } : e))
+        )
+        setActivityLog((prev) =>
+          prev.map((a) => (a.studentId === studentId ? { ...a, studentId: created.id } : a))
+        )
+        setSelectedStudentId((prev) => (prev === studentId ? created.id : prev))
         if (reg.guardianName && reg.guardianPhone) {
           return empBridge.createAndLinkGuardian({
             student_id: created.id,
@@ -1427,11 +1465,38 @@ export function App() {
     )
   }
 
+  if (splashVisible) {
+    return <SplashScreen onComplete={handleSplashComplete} />
+  }
+
   if (bootStatus && !bootStatus.setup_completed) {
     return (
       <SetupWizardView
         status={bootStatus}
-        onComplete={() => {
+        onComplete={(inst, sess) => {
+          const blueprintByScope: Record<string, Parameters<typeof applyBlueprint>[0]> = {
+            early_childhood: 'early-childhood',
+            primary: 'primary-school',
+            secondary: 'secondary-school',
+            higher_ed: 'university-college',
+            institution_suite: 'international-k12',
+          }
+          const bpId = blueprintByScope[inst.edition_scope] ?? 'secondary-school'
+          applyBlueprint(bpId)
+          updateSchool({
+            schoolName: inst.name,
+            shortCode:
+              inst.name
+                .split(/\s+/)
+                .map((w) => w[0]?.toUpperCase() ?? '')
+                .join('')
+                .slice(0, 3) || 'EMP',
+            adminName: sess.full_name,
+            adminRole: 'Owner / Director',
+            logoUrl: '',
+            stampUrl: '',
+          })
+          markGlobalSetupDone()
           void refreshEngineState()
         }}
       />
@@ -1450,7 +1515,7 @@ export function App() {
     )
   }
 
-  const renderViewForNav = (navId: SidebarItemId) => {
+  const renderModuleBody = (navId: SidebarItemId) => {
     if (!canAccessNav(navId, session)) {
       return (
         <div className="mx-auto max-w-lg rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface)] p-6 text-center shadow-xs">
@@ -1599,6 +1664,17 @@ export function App() {
             onAddBehaviourNote={handleAddBehaviourNote}
             onPromoteStudent={handlePromoteStudent}
             onBulkUpdateStudents={handleBulkUpdateStudents}
+            onUpdateStudentProfile={(id, updates) => {
+              setStudents((prev) =>
+                prev.map((s) => (s.id === id ? { ...s, ...updates } : s))
+              )
+              logStudentActivity(
+                id,
+                'registration',
+                'Student Profile Updated',
+                `Updated biodata / contact profile`
+              )
+            }}
             onDeleteStudent={(id) => {
               setStudents((prev) => prev.filter((s) => s.id !== id))
               setEnrollments((prev) => prev.filter((e) => e.studentId !== id))
@@ -1668,6 +1744,7 @@ export function App() {
               setCourses((prev) => prev.map((c) => (c.code === code ? updater(c) : c)))
             }
             onDeleteCourse={(code) => setCourses((prev) => prev.filter((c) => c.code !== code))}
+            onNavigate={(navId) => setActiveNav(navId)}
             onNavigateHome={() => setActiveNav('dashboard')}
             onNotice={showNotice}
           />
@@ -1838,6 +1915,16 @@ export function App() {
         )
     }
   }
+
+  const renderViewForNav = (navId: SidebarItemId) => (
+    <ErrorBoundary
+      key={navId}
+      fallbackTitle="This module encountered an unexpected error"
+      onReset={() => setActiveNav('dashboard')}
+    >
+      {renderModuleBody(navId)}
+    </ErrorBoundary>
+  )
 
   const desktopReminders: DesktopReminderItem[] = [
     {

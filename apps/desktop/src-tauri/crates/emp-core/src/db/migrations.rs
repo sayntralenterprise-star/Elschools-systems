@@ -34,6 +34,11 @@ pub const CORE_MIGRATIONS: &[Migration] = &[
         name: "cloud_sync_state_and_backups",
         sql: include_str!("../../../../migrations/V0004__cloud_sync_state_and_backups.sql"),
     },
+    Migration {
+        version: 5,
+        name: "payroll_and_term_lifecycle",
+        sql: include_str!("../../../../migrations/V0005__payroll_and_term_lifecycle.sql"),
+    },
 ];
 
 fn current_applied_versions(conn: &Connection) -> EmpResult<Vec<(i64, String)>> {

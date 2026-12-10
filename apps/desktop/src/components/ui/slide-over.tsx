@@ -30,10 +30,10 @@ export const SlideOverContent = React.forwardRef<
 >(({ className, children, size = 'lg', ...props }, ref) => {
   const widthClass =
     size === 'md'
-      ? 'max-w-md'
+      ? 'max-w-[calc(100vw-0.75rem)] sm:max-w-md'
       : size === 'xl'
-        ? 'max-w-2xl'
-        : 'max-w-xl'
+        ? 'max-w-[calc(100vw-0.75rem)] sm:max-w-xl lg:max-w-2xl'
+        : 'max-w-[calc(100vw-0.75rem)] sm:max-w-lg lg:max-w-xl'
 
   return (
     <DialogPrimitive.Portal>
@@ -41,13 +41,13 @@ export const SlideOverContent = React.forwardRef<
       <DialogPrimitive.Content
         ref={ref}
         className={cn(
-          'fixed inset-y-0 right-0 z-50 flex h-full w-full flex-col border-l border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-2xl',
+          'fixed inset-y-0 right-0 z-50 flex h-full w-full flex-col border-l border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-2xl sm:p-6',
           widthClass,
           className
         )}
         {...props}
       >
-        <div className="flex-1 overflow-y-auto pr-1">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto pr-1">{children}</div>
         <DialogPrimitive.Close
           aria-label="Close slide-over panel"
           className="absolute right-4 top-4 rounded-[var(--radius-sm)] p-1.5 text-[var(--color-muted)] transition-colors hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)]"

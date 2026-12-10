@@ -101,11 +101,19 @@ interface FeesModuleProps {
 
 export function FeesModule({ onNavigateHome, onNotice }: FeesModuleProps) {
   const { school, formatCurrency, toDisplayAmount, fromDisplayAmount } = useSchoolConfig()
-  const [invoices, setInvoices] = useState<StudentInvoice[]>(INITIAL_INVOICES)
+  const [invoices, setInvoices] = useState<StudentInvoice[]>(() =>
+    isTauriRuntime() ? [] : INITIAL_INVOICES
+  )
   const { confirm, confirmDialogProps } = useConfirmDialog()
-  const [payments, setPayments] = useState<PaymentRecord[]>(INITIAL_PAYMENTS)
-  const [expenses, setExpenses] = useState<ExpenseItem[]>(INITIAL_EXPENSES)
-  const [feeStructures, setFeeStructures] = useState<FeeStructureItem[]>(FEE_STRUCTURES)
+  const [payments, setPayments] = useState<PaymentRecord[]>(() =>
+    isTauriRuntime() ? [] : INITIAL_PAYMENTS
+  )
+  const [expenses, setExpenses] = useState<ExpenseItem[]>(() =>
+    isTauriRuntime() ? [] : INITIAL_EXPENSES
+  )
+  const [feeStructures, setFeeStructures] = useState<FeeStructureItem[]>(() =>
+    isTauriRuntime() ? [] : FEE_STRUCTURES
+  )
 
   useEffect(() => {
     if (!isTauriRuntime()) return

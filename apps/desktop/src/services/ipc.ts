@@ -303,6 +303,60 @@ export interface AttendanceRecordView {
   absence_reason: string | null;
 }
 
+export interface StaffAttendanceRecordView {
+  id: string;
+  staff_id: string;
+  staff_name: string;
+  staff_no: string;
+  attendance_date: string;
+  status: "present" | "late" | "absent" | "leave";
+  check_in_at: string | null;
+  check_out_at: string | null;
+  notes: string | null;
+}
+
+export interface PayrollLineInput {
+  staff_id: string;
+  staff_no: string;
+  staff_name: string;
+  role_title: string;
+  department: string;
+  base_salary_minor: number;
+  allowances_minor: number;
+  bonus_minor: number;
+  unpaid_absence_days: number;
+  absence_deduction_minor: number;
+  paye_minor: number;
+  nssf_employee_minor: number;
+  nssf_employer_minor: number;
+  lst_minor: number;
+  loan_deduction_minor: number;
+  other_deductions_minor: number;
+  gross_pay_minor: number;
+  net_pay_minor: number;
+  adjustment_reason: string | null;
+}
+
+export interface PayrollRunView {
+  id: string;
+  period_month: string;
+  status: "draft" | "approved" | "paid" | "closed";
+  payment_method: string | null;
+  expense_id: string | null;
+  approved_at: string | null;
+  paid_at: string | null;
+  closed_at: string | null;
+  total_gross_minor: number;
+  total_deductions_minor: number;
+  total_net_minor: number;
+  line_count: number;
+}
+
+export interface PayrollLineView extends PayrollLineInput {
+  id: string;
+  payroll_run_id: string;
+}
+
 export interface AttendanceSummary {
   total: number;
   present: number;
@@ -1059,6 +1113,74 @@ export const empApi = {
     invoke<AttendanceRecordView[]>("attendance_list_by_date", { attendanceDate: attendance_date }),
   getAttendanceSummary: (attendance_date: string) =>
     invoke<AttendanceSummary>("attendance_get_summary", { attendanceDate: attendance_date }),
+  staffAttendanceCheckIn: (input: {
+    staff_id: string;
+    attendance_date: string;
+    check_in_at: string;
+    status: string;
+    notes: string | null;
+  }) =>
+    invoke<StaffAttendanceRecordView>("staff_attendance_check_in", {
+      staffId: input.staff_id,
+      attendanceDate: input.attendance_date,
+      checkInAt: input.check_in_at,
+      status: input.status,
+      notes: input.notes,
+    }),
+  staffAttendanceCheckOut: (input: {
+    staff_id: string;
+    attendance_date: string;
+    check_out_at: string;
+    notes: string | null;
+  }) =>
+    invoke<StaffAttendanceRecordView>("staff_attendance_check_out", {
+      staffId: input.staff_id,
+      attendanceDate: input.attendance_date,
+      checkOutAt: input.check_out_at,
+      notes: input.notes,
+    }),
+  staffAttendanceList: (dateOrMonthPrefix: string) =>
+    invoke<StaffAttendanceRecordView[]>("staff_attendance_list", {
+      dateOrMonthPrefix,
+    }),
+  staffAttendanceCorrect: (input: {
+    staff_id: string;
+    attendance_date: string;
+    status: string;
+    check_in_at: string | null;
+    check_out_at: string | null;
+    reason: string;
+  }) =>
+    invoke<StaffAttendanceRecordView>("staff_attendance_correct", {
+      staffId: input.staff_id,
+      attendanceDate: input.attendance_date,
+      status: input.status,
+      checkInAt: input.check_in_at,
+      checkOutAt: input.check_out_at,
+      reason: input.reason,
+    }),
+  staffAttendanceCloseDay: (attendance_date: string, on_leave_staff_ids: string[]) =>
+    invoke<number>("staff_attendance_close_day", {
+      attendanceDate: attendance_date,
+      onLeaveStaffIds: on_leave_staff_ids,
+    }),
+  payrollSaveDraftRun: (period_month: string, lines: PayrollLineInput[]) =>
+    invoke<PayrollRunView>("payroll_save_draft_run", {
+      periodMonth: period_month,
+      lines,
+    }),
+  payrollListRuns: () => invoke<PayrollRunView[]>("payroll_list_runs"),
+  payrollListLines: (run_id: string) =>
+    invoke<PayrollLineView[]>("payroll_list_lines", { runId: run_id }),
+  payrollApproveRun: (run_id: string) =>
+    invoke<PayrollRunView>("payroll_approve_run", { runId: run_id }),
+  payrollMarkPaid: (run_id: string, payment_method: string) =>
+    invoke<PayrollRunView>("payroll_mark_paid", {
+      runId: run_id,
+      paymentMethod: payment_method,
+    }),
+  payrollCloseRun: (run_id: string) =>
+    invoke<PayrollRunView>("payroll_close_run", { runId: run_id }),
 
   // Early Childhood
   listEcDomains: () => invoke<EcDomainView[]>("ec_list_domains"),

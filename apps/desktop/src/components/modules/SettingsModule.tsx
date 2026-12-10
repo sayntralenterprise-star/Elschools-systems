@@ -53,6 +53,8 @@ import {
 } from '@/data/schoolPresets'
 import { loadAiPreferences, saveAiPreferences, type AiPreferences } from '@/lib/aiPreferences'
 import { getDefaultErpTaxonomy } from '@/lib/erpTaxonomy'
+import { DEFAULT_UGANDA_PAYROLL_RULES } from '@/lib/payrollEngine'
+import { DEFAULT_STAFF_ATTENDANCE_POLICY } from '@/lib/staffAttendanceEngine'
 import {
   GRADING_PLUGINS,
   type AssessmentComponentSchema,
@@ -2326,6 +2328,99 @@ export function SettingsModule({
                 )
               })}
             </div>
+          </section>
+
+          <section className="mt-4 max-w-2xl space-y-4 rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] p-5">
+            <h2 className="text-sm font-bold text-[var(--color-ink)]">
+              Payroll &amp; Staff Attendance Policies
+            </h2>
+            {(() => {
+              const pr = school.payrollRules ?? DEFAULT_UGANDA_PAYROLL_RULES
+              const ap = school.staffAttendancePolicy ?? DEFAULT_STAFF_ATTENDANCE_POLICY
+              return (
+                <div className="space-y-4 text-xs">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div>
+                      <label className="mb-1 block font-medium">Work Start Time</label>
+                      <input
+                        type="time"
+                        value={ap.workStartTime}
+                        onChange={(e) =>
+                          updateSchool({
+                            staffAttendancePolicy: { ...ap, workStartTime: e.target.value },
+                          })
+                        }
+                        className="h-9 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] px-2.5"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-medium">Work End Time</label>
+                      <input
+                        type="time"
+                        value={ap.workEndTime}
+                        onChange={(e) =>
+                          updateSchool({
+                            staffAttendancePolicy: { ...ap, workEndTime: e.target.value },
+                          })
+                        }
+                        className="h-9 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] px-2.5"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-medium">Late Grace (mins)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={60}
+                        value={ap.graceMinutes}
+                        onChange={(e) =>
+                          updateSchool({
+                            staffAttendancePolicy: {
+                              ...ap,
+                              graceMinutes: Math.max(0, Number(e.target.value) || 0),
+                            },
+                          })
+                        }
+                        className="h-9 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] px-2.5"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 border-t border-[var(--color-border-subtle)] pt-3 sm:grid-cols-3">
+                    <label className="flex items-center gap-2 font-medium">
+                      <input
+                        type="checkbox"
+                        checked={pr.enablePaye}
+                        onChange={(e) =>
+                          updateSchool({ payrollRules: { ...pr, enablePaye: e.target.checked } })
+                        }
+                      />
+                      Apply PAYE Tax
+                    </label>
+                    <label className="flex items-center gap-2 font-medium">
+                      <input
+                        type="checkbox"
+                        checked={pr.enableNssf}
+                        onChange={(e) =>
+                          updateSchool({ payrollRules: { ...pr, enableNssf: e.target.checked } })
+                        }
+                      />
+                      Apply NSSF (5% / 10%)
+                    </label>
+                    <label className="flex items-center gap-2 font-medium">
+                      <input
+                        type="checkbox"
+                        checked={pr.enableLst}
+                        onChange={(e) =>
+                          updateSchool({ payrollRules: { ...pr, enableLst: e.target.checked } })
+                        }
+                      />
+                      Apply Local Service Tax
+                    </label>
+                  </div>
+                </div>
+              )
+            })()}
           </section>
         </TabsContent>
 

@@ -31,6 +31,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { ModuleHeader, SurfaceCard, SurfaceCardHeader } from '@/components/ui/surface-card'
+import { TermPhaseBanner } from '@/components/modules/TermControlCenter'
 import type { NavigationOptions } from '@/components/Topbar'
 import { useSchoolConfig } from '@/context/SchoolConfigContext'
 import { exportDocument, type ExportFormat } from '@/lib/exportEngine'
@@ -196,6 +197,9 @@ export function OverviewDashboard({
           </div>
         }
       />
+
+      {/* Live Term Phase Banner */}
+      <TermPhaseBanner onOpenTermCenter={() => onNavigate?.('academics')} />
 
       {/* Top 4 KPI Cards (Shared KpiCardGrid & KpiCard) */}
       <KpiCardGrid ariaLabel="School metrics">

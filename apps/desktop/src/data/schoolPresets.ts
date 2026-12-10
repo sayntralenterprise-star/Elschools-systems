@@ -46,6 +46,9 @@ export interface CustomFieldDefinition {
   required: boolean
 }
 
+import type { PayrollRulesConfig } from '@/lib/payrollEngine'
+import type { StaffAttendancePolicy } from '@/lib/staffAttendanceEngine'
+
 export interface SchoolTenantConfig {
   id: string
   institutionType: InstitutionType
@@ -81,6 +84,8 @@ export interface SchoolTenantConfig {
   erpTaxonomy: ErpTaxonomyConfig
   customGradeBands?: GradeScaleBand[]
   promotionPolicy?: PromotionPolicy
+  staffAttendancePolicy?: StaffAttendancePolicy
+  payrollRules?: PayrollRulesConfig
 }
 
 export const CURRENCY_CONFIGS: Record<

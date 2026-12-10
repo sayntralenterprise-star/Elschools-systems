@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -33,7 +33,9 @@ import {
 import { Button } from '@/components/ui/button'
 import { DonutBreakdownCard, SegmentedBreakdownCard } from '@/components/ui/overview-charts'
 import { FormFeedbackBanner, type FormFeedbackState } from '@/components/ui/form-feedback'
+import { PayrollCyclePanel } from '@/components/modules/PayrollCyclePanel'
 import { generateStaffId, type StaffIdCategory } from '@/lib/studentLifecycle'
+import { readResizedImageFile } from '@/lib/imageUpload'
 import {
   DataTable,
   DataTableEmpty,
@@ -68,6 +70,7 @@ import {
   type SubjectCourse,
 } from '@/data/mockSchoolCore'
 import { cn } from '@/lib/utils'
+import { isTauriRuntime } from '@/services/empBridge'
 
 interface StaffAssignedTask {
   id: string
@@ -175,16 +178,8 @@ interface StaffAttendanceLogEntry {
 
 const STAFF_ATTENDANCE_STORAGE_KEY = 'emp_staff_attendance_v1'
 
-function buildDefaultStaffAttendance(member: StaffMember): StaffAttendanceLogEntry[] {
-  const baseStatus: StaffAttendanceLogEntry['status'] =
-    member.status === 'On Leave' ? 'Excused' : 'Present'
-  return [
-    { id: `att-${member.id}-1`, date: '2025-04-14', status: baseStatus, note: 'Morning check-in 07:45' },
-    { id: `att-${member.id}-2`, date: '2025-04-11', status: 'Present', note: 'Morning check-in 07:42' },
-    { id: `att-${member.id}-3`, date: '2025-04-10', status: 'Present', note: 'Morning check-in 07:50' },
-    { id: `att-${member.id}-4`, date: '2025-04-09', status: 'Late', note: 'Arrived 08:18 (traffic)' },
-    { id: `att-${member.id}-5`, date: '2025-04-08', status: 'Present', note: 'Morning check-in 07:40' },
-  ]
+function buildDefaultStaffAttendance(_member: StaffMember): StaffAttendanceLogEntry[] {
+  return []
 }
 
 interface StaffHrModuleProps {
@@ -212,7 +207,9 @@ export function StaffHrModule({
 }: StaffHrModuleProps) {
   const { school, formatCurrency } = useSchoolConfig()
   const { confirm, confirmDialogProps } = useConfirmDialog()
-  const [leaves, setLeaves] = useState<LeaveRequest[]>(INITIAL_LEAVE_REQUESTS)
+  const [leaves, setLeaves] = useState<LeaveRequest[]>(() =>
+    isTauriRuntime() ? [] : INITIAL_LEAVE_REQUESTS
+  )
   const [profileStaffId, setProfileStaffId] = useState<string | null>(null)
   const [profileMap, setProfileMap] = useState<Record<string, StaffProfileExtension>>(() => {
     try {
@@ -280,6 +277,8 @@ export function StaffHrModule({
   const [performanceRating, setPerformanceRating] = useState('Meets Expectations')
   const [staffPhotoUrl, setStaffPhotoUrl] = useState('')
   const [signatureUrl, setSignatureUrl] = useState('')
+  const staffPhotoInputRef = useRef<HTMLInputElement | null>(null)
+  const staffSignatureInputRef = useRef<HTMLInputElement | null>(null)
 
   // Leave Request Create Dialog state
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false)
@@ -1687,57 +1686,11 @@ export function StaffHrModule({
         </TabsContent>
 
         <TabsContent value="payroll" className="mt-4">
-          <SurfaceCard as="section">
-            <DataTableShell>
-              <DataTable>
-                <DataTableHead>
-                  <DataTableTh>Staff</DataTableTh>
-                  <DataTableTh>Base Salary</DataTableTh>
-                  <DataTableTh>Allowances</DataTableTh>
-                  <DataTableTh align="right">Gross Pay</DataTableTh>
-                  <DataTableTh align="right">Actions</DataTableTh>
-                </DataTableHead>
-                <tbody>
-                  {staff.map((m) => (
-                    <DataTableRow key={m.id}>
-                      <td className="px-3 py-3 font-semibold text-[var(--color-ink)]">{m.name}</td>
-                      <td className="px-3 py-3 tabular-nums text-[var(--color-body)]">
-                        {formatCurrency(m.baseSalary)}
-                      </td>
-                      <td className="px-3 py-3 tabular-nums text-[var(--color-body)]">
-                        {formatCurrency(m.allowances)}
-                      </td>
-                      <td className="px-3 py-3 text-right font-bold tabular-nums text-[var(--color-accent)]">
-                        {formatCurrency(m.baseSalary + m.allowances)}
-                      </td>
-                      <td className="px-3 py-3 text-right">
-                        <TableRowActions
-                          menuLabel={`Payroll actions for ${m.name}`}
-                          actions={[
-                            {
-                              id: 'edit-pay',
-                              label: 'Edit Compensation',
-                              icon: Pencil,
-                              tone: 'secondary',
-                              onClick: () => openEditStaff(m),
-                            },
-                          ]}
-                        />
-                      </td>
-                    </DataTableRow>
-                  ))}
-                  {staff.length === 0 && (
-                    <DataTableEmpty
-                      colSpan={5}
-                      icon={Banknote}
-                      message="No payroll records available."
-                      description="Add staff members in the Staff & Workload tab to manage compensation."
-                    />
-                  )}
-                </tbody>
-              </DataTable>
-            </DataTableShell>
-          </SurfaceCard>
+          <PayrollCyclePanel
+            staff={staff}
+            onEditCompensation={(m) => openEditStaff(m)}
+            onNotice={onNotice}
+          />
         </TabsContent>
       </Tabs>
 
@@ -1812,33 +1765,35 @@ export function StaffHrModule({
                   Import a portrait photo (PNG, JPG, or WebP, max 2 MB) for Teaching or Non-Teaching Staff IDs.
                 </p>
                 <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]">
-                    Import Photo
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="sr-only"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0]
-                        if (!file) return
-                        if (file.size > 2 * 1024 * 1024) {
+                  <input
+                    ref={staffPhotoInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0]
+                      e.target.value = ''
+                      if (!file) return
+                      void readResizedImageFile(file, { maxBytes: 4 * 1024 * 1024, maxDimension: 512 })
+                        .then((dataUrl) => setStaffPhotoUrl(dataUrl))
+                        .catch((err) =>
                           setStaffFeedback({
                             type: 'error',
-                            title: 'Profile picture is too large:',
-                            details: ['Please choose an image smaller than 2 MB.'],
+                            title: 'Could not import profile picture:',
+                            details: [err instanceof Error ? err.message : 'Please try another image file.'],
                           })
-                          return
-                        }
-                        const reader = new FileReader()
-                        reader.onload = () => {
-                          if (typeof reader.result === 'string') {
-                            setStaffPhotoUrl(reader.result)
-                          }
-                        }
-                        reader.readAsDataURL(file)
-                      }}
-                    />
-                  </label>
+                        )
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2.5 text-[11px]"
+                    onClick={() => staffPhotoInputRef.current?.click()}
+                  >
+                    Import Photo
+                  </Button>
                   {staffPhotoUrl && (
                     <Button
                       type="button"
@@ -1966,33 +1921,35 @@ export function StaffHrModule({
                     No signature uploaded
                   </div>
                 )}
-                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-muted)]">
-                  Upload Signature
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="sr-only"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0]
-                      if (!file) return
-                      if (file.size > 2 * 1024 * 1024) {
+                <input
+                  ref={staffSignatureInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    e.target.value = ''
+                    if (!file) return
+                    void readResizedImageFile(file, { maxBytes: 4 * 1024 * 1024, maxDimension: 512 })
+                      .then((dataUrl) => setSignatureUrl(dataUrl))
+                      .catch((err) =>
                         setStaffFeedback({
                           type: 'error',
-                          title: 'Signature image is too large:',
-                          details: ['Please choose an image under 2 MB.'],
+                          title: 'Could not upload signature:',
+                          details: [err instanceof Error ? err.message : 'Please try another image file.'],
                         })
-                        return
-                      }
-                      const reader = new FileReader()
-                      reader.onload = () => {
-                        if (typeof reader.result === 'string') {
-                          setSignatureUrl(reader.result)
-                        }
-                      }
-                      reader.readAsDataURL(file)
-                    }}
-                  />
-                </label>
+                      )
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 px-2.5 text-[11px]"
+                  onClick={() => staffSignatureInputRef.current?.click()}
+                >
+                  Upload Signature
+                </Button>
                 {signatureUrl && (
                   <Button
                     type="button"

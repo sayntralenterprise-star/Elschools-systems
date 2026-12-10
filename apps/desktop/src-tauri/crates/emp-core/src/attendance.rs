@@ -400,3 +400,338 @@ pub fn list_ec_pickups(conn: &Connection, log_date: &str) -> EmpResult<Vec<EcPic
     }
     Ok(out)
 }
+
+#[derive(Debug, Clone, Serialize)]
+pub struct StaffAttendanceRecordView {
+    pub id: String,
+    pub staff_id: String,
+    pub staff_name: String,
+    pub staff_no: String,
+    pub attendance_date: String,
+    pub status: String,
+    pub check_in_at: Option<String>,
+    pub check_out_at: Option<String>,
+    pub notes: Option<String>,
+}
+
+pub fn staff_check_in(
+    conn: &Connection,
+    session: &AuthSession,
+    origin_installation_id: &str,
+    staff_id: &str,
+    attendance_date: &str,
+    check_in_at: &str,
+    status: &str,
+    notes: Option<&str>,
+) -> EmpResult<StaffAttendanceRecordView> {
+    let valid_status = match status {
+        "present" | "late" | "absent" | "leave" => status,
+        _ => "present",
+    };
+    let now = now_utc();
+    let existing_id: Option<String> = conn
+        .query_row(
+            "SELECT id FROM staff_attendance WHERE staff_id = ?1 AND attendance_date = ?2 AND deleted_at IS NULL",
+            params![staff_id, attendance_date],
+            |r| r.get(0),
+        )
+        .optional()?;
+
+    let id = if let Some(eid) = existing_id {
+        conn.execute(
+            "UPDATE staff_attendance
+             SET status = ?1, check_in_at = ?2, notes = COALESCE(?3, notes), updated_at = ?4, version = version + 1
+             WHERE id = ?5",
+            params![valid_status, check_in_at, notes, now, eid],
+        )?;
+        eid
+    } else {
+        let nid = new_id();
+        conn.execute(
+            "INSERT INTO staff_attendance (
+                id, institution_id, staff_id, attendance_date, status, check_in_at, notes,
+                created_at, updated_at, version, origin_installation_id
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, 1, ?9)",
+            params![
+                nid,
+                session.institution_id,
+                staff_id,
+                attendance_date,
+                valid_status,
+                check_in_at,
+                notes,
+                now,
+                origin_installation_id
+            ],
+        )?;
+        nid
+    };
+
+    record_audit_event(
+        conn,
+        &session.institution_id,
+        Some(&session.user_id),
+        &session.username,
+        "staff_check_in",
+        "staff_attendance",
+        Some(&id),
+        &json!({ "staff_id": staff_id, "date": attendance_date, "check_in_at": check_in_at, "status": valid_status }),
+        origin_installation_id,
+    )?;
+
+    get_staff_attendance_by_id(conn, &id)
+}
+
+pub fn staff_check_out(
+    conn: &Connection,
+    session: &AuthSession,
+    origin_installation_id: &str,
+    staff_id: &str,
+    attendance_date: &str,
+    check_out_at: &str,
+    notes: Option<&str>,
+) -> EmpResult<StaffAttendanceRecordView> {
+    let now = now_utc();
+    let existing_id: Option<String> = conn
+        .query_row(
+            "SELECT id FROM staff_attendance WHERE staff_id = ?1 AND attendance_date = ?2 AND deleted_at IS NULL",
+            params![staff_id, attendance_date],
+            |r| r.get(0),
+        )
+        .optional()?;
+
+    let id = existing_id.ok_or_else(|| {
+        EmpError::validation("Cannot check out before checking in for this date.")
+    })?;
+
+    conn.execute(
+        "UPDATE staff_attendance
+         SET check_out_at = ?1, notes = COALESCE(?2, notes), updated_at = ?3, version = version + 1
+         WHERE id = ?4",
+        params![check_out_at, notes, now, id],
+    )?;
+
+    record_audit_event(
+        conn,
+        &session.institution_id,
+        Some(&session.user_id),
+        &session.username,
+        "staff_check_out",
+        "staff_attendance",
+        Some(&id),
+        &json!({ "staff_id": staff_id, "date": attendance_date, "check_out_at": check_out_at }),
+        origin_installation_id,
+    )?;
+
+    get_staff_attendance_by_id(conn, &id)
+}
+
+pub fn staff_attendance_correct(
+    conn: &Connection,
+    session: &AuthSession,
+    origin_installation_id: &str,
+    staff_id: &str,
+    attendance_date: &str,
+    status: &str,
+    check_in_at: Option<&str>,
+    check_out_at: Option<&str>,
+    reason: &str,
+) -> EmpResult<StaffAttendanceRecordView> {
+    if reason.trim().is_empty() {
+        return Err(EmpError::validation("Correction reason is required for audit trail."));
+    }
+    let valid_status = match status {
+        "present" | "late" | "absent" | "leave" => status,
+        _ => return Err(EmpError::validation("Invalid staff attendance status.")),
+    };
+    let now = now_utc();
+    let existing_id: Option<String> = conn
+        .query_row(
+            "SELECT id FROM staff_attendance WHERE staff_id = ?1 AND attendance_date = ?2 AND deleted_at IS NULL",
+            params![staff_id, attendance_date],
+            |r| r.get(0),
+        )
+        .optional()?;
+
+    let id = if let Some(eid) = existing_id {
+        conn.execute(
+            "UPDATE staff_attendance
+             SET status = ?1, check_in_at = ?2, check_out_at = ?3, notes = ?4, updated_at = ?5, version = version + 1
+             WHERE id = ?6",
+            params![valid_status, check_in_at, check_out_at, reason.trim(), now, eid],
+        )?;
+        eid
+    } else {
+        let nid = new_id();
+        conn.execute(
+            "INSERT INTO staff_attendance (
+                id, institution_id, staff_id, attendance_date, status, check_in_at, check_out_at, notes,
+                created_at, updated_at, version, origin_installation_id
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, 1, ?10)",
+            params![
+                nid,
+                session.institution_id,
+                staff_id,
+                attendance_date,
+                valid_status,
+                check_in_at,
+                check_out_at,
+                reason.trim(),
+                now,
+                origin_installation_id
+            ],
+        )?;
+        nid
+    };
+
+    record_audit_event(
+        conn,
+        &session.institution_id,
+        Some(&session.user_id),
+        &session.username,
+        "staff_attendance_correct",
+        "staff_attendance",
+        Some(&id),
+        &json!({ "staff_id": staff_id, "date": attendance_date, "status": valid_status, "reason": reason.trim() }),
+        origin_installation_id,
+    )?;
+
+    get_staff_attendance_by_id(conn, &id)
+}
+
+pub fn staff_attendance_close_day(
+    conn: &mut Connection,
+    session: &AuthSession,
+    origin_installation_id: &str,
+    attendance_date: &str,
+    on_leave_staff_ids: &[String],
+) -> EmpResult<usize> {
+    let mut stmt = conn.prepare(
+        "SELECT id FROM staff WHERE institution_id = ?1 AND status = 'active' AND deleted_at IS NULL",
+    )?;
+    let staff_ids: Vec<String> = stmt
+        .query_map(params![session.institution_id], |r| r.get(0))?
+        .filter_map(|r| r.ok())
+        .collect();
+    drop(stmt);
+
+    let leave_set: std::collections::HashSet<&str> =
+        on_leave_staff_ids.iter().map(|s| s.as_str()).collect();
+    let now = now_utc();
+    let tx = conn.transaction()?;
+    let mut created = 0usize;
+
+    for sid in &staff_ids {
+        let exists: Option<String> = tx
+            .query_row(
+                "SELECT id FROM staff_attendance WHERE staff_id = ?1 AND attendance_date = ?2 AND deleted_at IS NULL",
+                params![sid, attendance_date],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if exists.is_some() {
+            continue;
+        }
+        let status = if leave_set.contains(sid.as_str()) {
+            "leave"
+        } else {
+            "absent"
+        };
+        let note = if status == "leave" {
+            "Approved leave (day close)"
+        } else {
+            "No check-in recorded (day close)"
+        };
+        let nid = new_id();
+        tx.execute(
+            "INSERT INTO staff_attendance (
+                id, institution_id, staff_id, attendance_date, status, notes,
+                created_at, updated_at, version, origin_installation_id
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, 1, ?8)",
+            params![
+                nid,
+                session.institution_id,
+                sid,
+                attendance_date,
+                status,
+                note,
+                now,
+                origin_installation_id
+            ],
+        )?;
+        created += 1;
+    }
+
+    record_audit_event(
+        &tx,
+        &session.institution_id,
+        Some(&session.user_id),
+        &session.username,
+        "staff_attendance_close_day",
+        "staff_attendance",
+        Some(attendance_date),
+        &json!({ "date": attendance_date, "auto_marked": created }),
+        origin_installation_id,
+    )?;
+    tx.commit()?;
+    Ok(created)
+}
+
+pub fn list_staff_attendance(
+    conn: &Connection,
+    institution_id: &str,
+    date_or_month_prefix: &str,
+) -> EmpResult<Vec<StaffAttendanceRecordView>> {
+    let pattern = format!("{date_or_month_prefix}%");
+    let mut stmt = conn.prepare(
+        "SELECT sa.id, sa.staff_id, st.full_name, st.staff_no, sa.attendance_date,
+                sa.status, sa.check_in_at, sa.check_out_at, sa.notes
+         FROM staff_attendance sa
+         INNER JOIN staff st ON st.id = sa.staff_id
+         WHERE sa.institution_id = ?1 AND sa.attendance_date LIKE ?2 AND sa.deleted_at IS NULL
+         ORDER BY sa.attendance_date DESC, st.full_name ASC",
+    )?;
+    let rows = stmt.query_map(params![institution_id, pattern], |r| {
+        Ok(StaffAttendanceRecordView {
+            id: r.get(0)?,
+            staff_id: r.get(1)?,
+            staff_name: r.get(2)?,
+            staff_no: r.get(3)?,
+            attendance_date: r.get(4)?,
+            status: r.get(5)?,
+            check_in_at: r.get(6)?,
+            check_out_at: r.get(7)?,
+            notes: r.get(8)?,
+        })
+    })?;
+    let mut out = Vec::new();
+    for r in rows {
+        out.push(r?);
+    }
+    Ok(out)
+}
+
+fn get_staff_attendance_by_id(conn: &Connection, id: &str) -> EmpResult<StaffAttendanceRecordView> {
+    conn.query_row(
+        "SELECT sa.id, sa.staff_id, st.full_name, st.staff_no, sa.attendance_date,
+                sa.status, sa.check_in_at, sa.check_out_at, sa.notes
+         FROM staff_attendance sa
+         INNER JOIN staff st ON st.id = sa.staff_id
+         WHERE sa.id = ?1",
+        params![id],
+        |r| {
+            Ok(StaffAttendanceRecordView {
+                id: r.get(0)?,
+                staff_id: r.get(1)?,
+                staff_name: r.get(2)?,
+                staff_no: r.get(3)?,
+                attendance_date: r.get(4)?,
+                status: r.get(5)?,
+                check_in_at: r.get(6)?,
+                check_out_at: r.get(7)?,
+                notes: r.get(8)?,
+            })
+        },
+    )
+    .map_err(Into::into)
+}

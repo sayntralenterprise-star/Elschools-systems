@@ -67,7 +67,10 @@ foreach ($ed in $editions) {
   $nsi = $nsi.Replace('!define BUNDLEID "ug.emp.desktop"', ('!define BUNDLEID "' + $ed.BundleId + '"'))
   $nsi = $nsi.Replace('!define OUTFILE "nsis-output.exe"', ('!define OUTFILE "' + $outExePath + '"'))
 
-  $webViewCopy = '    File /a "/oname=WebView2Loader.dll" "C:\Users\CHRISG~1\Desktop\ELSCHO~1\apps\desktop\SRC-TA~1\target\release\WebView2Loader.dll"'
+  $webViewCopy = '    File /a "/oname=WebView2Loader.dll" "C:\Users\Chris Gadgets Ug\Desktop\elschools\apps\desktop\src-tauri\target\release\WebView2Loader.dll"'
+  if (-not $nsi.Contains($webViewCopy)) {
+    $webViewCopy = '    File /a "/oname=WebView2Loader.dll" "C:\Users\CHRISG~1\Desktop\ELSCHO~1\apps\desktop\SRC-TA~1\target\release\WebView2Loader.dll"'
+  }
   if (-not $nsi.Contains($webViewCopy)) {
     throw "Could not find WebView2Loader.dll install marker in $nsisTemplate"
   }

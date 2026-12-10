@@ -26,6 +26,7 @@ import {
 } from '@/lib/erpTaxonomy'
 import { GRADING_PLUGINS, type GradingPlugin } from '@/lib/gradingEngine'
 import { normalizePromotionPolicy } from '@/lib/promotionEngine'
+import { isTauriRuntime } from '@/services/empBridge'
 import {
   getDefaultPoliciesForInstitution,
   getEnrollmentPeriods,
@@ -235,6 +236,21 @@ export function SchoolConfigProvider({ children }: { children: ReactNode }) {
       }
     } catch {
       // ignore storage errors
+    }
+    if (isTauriRuntime()) {
+      return [
+        normalizeTenant({
+          ...DEFAULT_TENANT,
+          id: 'emp-primary-institution',
+          schoolName: 'EduManage Pro',
+          shortCode: 'EMP',
+          motto: 'Excellence in Education',
+          adminName: 'Administrator',
+          adminRole: 'Owner / Director',
+          logoUrl: '',
+          stampUrl: '',
+        }),
+      ]
     }
     return INITIAL_SCHOOL_TENANTS
   })

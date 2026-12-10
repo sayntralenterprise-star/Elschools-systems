@@ -1,5 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { ErrorBoundary } from '@/components/ui/error-boundary'
 import { SchoolConfigProvider } from '@/context/SchoolConfigContext'
 import './index.css'
 import App from './App'
@@ -11,8 +12,10 @@ if (!rootEl) {
 
 createRoot(rootEl).render(
   <StrictMode>
-    <SchoolConfigProvider>
-      <App />
-    </SchoolConfigProvider>
+    <ErrorBoundary fallbackTitle="EduManage Pro encountered an unexpected error">
+      <SchoolConfigProvider>
+        <App />
+      </SchoolConfigProvider>
+    </ErrorBoundary>
   </StrictMode>
 )
