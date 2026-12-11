@@ -1,13 +1,9 @@
 import { useState } from 'react'
 import {
-  Award,
   Banknote,
   Copy,
-  Database,
   FileText,
-  HardDrive,
   Printer,
-  RefreshCw,
   Share2,
   UserCheck,
   Users,
@@ -69,8 +65,6 @@ interface OverviewDashboardProps {
 export function OverviewDashboard({
   onNavigateAttendance,
   onNavigate,
-  activeStudentCount = 4,
-  capacityLimit = 1000,
   onNotice,
 }: OverviewDashboardProps) {
   const { school, terms, formatCurrency } = useSchoolConfig()
@@ -337,49 +331,6 @@ export function OverviewDashboard({
           onMenuClick={() => onNotice('Website traffic channel summary.')}
         />
       </section>
-
-      {/* Compact EMP Offline Engine & Entitlements Compliance Bar */}
-      <SurfaceCard
-        as="section"
-        padding="none"
-        ariaLabel="Local engine and compliance status"
-        className="flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 text-xs"
-      >
-        <div className="flex items-center gap-2 font-semibold text-[#15803D]">
-          <Database className="h-4 w-4 text-[var(--color-accent)]" aria-hidden="true" />
-          <span>
-            Offline-First Engine Ready · {school.editionScope.replace('_', ' ').toUpperCase()} (
-            {school.currencyCode})
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-4 text-[var(--color-body)]">
-          <button
-            type="button"
-            onClick={() => onNavigate?.('platform-ops', { platformTab: 'backups' })}
-            className="inline-flex items-center gap-1.5 font-medium transition-colors hover:text-[var(--color-accent)]"
-          >
-            <HardDrive className="h-3.5 w-3.5" />
-            Backups &amp; FR-102 Export
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate?.('platform-ops', { platformTab: 'cloud' })}
-            className="inline-flex items-center gap-1.5 font-medium transition-colors hover:text-[var(--color-accent)]"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            Cloudflare R2 &amp; Sync
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate?.('platform-ops', { platformTab: 'licensing' })}
-            className="inline-flex items-center gap-1.5 font-medium transition-colors hover:text-[var(--color-accent)]"
-          >
-            <Award className="h-3.5 w-3.5" />
-            Licence: Perpetual ({activeStudentCount}/{capacityLimit} cap)
-          </button>
-        </div>
-      </SurfaceCard>
     </div>
   )
 }

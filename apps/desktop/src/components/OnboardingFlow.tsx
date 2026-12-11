@@ -247,11 +247,11 @@ interface WalkthroughStep {
 
 const WALKTHROUGH_STEPS: WalkthroughStep[] = [
   {
-    title: 'Single-Line Desktop Menu & Editions',
+    title: 'Activity Bar, Side Bar & Command Pill',
     description:
-      'Use the top menu bar (File, Institution, Students, Academics, Finance, Reports, Window, Help, elshad.ai) to jump anywhere. Switch editions in the title bar to see edition-specific modules.',
+      'Use the left Activity Bar to switch school domains (Overview, Learners, Academics, Operations, Finance & HR, Reports, Platform) and expand or collapse the Side Bar anytime.',
     targetNav: 'dashboard',
-    tip: 'Press Ctrl+K anytime for instant Quick Find across pages and learners.',
+    tip: 'Press Ctrl+B to toggle the Primary Side Bar, or Ctrl+K to open Quick Find from the top bar.',
     icon: Compass,
   },
   {
@@ -259,7 +259,7 @@ const WALKTHROUGH_STEPS: WalkthroughStep[] = [
     description:
       'Onboard learners from Admission -> Registration -> Class Placement -> Term Enrollment. Active students can be auto-rolled into the next term while inactive learners are tracked cleanly.',
     targetNav: 'students',
-    tip: 'Open Students -> Directory or Grading -> Subject Enrollment to assign Core & Elective subjects.',
+    tip: 'Open Learners & Admissions in the left Activity Bar to jump straight to Directory or Registration.',
     icon: Users,
   },
   {
@@ -271,19 +271,19 @@ const WALKTHROUGH_STEPS: WalkthroughStep[] = [
     icon: BookOpenCheck,
   },
   {
-    title: 'Multi-Window Workspace & Module Settings',
+    title: 'Multi-View Tabs & Split Workspace',
     description:
-      'Open multiple floating windows side-by-side or pop out any module from the Window menu. Module-specific settings open in their own focused window without leaving your current task.',
+      'Switch between open modules using the workspace tabs or the Open Views section in the Side Bar. Split two views side-by-side or pop any module out into a floating window.',
     targetNav: 'my-institution',
-    tip: 'Use the side-by-side tile button in the top-right bar whenever 2+ windows are open.',
+    tip: 'Use the layout toggles in the top-right bar whenever 2+ views are open.',
     icon: AppWindow,
   },
   {
-    title: 'Meet elshad.ai & Global Setup Anytime',
+    title: 'Meet elshad.ai & Status Bar Controls',
     description:
-      'Click elshad.ai next to Help for a minimalist school drafting and reporting assistant. You can also reopen Global School Setup from Institution -> Global School Setup... whenever policies change.',
+      'Launch the responsive elshad.ai slide-out chat panel from the top bar, Activity Bar, or bottom Status Bar. Check pending reminders, SQLite capacity, and notices right in the Status Bar.',
     targetNav: 'ai-assistant',
-    tip: 'Configure elshad.ai privacy preferences and credits via its gear icon.',
+    tip: 'Open Settings from the gear icon at the bottom of the left Activity Bar anytime.',
     icon: Sparkles,
   },
 ]
@@ -327,7 +327,7 @@ export function WorkspaceWalkthrough({
   return (
     <aside
       aria-label="Interactive product walkthrough"
-      className="no-print fixed bottom-5 right-5 z-[70] w-[calc(100%-2.5rem)] max-w-sm overflow-hidden rounded-[var(--radius-lg)] border border-[#1B365D]/40 bg-[var(--color-surface)] shadow-2xl"
+      className="no-print fixed bottom-8 right-4 z-[70] w-[calc(100%-2rem)] max-w-sm overflow-hidden rounded-[var(--radius-lg)] border border-[#1B365D]/40 bg-[var(--color-surface)] shadow-2xl"
     >
       {/* Header */}
       <div className="flex items-center justify-between gap-2 bg-[#0F2744] px-4 py-2.5 text-white">

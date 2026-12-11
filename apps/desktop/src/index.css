@@ -66,6 +66,7 @@
 @media print {
   aside,
   header,
+  footer,
   .no-print {
     display: none !important;
   }

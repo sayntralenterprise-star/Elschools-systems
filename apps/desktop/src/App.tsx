@@ -3,7 +3,21 @@ import { CheckCircle2, X } from 'lucide-react'
 import { ErrorBoundary } from '@/components/ui/error-boundary'
 import { LoginScreen, SetupWizardView } from '@/components/AuthScreens'
 import { CreateAttendanceModal } from '@/components/CreateAttendanceModal'
-import { DesktopChrome, type DesktopReminderItem } from '@/components/DesktopChrome'
+import { ActivityBar } from '@/components/workbench/ActivityBar'
+import { StatusBar } from '@/components/workbench/StatusBar'
+import { TopCommandBar } from '@/components/workbench/TopCommandBar'
+import {
+  AboutDialog,
+  QuickFindDialog,
+  ShortcutsDialog,
+} from '@/components/workbench/WorkbenchDialogs'
+import { WorkbenchSidebar } from '@/components/workbench/WorkbenchSidebar'
+import { WorkspaceTabsBar } from '@/components/workbench/WorkspaceTabsBar'
+import {
+  getDomainForNav,
+  type DesktopReminderItem,
+  type WorkbenchDomainId,
+} from '@/components/workbench/workbenchConfig'
 import { EarlyChildhoodDashboardView } from '@/components/EarlyChildhoodDashboardView'
 import { GlobalSchoolSetup } from '@/components/GlobalSchoolSetup'
 import {
@@ -17,13 +31,6 @@ import {
   MinimizedWindowsDock,
   type MdiWindowMode,
 } from '@/components/MdiWindowFrame'
-import {
-  SlideOver,
-  SlideOverContent,
-  SlideOverDescription,
-  SlideOverHeader,
-  SlideOverTitle,
-} from '@/components/ui/slide-over'
 import { OverviewDashboard } from '@/components/OverviewDashboard'
 import type { NavigationOptions } from '@/components/Topbar'
 import { AcademicsModule } from '@/components/modules/AcademicsModule'
@@ -140,6 +147,24 @@ export function App() {
   const [entitlements, setEntitlements] = useState<EntitlementSnapshot | null>(null)
 
   const [activeNav, setActiveNav] = useState<SidebarItemId>('dashboard')
+  const [activeDomain, setActiveDomain] = useState<WorkbenchDomainId>('overview')
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('emp_workbench_sidebar_open_v1')
+      return saved === null ? true : saved === '1'
+    } catch {
+      return true
+    }
+  })
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
+  const [quickFindOpen, setQuickFindOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [aboutOpen, setAboutOpen] = useState(false)
+  const [navHistory, setNavHistory] = useState<SidebarItemId[]>(['dashboard'])
+  const [navHistoryIndex, setNavHistoryIndex] = useState(0)
+  const navHistoryIndexRef = useRef(0)
+  navHistoryIndexRef.current = navHistoryIndex
+  const isHistoryStepRef = useRef(false)
   const [openWindows, setOpenWindows] = useState<SidebarItemId[]>(['dashboard'])
   const [minimizedWindows, setMinimizedWindows] = useState<SidebarItemId[]>([])
   const [windowMode, setWindowMode] = useState<MdiWindowMode>('maximized')
@@ -591,15 +616,49 @@ export function App() {
   }, [activeNav, enabledModules, school.editionScope, school.activeLevelFilter])
 
   useEffect(() => {
+    try {
+      localStorage.setItem('emp_workbench_sidebar_open_v1', sidebarOpen ? '1' : '0')
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [sidebarOpen])
+
+  useEffect(() => {
+    setActiveDomain(getDomainForNav(activeNav))
+    if (isHistoryStepRef.current) {
+      isHistoryStepRef.current = false
+      return
+    }
+    setNavHistory((prev) => {
+      const sliced = prev.slice(0, navHistoryIndexRef.current + 1)
+      if (sliced[sliced.length - 1] === activeNav) return prev
+      const next = [...sliced, activeNav].slice(-25)
+      setNavHistoryIndex(next.length - 1)
+      return next
+    })
+  }, [activeNav])
+
+  useEffect(() => {
     const handleShortcuts = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return
-      if (e.key.toLowerCase() === 'k') {
+      const key = e.key.toLowerCase()
+      if (key === 'k') {
         e.preventDefault()
         window.dispatchEvent(new Event('emp:focus-search'))
+      } else if (key === 'b') {
+        e.preventDefault()
+        setSidebarOpen((prev) => !prev)
       }
     }
+    const handleFocusSearch = () => {
+      setQuickFindOpen(true)
+    }
     window.addEventListener('keydown', handleShortcuts)
-    return () => window.removeEventListener('keydown', handleShortcuts)
+    window.addEventListener('emp:focus-search', handleFocusSearch)
+    return () => {
+      window.removeEventListener('keydown', handleShortcuts)
+      window.removeEventListener('emp:focus-search', handleFocusSearch)
+    }
   }, [])
 
   const activePeriod =
@@ -2027,8 +2086,47 @@ export function App() {
     }
   }
 
+  const canGoBack = navHistoryIndex > 0
+  const canGoForward = navHistoryIndex < navHistory.length - 1
+
+  const handleGoBack = () => {
+    if (!canGoBack) return
+    const nextIdx = navHistoryIndex - 1
+    const targetNav = navHistory[nextIdx]
+    if (!targetNav) return
+    isHistoryStepRef.current = true
+    setNavHistoryIndex(nextIdx)
+    navigateTo(targetNav)
+  }
+
+  const handleGoForward = () => {
+    if (!canGoForward) return
+    const nextIdx = navHistoryIndex + 1
+    const targetNav = navHistory[nextIdx]
+    if (!targetNav) return
+    isHistoryStepRef.current = true
+    setNavHistoryIndex(nextIdx)
+    navigateTo(targetNav)
+  }
+
+  const handleSelectDomain = (domainId: WorkbenchDomainId) => {
+    if (domainId === activeDomain) {
+      setSidebarOpen((prev) => !prev)
+      return
+    }
+    setActiveDomain(domainId)
+    setSidebarOpen(true)
+  }
+
+  const floatingWindowSummaries = floatingWindows.map((w) => ({
+    id: w.id,
+    title: w.title,
+    minimized: w.minimized,
+    isActive: focusedFloatingId === w.id,
+  }))
+
   return (
-    <div className="flex h-screen w-full flex-col overflow-hidden bg-[var(--color-canvas)] text-[var(--color-ink)]">
+    <div className="flex h-dvh w-full flex-col overflow-hidden bg-[#0F2744] text-[var(--color-ink)] print:bg-white">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-[var(--radius-md)] focus:bg-[var(--color-surface)] focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:shadow-lg"
@@ -2036,28 +2134,36 @@ export function App() {
         Skip to main content
       </a>
 
-      <DesktopChrome
+      <TopCommandBar
         activeNav={activeNav}
         openWindows={openWindows}
         minimizedWindows={minimizedWindows}
+        floatingWindows={floatingWindowSummaries}
         windowMode={windowMode}
-        enabledModules={enabledModules}
-        students={students}
-        reminders={desktopReminders}
-        capacity={desktopCapacity}
-        onOpenAiDrawer={() => setAiDrawerOpen(true)}
-        aiDrawerOpen={aiDrawerOpen}
-        session={session}
-        floatingWindows={floatingWindows.map((w) => ({
-          id: w.id,
-          title: w.title,
-          minimized: w.minimized,
-          isActive: focusedFloatingId === w.id,
-        }))}
+        sidebarOpen={sidebarOpen}
         showOpenWindowsBar={showOpenWindowsBar}
+        canGoBack={canGoBack}
+        canGoForward={canGoForward}
         canTileSplit={canTileSplit}
         allMinimized={allMinimized}
+        aiDrawerOpen={aiDrawerOpen}
+        capacity={desktopCapacity}
+        onGoBack={handleGoBack}
+        onGoForward={handleGoForward}
         onNavigate={navigateTo}
+        onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
+        onOpenMobileMenu={() => setMobileSidebarOpen(true)}
+        onOpenQuickFind={() => setQuickFindOpen(true)}
+        onOpenAiDrawer={() => setAiDrawerOpen((prev) => !prev)}
+        onOpenGlobalSetup={() => setGlobalSetupOpen(true)}
+        onReplayWelcome={() => {
+          setReplayPendingWelcome(true)
+          setSplashVisible(true)
+        }}
+        onStartWalkthrough={() => setWalkthroughOpen(true)}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
+        onOpenAbout={() => setAboutOpen(true)}
+        onToggleOpenWindowsBar={() => setShowOpenWindowsBar((prev) => !prev)}
         onSetWindowMode={handleSetWindowMode}
         onMinimizeWindow={handleMinimizeWindow}
         onRestoreAllMinimized={() => {
@@ -2068,24 +2174,70 @@ export function App() {
         onCloseOtherWindows={handleCloseOtherWindows}
         onOpenFloatingModuleWindow={openFloatingModuleWindow}
         onFocusFloatingWindow={focusFloatingWindow}
-        onCloseFloatingWindow={closeFloatingWindow}
         onCloseAllFloatingWindows={closeAllFloatingWindows}
-        onOpenGlobalSetup={() => setGlobalSetupOpen(true)}
-        onReplayWelcome={() => {
-          setReplayPendingWelcome(true)
-          setSplashVisible(true)
-        }}
-        onStartWalkthrough={() => setWalkthroughOpen(true)}
-        onToggleOpenWindowsBar={() => setShowOpenWindowsBar((prev) => !prev)}
-        onFocusSearch={() => window.dispatchEvent(new Event('emp:focus-search'))}
         onLogout={() => {
           void empBridge.logout().then(() => setSession(null))
         }}
         onNotice={showNotice}
       />
 
-      <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="relative flex min-h-0 flex-1 gap-1.5 overflow-hidden bg-[#0F2744] px-1.5 pb-0.5 sm:pl-0 sm:pr-1.5 print:gap-0 print:bg-white print:p-0">
+        <ActivityBar
+          activeDomain={activeDomain}
+          sidebarOpen={sidebarOpen}
+          enabledModules={enabledModules}
+          reminders={desktopReminders}
+          capacity={desktopCapacity}
+          aiDrawerOpen={aiDrawerOpen}
+          session={session}
+          onSelectDomain={handleSelectDomain}
+          onNavigate={navigateTo}
+          onOpenQuickFind={() => setQuickFindOpen(true)}
+          onOpenAiDrawer={() => setAiDrawerOpen((prev) => !prev)}
+          onOpenGlobalSetup={() => setGlobalSetupOpen(true)}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
+          onLogout={() => {
+            void empBridge.logout().then(() => setSession(null))
+          }}
+        />
+
+        <WorkbenchSidebar
+          activeDomain={activeDomain}
+          activeNav={activeNav}
+          openWindows={openWindows}
+          minimizedWindows={minimizedWindows}
+          floatingWindows={floatingWindowSummaries}
+          enabledModules={enabledModules}
+          reminders={desktopReminders}
+          sidebarOpen={sidebarOpen}
+          mobileOpen={mobileSidebarOpen}
+          session={session}
+          onSelectDomain={(dom) => setActiveDomain(dom)}
+          onNavigate={navigateTo}
+          onCloseWindow={handleCloseWindow}
+          onFocusFloatingWindow={focusFloatingWindow}
+          onCloseFloatingWindow={closeFloatingWindow}
+          onOpenFloatingModuleWindow={openFloatingModuleWindow}
+          onCollapseSidebar={() => setSidebarOpen(false)}
+          onCloseMobile={() => setMobileSidebarOpen(false)}
+          onOpenGlobalSetup={() => setGlobalSetupOpen(true)}
+        />
+
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[10px] border border-[#254870] bg-[var(--color-canvas)] shadow-xs print:rounded-none print:border-0">
+          <WorkspaceTabsBar
+            activeNav={activeNav}
+            openWindows={openWindows}
+            floatingWindows={floatingWindowSummaries}
+            showOpenWindowsBar={showOpenWindowsBar}
+            windowMode={windowMode}
+            canTileSplit={canTileSplit}
+            onNavigate={navigateTo}
+            onCloseWindow={handleCloseWindow}
+            onFocusFloatingWindow={focusFloatingWindow}
+            onCloseFloatingWindow={closeFloatingWindow}
+            onOpenFloatingModuleWindow={openFloatingModuleWindow}
+            onSetWindowMode={handleSetWindowMode}
+          />
           {allMinimized ? (
             <main
               id="main-content"
@@ -2219,7 +2371,76 @@ export function App() {
             onClose={handleCloseFromDock}
           />
         </div>
+
+        {/* VS Code-style Docked Right Secondary Side Bar for elshad.ai (Desktop md+) */}
+        {aiDrawerOpen && (
+          <aside
+            aria-label="elshad.ai chat side panel"
+            className="no-print hidden w-[340px] shrink-0 flex-col overflow-hidden rounded-[10px] border border-[#254870] bg-[var(--color-surface)] shadow-xs md:flex lg:w-[380px]"
+          >
+            <AiAssistantModule
+              compact
+              students={students}
+              onClose={() => setAiDrawerOpen(false)}
+              onOpenSettings={() => {
+                setAiDrawerOpen(false)
+                navigateTo('website-setting', { settingsTab: 'ai' })
+              }}
+              onNotice={showNotice}
+            />
+          </aside>
+        )}
       </div>
+
+      {/* Responsive Slide-Out Chat Panel on Mobile (< md) */}
+      {aiDrawerOpen && (
+        <div className="no-print fixed inset-x-0 top-[38px] bottom-[26px] z-50 flex justify-end md:hidden">
+          <div
+            className="fixed inset-x-0 top-[38px] bottom-[26px] bg-black/25 backdrop-blur-[1px]"
+            onClick={() => setAiDrawerOpen(false)}
+            aria-hidden="true"
+          />
+          <aside
+            aria-label="elshad.ai chat drawer"
+            className="relative z-10 m-1.5 flex w-[calc(100vw-0.75rem)] max-w-md flex-col overflow-hidden rounded-[10px] border border-[#254870]/50 bg-[var(--color-surface)] shadow-2xl"
+          >
+            <AiAssistantModule
+              compact
+              students={students}
+              onClose={() => setAiDrawerOpen(false)}
+              onOpenSettings={() => {
+                setAiDrawerOpen(false)
+                navigateTo('website-setting', { settingsTab: 'ai' })
+              }}
+              onNotice={showNotice}
+            />
+          </aside>
+        </div>
+      )}
+
+      <StatusBar
+        enabledModules={enabledModules}
+        reminders={desktopReminders}
+        capacity={desktopCapacity}
+        windowMode={windowMode}
+        aiDrawerOpen={aiDrawerOpen}
+        onNavigate={navigateTo}
+        onOpenAiDrawer={() => setAiDrawerOpen((prev) => !prev)}
+        onNotice={showNotice}
+      />
+
+      <QuickFindDialog
+        open={quickFindOpen}
+        onOpenChange={setQuickFindOpen}
+        enabledModules={enabledModules}
+        students={students}
+        session={session}
+        onNavigate={navigateTo}
+      />
+
+      <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+
+      <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} />
 
       <CreateAttendanceModal
         open={createModalOpen}
@@ -2268,33 +2489,11 @@ export function App() {
         onClose={() => setWalkthroughOpen(false)}
       />
 
-      <SlideOver open={aiDrawerOpen} onOpenChange={setAiDrawerOpen}>
-        <SlideOverContent size="xl" className="flex flex-col">
-          <SlideOverHeader>
-            <SlideOverTitle>elshad.ai Assistant</SlideOverTitle>
-            <SlideOverDescription>
-              Ask questions, draft parent messages, or summarize school data without leaving your current screen.
-            </SlideOverDescription>
-          </SlideOverHeader>
-          <div className="min-h-0 flex-1">
-            <AiAssistantModule
-              compact
-              students={students}
-              onOpenSettings={() => {
-                setAiDrawerOpen(false)
-                navigateTo('website-setting', { settingsTab: 'ai' })
-              }}
-              onNotice={showNotice}
-            />
-          </div>
-        </SlideOverContent>
-      </SlideOver>
-
       {statusMessage && (
         <div
           role="status"
           aria-live="polite"
-          className="no-print fixed bottom-5 right-5 z-[60] flex max-w-md items-start gap-2.5 rounded-[var(--radius-md)] border border-white/15 bg-[#0F2744] px-3.5 py-2.5 text-xs text-white shadow-xl"
+          className="no-print fixed bottom-8 right-4 z-[60] flex max-w-md items-start gap-2.5 rounded-[var(--radius-md)] border border-white/15 bg-[#0F2744] px-3.5 py-2.5 text-xs text-white shadow-xl"
         >
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#4ADE80]" aria-hidden="true" />
           <div className="min-w-0 flex-1 space-y-1">

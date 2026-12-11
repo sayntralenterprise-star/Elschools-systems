@@ -14,7 +14,7 @@ export const SlideOverOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      'fixed inset-0 z-50 bg-black/35 backdrop-blur-[1px] transition-opacity',
+      'fixed inset-x-0 top-[38px] bottom-[26px] z-40 bg-black/25 backdrop-blur-[1px] transition-opacity',
       className
     )}
     {...props}
@@ -30,10 +30,10 @@ export const SlideOverContent = React.forwardRef<
 >(({ className, children, size = 'lg', ...props }, ref) => {
   const widthClass =
     size === 'md'
-      ? 'max-w-[calc(100vw-0.75rem)] sm:max-w-md'
+      ? 'w-[calc(100vw-0.75rem)] sm:max-w-md'
       : size === 'xl'
-        ? 'max-w-[calc(100vw-0.75rem)] sm:max-w-xl lg:max-w-2xl'
-        : 'max-w-[calc(100vw-0.75rem)] sm:max-w-lg lg:max-w-xl'
+        ? 'w-[calc(100vw-0.75rem)] sm:max-w-xl lg:max-w-2xl'
+        : 'w-[calc(100vw-0.75rem)] sm:max-w-lg lg:max-w-xl'
 
   return (
     <DialogPrimitive.Portal>
@@ -41,16 +41,18 @@ export const SlideOverContent = React.forwardRef<
       <DialogPrimitive.Content
         ref={ref}
         className={cn(
-          'fixed inset-y-0 right-0 z-50 flex h-full w-full flex-col border-l border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-2xl sm:p-6',
+          'fixed right-1.5 top-[38px] bottom-[26px] z-50 flex flex-col overflow-hidden rounded-[10px] border border-[#254870]/45 bg-[var(--color-surface)] p-4 shadow-2xl sm:p-5',
           widthClass,
           className
         )}
         {...props}
       >
-        <div className="min-h-0 flex-1 overflow-y-auto pr-1">{children}</div>
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden pr-0.5 sm:pr-1">
+          {children}
+        </div>
         <DialogPrimitive.Close
           aria-label="Close slide-over panel"
-          className="absolute right-4 top-4 rounded-[var(--radius-sm)] p-1.5 text-[var(--color-muted)] transition-colors hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)]"
+          className="absolute right-3 top-3 rounded-[var(--radius-sm)] p-1.5 text-[var(--color-muted)] transition-colors hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)] sm:right-4 sm:top-4"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </DialogPrimitive.Close>

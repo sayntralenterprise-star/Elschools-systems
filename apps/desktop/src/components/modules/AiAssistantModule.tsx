@@ -22,6 +22,7 @@ interface AiAssistantModuleProps {
   students: ManagedStudent[]
   compact?: boolean
   onOpenSettings?: () => void
+  onClose?: () => void
   onNotice: (message: string) => void
 }
 
@@ -109,6 +110,7 @@ export function AiAssistantModule({
   students,
   compact = false,
   onOpenSettings,
+  onClose,
   onNotice,
 }: AiAssistantModuleProps) {
   const { school } = useSchoolConfig()
@@ -366,11 +368,18 @@ export function AiAssistantModule({
       )}
     >
       {/* Quiet Top Bar */}
-      <div className="flex shrink-0 items-center justify-between py-2">
+      <div
+        className={cn(
+          'flex shrink-0 items-center justify-between',
+          compact
+            ? 'h-9 border-b border-[var(--color-border-subtle)] bg-[#EDF1F7] px-3'
+            : 'py-2'
+        )}
+      >
         <div className="flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-[var(--color-accent)]" />
-          <span className="text-sm font-semibold tracking-tight text-[var(--color-ink)]">
-            elshad.ai
+          <span className="text-xs font-semibold tracking-tight text-[var(--color-ink)]">
+            {compact ? 'Chat · elshad.ai' : 'elshad.ai'}
           </span>
           <span className="rounded-full bg-[var(--color-surface-muted)] px-2 py-0.5 text-[10px] font-medium text-[var(--color-muted)]">
             Beta
@@ -385,13 +394,13 @@ export function AiAssistantModule({
             aria-label="Chat history"
             aria-expanded={historyOpen}
             className={cn(
-              'inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors',
+              'inline-flex h-7 w-7 items-center justify-center rounded-full transition-colors',
               historyOpen
                 ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
                 : 'text-[var(--color-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)]'
             )}
           >
-            <History className="h-4 w-4" />
+            <History className="h-3.5 w-3.5" />
           </button>
 
           <button
@@ -399,10 +408,10 @@ export function AiAssistantModule({
             onClick={handleNewChat}
             disabled={thinking}
             title="Start a new chat"
-            className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium text-[var(--color-body)] transition-colors hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)] disabled:opacity-50"
+            className="inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-medium text-[var(--color-body)] transition-colors hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)] disabled:opacity-50"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>New chat</span>
+            <span className={cn(compact && 'hidden sm:inline')}>New chat</span>
           </button>
 
           {onOpenSettings && (
@@ -411,9 +420,21 @@ export function AiAssistantModule({
               onClick={onOpenSettings}
               title="elshad.ai Settings"
               aria-label="Open elshad.ai settings"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-muted)] transition-colors hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)]"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--color-muted)] transition-colors hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)]"
             >
-              <Settings className="h-4 w-4" />
+              <Settings className="h-3.5 w-3.5" />
+            </button>
+          )}
+
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              title="Close Chat Panel"
+              aria-label="Close elshad.ai panel"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--color-muted)] transition-colors hover:bg-black/10 hover:text-[var(--color-ink)]"
+            >
+              <X className="h-3.5 w-3.5" />
             </button>
           )}
 
@@ -485,7 +506,7 @@ export function AiAssistantModule({
       </div>
 
       {/* Scrollable Conversation Area */}
-      <div className="flex-1 overflow-y-auto px-2 py-6">
+      <div className={cn('flex-1 overflow-y-auto', compact ? 'px-3 py-4' : 'px-2 py-6')}>
         {messages.length === 0 && !pending ? (
           <div className="mx-auto flex h-full max-w-xl flex-col items-center justify-center text-center">
             <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--color-surface-muted)] text-[var(--color-accent)]">
@@ -498,7 +519,12 @@ export function AiAssistantModule({
               Ask a question, draft a parent message, or summarize school reports.
             </p>
 
-            <div className="mt-7 grid w-full grid-cols-1 gap-2.5 text-left sm:grid-cols-2">
+            <div
+              className={cn(
+                'grid w-full text-left',
+                compact ? 'mt-5 grid-cols-1 gap-2' : 'mt-7 grid-cols-1 gap-2.5 sm:grid-cols-2'
+              )}
+            >
               {STARTERS.map((item) => (
                 <button
                   key={item.title}
@@ -507,7 +533,10 @@ export function AiAssistantModule({
                     setTopic(item.topic)
                     void runSend(item.prompt, item.topic)
                   }}
-                  className="rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] px-4 py-3 text-xs font-medium text-[var(--color-ink)] transition-colors hover:border-[var(--color-border)] hover:bg-[var(--color-surface-stripe)]"
+                  className={cn(
+                    'rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-surface)] text-xs font-medium text-[var(--color-ink)] transition-colors hover:border-[var(--color-border)] hover:bg-[var(--color-surface-stripe)]',
+                    compact ? 'px-3 py-2.5' : 'px-4 py-3'
+                  )}
                 >
                   {item.title}
                 </button>
@@ -632,7 +661,10 @@ export function AiAssistantModule({
       )}
 
       {/* Minimalist Bottom Composer */}
-      <form onSubmit={handleSubmit} className="shrink-0 pt-2 pb-1">
+      <form
+        onSubmit={handleSubmit}
+        className={cn('shrink-0 pt-2', compact ? 'px-3 pb-2.5' : 'pb-1')}
+      >
         <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-2.5 shadow-sm transition-colors focus-within:border-[var(--color-ink)]/35">
           <textarea
             rows={2}

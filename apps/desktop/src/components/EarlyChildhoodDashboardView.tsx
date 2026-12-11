@@ -2,12 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   AlertCircle,
   ArrowRight,
-  Award,
   Baby,
-  Database,
-  HardDrive,
   HeartHandshake,
-  RefreshCw,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react'
@@ -86,12 +82,9 @@ function getSeverityBadgeClass(severity: string | null): {
 
 export function EarlyChildhoodDashboardView({
   students,
-  activeStudentCount = 4,
-  capacityLimit = 1000,
   onNavigate,
-  onNotice,
 }: EarlyChildhoodDashboardViewProps) {
-  const { school, terms } = useSchoolConfig()
+  const { terms } = useSchoolConfig()
   const [ecData, setEcData] = useState<BrowserEcState | null>(null)
 
   useEffect(() => {
@@ -475,50 +468,6 @@ export function EarlyChildhoodDashboardView({
           </div>
         </SurfaceCard>
       </section>
-
-      <SurfaceCard
-        as="section"
-        padding="none"
-        ariaLabel="Local engine and compliance status"
-        className="flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 text-xs"
-      >
-        <div className="flex items-center gap-2 font-semibold text-[#15803D]">
-          <Database className="h-4 w-4 text-[var(--color-accent)]" aria-hidden="true" />
-          <span>
-            Offline-First Engine Ready · EARLY CHILDHOOD ({school.currencyCode})
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-4 text-[var(--color-body)]">
-          <button
-            type="button"
-            onClick={() => onNavigate('platform-ops', { platformTab: 'backups' })}
-            className="inline-flex items-center gap-1.5 font-medium transition-colors hover:text-[var(--color-accent)]"
-          >
-            <HardDrive className="h-3.5 w-3.5" aria-hidden="true" />
-            Backups &amp; Export
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              onNotice('Early Childhood sync status checked.')
-              onNavigate('platform-ops', { platformTab: 'cloud' })
-            }}
-            className="inline-flex items-center gap-1.5 font-medium transition-colors hover:text-[var(--color-accent)]"
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            Cloudflare R2 &amp; Sync
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('platform-ops', { platformTab: 'licensing' })}
-            className="inline-flex items-center gap-1.5 font-medium transition-colors hover:text-[var(--color-accent)]"
-          >
-            <Award className="h-3.5 w-3.5" aria-hidden="true" />
-            Licence: Perpetual ({activeStudentCount}/{capacityLimit} cap)
-          </button>
-        </div>
-      </SurfaceCard>
     </div>
   )
 }
