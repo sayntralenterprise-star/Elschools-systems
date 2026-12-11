@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import {
   AppWindow,
   ArrowLeft,
@@ -35,6 +36,7 @@ import {
   resolveActiveWorkspace,
   type ActiveWorkspaceId,
 } from '@/data/moduleRegistry'
+import { isTauriRuntime } from '@/services/empBridge'
 import { cn } from '@/lib/utils'
 
 type MenuActionItem =
@@ -197,6 +199,30 @@ export function TopCommandBar({
     } catch {
       onNotice('Fullscreen toggle is unavailable in this window.')
     }
+  }
+
+  const handleNativeMinimize = () => {
+    if (isTauriRuntime()) {
+      void getCurrentWindow().minimize()
+      return
+    }
+    onMinimizeWindow(activeNav)
+  }
+
+  const handleNativeMaximizeToggle = () => {
+    if (isTauriRuntime()) {
+      void getCurrentWindow().toggleMaximize()
+      return
+    }
+    handleToggleFullscreen()
+  }
+
+  const handleNativeClose = () => {
+    if (isTauriRuntime()) {
+      void getCurrentWindow().close()
+      return
+    }
+    onLogout()
   }
 
   const menus = useMemo<MenuDefinition[]>(() => {
@@ -559,6 +585,7 @@ export function TopCommandBar({
   return (
     <header
       ref={barRef}
+      data-tauri-drag-region
       aria-label="Workbench command and title bar"
       className="no-print relative z-50 flex h-9 shrink-0 select-none items-center justify-between gap-2 bg-[#0F2744] px-2.5 text-white"
     >
@@ -774,7 +801,10 @@ export function TopCommandBar({
       </div>
 
       {/* Center: VS Code-style Command / Quick Find Pill + elshad.ai Chat Toggle */}
-      <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5 px-1">
+      <div
+        data-tauri-drag-region
+        className="flex min-w-0 flex-1 items-center justify-center gap-1.5 px-1"
+      >
         <button
           type="button"
           onClick={onOpenQuickFind}
@@ -938,13 +968,13 @@ export function TopCommandBar({
           <div className="flex items-center gap-0.5 border-l border-white/15 pl-1">
             <button
               type="button"
-              disabled={allMinimized}
-              onClick={() => onMinimizeWindow(activeNav)}
-              title="Minimize Active View"
-              aria-label="Minimize active view"
+              disabled={!isTauriRuntime() && allMinimized}
+              onClick={handleNativeMinimize}
+              title={isTauriRuntime() ? 'Minimize Window' : 'Minimize Active View'}
+              aria-label={isTauriRuntime() ? 'Minimize window' : 'Minimize active view'}
               className={cn(
                 'inline-flex h-6 w-6 items-center justify-center rounded transition-colors',
-                allMinimized
+                !isTauriRuntime() && allMinimized
                   ? 'cursor-not-allowed text-white/30'
                   : 'text-white/80 hover:bg-white/15 hover:text-white'
               )}
@@ -953,18 +983,18 @@ export function TopCommandBar({
             </button>
             <button
               type="button"
-              onClick={handleToggleFullscreen}
-              title="Toggle Fullscreen"
-              aria-label="Toggle fullscreen"
+              onClick={handleNativeMaximizeToggle}
+              title={isTauriRuntime() ? 'Maximize / Restore Window' : 'Toggle Fullscreen'}
+              aria-label={isTauriRuntime() ? 'Maximize or restore window' : 'Toggle fullscreen'}
               className="hidden h-6 w-6 items-center justify-center rounded text-white/80 transition-colors hover:bg-white/15 hover:text-white sm:inline-flex"
             >
               <Maximize2 className="h-3 w-3" aria-hidden="true" />
             </button>
             <button
               type="button"
-              onClick={onLogout}
-              title="Sign Out / Lock Session"
-              aria-label="Sign out"
+              onClick={handleNativeClose}
+              title={isTauriRuntime() ? 'Close Application' : 'Sign Out / Lock Session'}
+              aria-label={isTauriRuntime() ? 'Close application' : 'Sign out'}
               className="inline-flex h-6 w-6 items-center justify-center rounded text-white/80 transition-colors hover:bg-[#DC2626] hover:text-white"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />

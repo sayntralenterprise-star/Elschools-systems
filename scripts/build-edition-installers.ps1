@@ -1,6 +1,6 @@
 $ErrorActionPreference = "Stop"
 
-$repoRoot = "C:\Users\Chris Gadgets Ug\Desktop\elschools"
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $nsisTemplate = Join-Path $repoRoot "apps\desktop\src-tauri\target\release\nsis\x64\installer.nsi"
 $nsisDir = Split-Path $nsisTemplate -Parent
 $makensis = "C:\Users\Chris Gadgets Ug\AppData\Local\tauri\NSIS\makensis.exe"
@@ -51,6 +51,10 @@ $editions = @(
 )
 
 $baseTemplate = [System.IO.File]::ReadAllText($nsisTemplate, [System.Text.Encoding]::UTF8)
+$baseTemplate = $baseTemplate.Replace(
+  "C:\Users\Chris Gadgets Ug\Desktop\elschools",
+  $repoRoot
+)
 
 foreach ($ed in $editions) {
   $edDir = Join-Path $workRoot $ed.Slug
@@ -67,16 +71,15 @@ foreach ($ed in $editions) {
   $nsi = $nsi.Replace('!define BUNDLEID "ug.emp.desktop"', ('!define BUNDLEID "' + $ed.BundleId + '"'))
   $nsi = $nsi.Replace('!define OUTFILE "nsis-output.exe"', ('!define OUTFILE "' + $outExePath + '"'))
 
-  $webViewCopy = '    File /a "/oname=WebView2Loader.dll" "C:\Users\Chris Gadgets Ug\Desktop\elschools\apps\desktop\src-tauri\target\release\WebView2Loader.dll"'
-  if (-not $nsi.Contains($webViewCopy)) {
-    $webViewCopy = '    File /a "/oname=WebView2Loader.dll" "C:\Users\CHRISG~1\Desktop\ELSCHO~1\apps\desktop\SRC-TA~1\target\release\WebView2Loader.dll"'
-  }
-  if (-not $nsi.Contains($webViewCopy)) {
+  $webViewCopyPattern = '(?m)^(\s*File /a "/oname=WebView2Loader\.dll".*)$'
+  if (-not [regex]::IsMatch($nsi, $webViewCopyPattern)) {
     throw "Could not find WebView2Loader.dll install marker in $nsisTemplate"
   }
-  $nsi = $nsi.Replace(
-    $webViewCopy,
-    ($webViewCopy + "`r`n" + '    File "/oname=edition.lock" "' + $lockFile + '"')
+  $nsi = [regex]::Replace(
+    $nsi,
+    $webViewCopyPattern,
+    ('$1' + "`r`n" + '    File "/oname=edition.lock" "' + $lockFile + '"'),
+    [System.Text.RegularExpressions.RegexOptions]::None
   )
 
   $webViewDelete = '    Delete "$INSTDIR\WebView2Loader.dll"'

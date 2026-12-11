@@ -14,11 +14,13 @@
       {
         "label": "main",
         "title": "Education Management Platform (EMP)",
-        "width": 1366,
-        "height": 768,
+        "width": 1280,
+        "height": 680,
         "minWidth": 640,
         "minHeight": 560,
-        "resizable": true
+        "resizable": true,
+        "maximized": true,
+        "decorations": false
       }
     ],
     "security": {
