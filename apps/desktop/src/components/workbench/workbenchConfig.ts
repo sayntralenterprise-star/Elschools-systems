@@ -7,6 +7,7 @@ import {
   CalendarRange,
   CircleDollarSign,
   ClipboardList,
+  Compass,
   FileText,
   GraduationCap,
   HeartHandshake,
@@ -65,6 +66,7 @@ export const WORKSPACE_OPTIONS: Array<{ id: ActiveWorkspaceId; label: string }> 
 ]
 
 export const NAV_ICON_MAP: Record<SidebarItemId, typeof LayoutGrid> = {
+  welcome: Compass,
   dashboard: Home,
   'my-institution': Building2,
   'ec-pickup': ShieldCheck,
@@ -104,7 +106,7 @@ export const WORKBENCH_DOMAINS: WorkbenchDomainDefinition[] = [
     title: 'Overview',
     shortLabel: 'Overview',
     icon: Home,
-    navIds: ['dashboard', 'my-institution'],
+    navIds: ['welcome', 'dashboard', 'my-institution'],
   },
   {
     id: 'learners',
@@ -170,6 +172,7 @@ export function getDynamicNavLabel(
   terms: ReturnType<typeof useSchoolConfig>['terms'],
   ecMode: boolean
 ): string {
+  if (id === 'welcome') return 'Welcome'
   if (id === 'dashboard') return ecMode ? 'Early Childhood Home' : 'Dashboard'
   if (id === 'my-institution') return 'My Institution'
   if (id === 'registration') return `${terms.learnerSingular} Registration`

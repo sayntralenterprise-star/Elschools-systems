@@ -11,6 +11,7 @@ import {
   ChevronRight,
   CircleDollarSign,
   ClipboardList,
+  Compass,
   FileText,
   GraduationCap,
   HeartHandshake,
@@ -43,6 +44,7 @@ import { cn } from '@/lib/utils'
 import type { CapacityStatus } from '@/services/ipc'
 
 const ICON_MAP: Record<SidebarItemId, typeof LayoutGrid> = {
+  welcome: Compass,
   dashboard: LayoutGrid,
   'my-institution': Building2,
   'ec-pickup': ShieldCheck,

@@ -32,6 +32,7 @@ import {
   type MdiWindowMode,
 } from '@/components/MdiWindowFrame'
 import { OverviewDashboard } from '@/components/OverviewDashboard'
+import { WelcomePageView } from '@/components/WelcomePageView'
 import type { NavigationOptions } from '@/components/Topbar'
 import { AcademicsModule } from '@/components/modules/AcademicsModule'
 import { AdmissionsModule } from '@/components/modules/AdmissionsModule'
@@ -165,7 +166,7 @@ export function App() {
   const navHistoryIndexRef = useRef(0)
   navHistoryIndexRef.current = navHistoryIndex
   const isHistoryStepRef = useRef(false)
-  const [openWindows, setOpenWindows] = useState<SidebarItemId[]>(['dashboard'])
+  const [openWindows, setOpenWindows] = useState<SidebarItemId[]>(['dashboard', 'welcome'])
   const [minimizedWindows, setMinimizedWindows] = useState<SidebarItemId[]>([])
   const [windowMode, setWindowMode] = useState<MdiWindowMode>('maximized')
   const [showOpenWindowsBar, setShowOpenWindowsBar] = useState(true)
@@ -1941,6 +1942,16 @@ export function App() {
             activeStudentCount={activeStudentsCount}
             onCapacityChanged={() => void refreshEngineState()}
             onNotice={showNotice}
+          />
+        )
+
+      case 'welcome':
+        return (
+          <WelcomePageView
+            onNavigate={navigateTo}
+            onNavigateAttendance={() => navigateTo('attendance')}
+            activeStudentCount={activeStudentsCount}
+            staffCount={staff.length}
           />
         )
 

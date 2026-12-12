@@ -70,6 +70,7 @@ export type SidebarGroup =
   | 'Insights & System'
 
 export const SIDEBAR_ITEMS = [
+  { id: 'welcome', label: 'Welcome', group: 'Overview' as SidebarGroup },
   { id: 'dashboard', label: 'Dashboard', group: 'Overview' as SidebarGroup },
   { id: 'my-institution', label: 'My Institution', group: 'Overview' as SidebarGroup },
   { id: 'ec-pickup', label: 'Pickup Gate', group: 'Early Childhood' as SidebarGroup },

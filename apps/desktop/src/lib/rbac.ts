@@ -2,6 +2,7 @@ import type { SidebarItemId } from '@/data/mockAttendance'
 import type { AuthSession } from '@/services/ipc'
 
 const BURSAR_ALLOWED = new Set<SidebarItemId>([
+  'welcome',
   'dashboard',
   'my-institution',
   'students',
@@ -12,6 +13,7 @@ const BURSAR_ALLOWED = new Set<SidebarItemId>([
 ])
 
 const TEACHER_ALLOWED = new Set<SidebarItemId>([
+  'welcome',
   'dashboard',
   'my-institution',
   'students',
@@ -28,6 +30,7 @@ const TEACHER_ALLOWED = new Set<SidebarItemId>([
 ])
 
 const CAREGIVER_ALLOWED = new Set<SidebarItemId>([
+  'welcome',
   'dashboard',
   'my-institution',
   'students',
