@@ -44,6 +44,7 @@ import {
   CURRENCY_CONFIGS,
   DEFAULT_ROLES_MATRIX,
   INSTITUTION_BLUEPRINTS,
+  THEME_MODES,
   THEME_PRESETS,
   getSessionOptions,
   type CurrencyCode,
@@ -126,6 +127,8 @@ export function SettingsModule({
     terms,
     gradingPlugin,
     tenants,
+    themeMode,
+    setThemeMode,
     switchSchool,
     updateSchool,
     applyBlueprint,
@@ -812,7 +815,99 @@ export function SettingsModule({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              {/* Interface Color Theme Mode (GitHub Light / GitHub Dark Dimmed / Classic) */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-[var(--color-ink)]">
+                    Interface Theme Mode
+                  </label>
+                  <span className="text-[10px] text-[var(--color-muted)]">
+                    Applies across workspace
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 gap-2">
+                  {THEME_MODES.map((mode) => {
+                    const isSelected = themeMode === mode.id
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        onClick={() => {
+                          setThemeMode(mode.id)
+                          onNotice?.(`Theme switched to ${mode.name}.`)
+                        }}
+                        aria-pressed={isSelected}
+                        className={cn(
+                          'flex items-center justify-between gap-3 rounded-[var(--radius-md)] border p-2.5 text-left transition-colors',
+                          isSelected
+                            ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)]'
+                            : 'border-[var(--color-border-subtle)] bg-[var(--color-surface-stripe)] hover:border-[var(--color-border)] hover:bg-[var(--color-surface-muted)]'
+                        )}
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          {/* Mini theme preview card */}
+                          <div
+                            className="flex h-8 w-11 shrink-0 overflow-hidden rounded-[4px] border"
+                            style={{
+                              backgroundColor: mode.canvas,
+                              borderColor: mode.border,
+                            }}
+                            aria-hidden="true"
+                          >
+                            <div
+                              className="h-full w-3 shrink-0"
+                              style={{ backgroundColor: mode.chrome }}
+                            />
+                            <div className="flex flex-1 flex-col justify-between p-1">
+                              <div
+                                className="h-2 w-full rounded-[2px]"
+                                style={{ backgroundColor: mode.surface }}
+                              />
+                              <div className="flex gap-0.5">
+                                <span
+                                  className="h-1.5 w-3 rounded-full"
+                                  style={{ backgroundColor: mode.accent }}
+                                />
+                                <span
+                                  className="h-1.5 w-2 rounded-full"
+                                  style={{ backgroundColor: mode.cta }}
+                                />
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-semibold text-[var(--color-ink)]">
+                                {mode.name}
+                              </span>
+                              <span className="rounded-full border border-[var(--color-border)] px-1.5 py-0.2 text-[9px] font-medium uppercase text-[var(--color-muted)]">
+                                {mode.isDark ? 'Dark' : 'Light'}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 line-clamp-1 text-[10px] text-[var(--color-muted)]">
+                              {mode.description}
+                            </p>
+                          </div>
+                        </div>
+
+                        {isSelected && (
+                          <CheckCircle2
+                            className="h-4 w-4 shrink-0 text-[var(--color-accent)]"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <div className="border-t border-[var(--color-border-subtle)] pt-3">
+                <label className="mb-2 block text-xs font-semibold text-[var(--color-ink)]">
+                  Accent & Primary Button Presets
+                </label>
+                <div className="grid grid-cols-2 gap-2">
                 {THEME_PRESETS.map((preset) => {
                   const active =
                     school.accentColor.toLowerCase() === preset.accentColor.toLowerCase()
@@ -841,6 +936,7 @@ export function SettingsModule({
                     </button>
                   )
                 })}
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">

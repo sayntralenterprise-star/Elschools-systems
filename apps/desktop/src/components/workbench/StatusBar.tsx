@@ -90,7 +90,7 @@ export function StatusBar({
     <footer
       ref={barRef}
       aria-label="Workbench status bar"
-      className="no-print relative z-40 flex h-6 shrink-0 select-none items-center justify-between gap-2 bg-[#0F2744] px-2.5 text-[11px] text-white/85"
+      className="no-print relative z-40 flex h-6 shrink-0 select-none items-center justify-between gap-2 border-t border-[var(--color-chrome-border)] bg-[var(--color-chrome)] px-2.5 text-[11px] text-[var(--color-chrome-body)]"
     >
       {/* Left Cluster: School/Edition, Pending Action Reminders, SQLite & Licence */}
       <div className="flex min-w-0 items-center gap-1">
@@ -98,9 +98,9 @@ export function StatusBar({
           type="button"
           onClick={() => onNavigate('my-institution')}
           title={`${school.schoolName} · ${editionTitle} Edition`}
-          className="inline-flex h-5 max-w-[190px] items-center gap-1 rounded px-1.5 font-medium text-white transition-colors hover:bg-white/12"
+          className="inline-flex h-5 max-w-[190px] items-center gap-1 rounded px-1.5 font-medium text-[var(--color-chrome-ink)] transition-colors hover:bg-[var(--color-chrome-hover)]"
         >
-          <GitBranch className="h-3 w-3 shrink-0 text-[#7DD3FC]" aria-hidden="true" />
+          <GitBranch className="h-3 w-3 shrink-0 text-[var(--color-chrome-accent)]" aria-hidden="true" />
           <span className="truncate">
             {school.shortCode} · {editionTitle}
           </span>
@@ -114,8 +114,8 @@ export function StatusBar({
             aria-label={`Action reminders (${activeRemindersCount})`}
             title="School Action Reminders"
             className={cn(
-              'inline-flex h-5 items-center gap-1 rounded px-1.5 transition-colors hover:bg-white/12',
-              remindersOpen && 'bg-white/15 text-white'
+              'inline-flex h-5 items-center gap-1 rounded px-1.5 transition-colors hover:bg-[var(--color-chrome-hover)]',
+              remindersOpen && 'bg-[var(--color-chrome-elevated)] text-[var(--color-chrome-ink)]'
             )}
           >
             {activeRemindersCount > 0 ? (
@@ -178,7 +178,7 @@ export function StatusBar({
           type="button"
           onClick={() => onNavigate('platform-ops', { platformTab: 'licensing' })}
           title="Offline-First SQLite Engine & Capacity Licence"
-          className="hidden h-5 items-center gap-1.5 rounded px-1.5 transition-colors hover:bg-white/12 sm:inline-flex"
+          className="hidden h-5 items-center gap-1.5 rounded px-1.5 transition-colors hover:bg-[var(--color-chrome-hover)] sm:inline-flex"
         >
           <span
             className={cn(
@@ -187,9 +187,9 @@ export function StatusBar({
             )}
             aria-hidden="true"
           />
-          <Database className="h-3 w-3 text-white/75" aria-hidden="true" />
+          <Database className="h-3 w-3 text-[var(--color-chrome-muted)]" aria-hidden="true" />
           <span className="hidden lg:inline">{isCapWarn ? 'Cap Alert' : 'SQLite Ready'}</span>
-          <span className="tabular-nums text-white/75">
+          <span className="tabular-nums text-[var(--color-chrome-muted)]">
             {capacity.activeStudents}/{capacity.capacityLimit}
           </span>
         </button>
@@ -201,12 +201,12 @@ export function StatusBar({
           type="button"
           onClick={() => onNavigate('website-setting', { settingsTab: 'academic' })}
           title="Active Session & Currency"
-          className="hidden h-5 items-center rounded px-1.5 text-white/85 transition-colors hover:bg-white/12 sm:inline-flex"
+          className="hidden h-5 items-center rounded px-1.5 text-[var(--color-chrome-body)] transition-colors hover:bg-[var(--color-chrome-hover)] sm:inline-flex"
         >
           {school.currentSession} · {school.currencyCode}
         </button>
 
-        <span className="hidden h-5 items-center rounded px-1.5 text-white/75 md:inline-flex">
+        <span className="hidden h-5 items-center rounded px-1.5 text-[var(--color-chrome-muted)] md:inline-flex">
           {windowModeLabel}
         </span>
 
@@ -215,11 +215,11 @@ export function StatusBar({
           onClick={onOpenAiDrawer}
           title="Open elshad.ai Assistant"
           className={cn(
-            'inline-flex h-5 items-center gap-1 rounded px-1.5 transition-colors hover:bg-white/12',
-            aiDrawerOpen ? 'text-[#7DD3FC]' : 'text-white/85'
+            'inline-flex h-5 items-center gap-1 rounded px-1.5 transition-colors hover:bg-[var(--color-chrome-hover)]',
+            aiDrawerOpen ? 'text-[var(--color-chrome-accent)]' : 'text-[var(--color-chrome-body)]'
           )}
         >
-          <Sparkles className="h-3 w-3 text-[#7DD3FC]" aria-hidden="true" />
+          <Sparkles className="h-3 w-3 text-[var(--color-chrome-accent)]" aria-hidden="true" />
           <span className="hidden sm:inline">elshad.ai</span>
         </button>
 
@@ -228,7 +228,7 @@ export function StatusBar({
           onClick={handleOpenNotices}
           title="School Notices & Circulars"
           aria-label="Open school notices"
-          className="inline-flex h-5 items-center gap-1 rounded px-1.5 transition-colors hover:bg-white/12 hover:text-white"
+          className="inline-flex h-5 items-center gap-1 rounded px-1.5 transition-colors hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)]"
         >
           <Bell className="h-3 w-3" aria-hidden="true" />
         </button>

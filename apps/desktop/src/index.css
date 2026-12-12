@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
-:root {
+:root,
+:root[data-theme="classic"] {
+  color-scheme: light;
   --color-canvas: #f5f6fa;
   --color-surface: #ffffff;
   --color-surface-muted: #f2f3f7;
@@ -18,8 +20,24 @@
   --color-danger: #dc2626;
   --color-danger-soft: #fef2f2;
   --color-success: #10b981;
+  --color-warning: #d97706;
   --color-holiday: #6366f1;
   --color-avatar-bg: #08b6ce;
+
+  /* Workbench Chrome (Classic Navy) */
+  --color-chrome: #0f2744;
+  --color-chrome-sidebar: #132944;
+  --color-chrome-footer: #10243d;
+  --color-chrome-elevated: #1e3f66;
+  --color-chrome-hover: #193556;
+  --color-chrome-subtle: #0e2036;
+  --color-chrome-border: #1f3b5e;
+  --color-chrome-ink: #ffffff;
+  --color-chrome-body: #cbd5e1;
+  --color-chrome-muted: #94a3b8;
+  --color-chrome-accent: #7dd3fc;
+  --color-chrome-pill: #2563eb;
+
   --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --radius-sm: 0.1875rem;
   --radius-md: 0.25rem;
@@ -28,6 +46,84 @@
   --duration-fast: 120ms;
   --duration-normal: 200ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* GitHub Light (Primer Light) */
+:root[data-theme="github-light"] {
+  color-scheme: light;
+  --color-canvas: #f6f8fa;
+  --color-surface: #ffffff;
+  --color-surface-muted: #eaeef2;
+  --color-surface-stripe: #f6f8fa;
+  --color-ink: #1f2328;
+  --color-body: #424a53;
+  --color-muted: #656d76;
+  --color-border: #d0d7de;
+  --color-border-subtle: #eaeef2;
+  --color-accent: #0969da;
+  --color-accent-soft: #ddf4ff;
+  --color-accent-pressed: #0550ae;
+  --color-cta: #1f883d;
+  --color-cta-hover: #1a7f37;
+  --color-danger: #cf222e;
+  --color-danger-soft: #ffebe9;
+  --color-success: #1a7f37;
+  --color-warning: #9a6700;
+  --color-holiday: #8250df;
+  --color-avatar-bg: #0969da;
+
+  /* Workbench Chrome (GitHub Light Header & Sidebar) */
+  --color-chrome: #f6f8fa;
+  --color-chrome-sidebar: #f6f8fa;
+  --color-chrome-footer: #eaeef2;
+  --color-chrome-elevated: #ffffff;
+  --color-chrome-hover: #eaeef2;
+  --color-chrome-subtle: #eaeef2;
+  --color-chrome-border: #d0d7de;
+  --color-chrome-ink: #1f2328;
+  --color-chrome-body: #424a53;
+  --color-chrome-muted: #656d76;
+  --color-chrome-accent: #0969da;
+  --color-chrome-pill: #0969da;
+}
+
+/* GitHub Dark Dimmed (Primer Dark Dimmed) */
+:root[data-theme="github-dark-dimmed"] {
+  color-scheme: dark;
+  --color-canvas: #1c2128;
+  --color-surface: #22272e;
+  --color-surface-muted: #2d333b;
+  --color-surface-stripe: #262c34;
+  --color-ink: #adbac7;
+  --color-body: #909dab;
+  --color-muted: #768390;
+  --color-border: #444c56;
+  --color-border-subtle: #373e47;
+  --color-accent: #539bf5;
+  --color-accent-soft: rgba(56, 139, 253, 0.15);
+  --color-accent-pressed: #316dca;
+  --color-cta: #347d39;
+  --color-cta-hover: #46954a;
+  --color-danger: #e5534b;
+  --color-danger-soft: rgba(229, 83, 75, 0.15);
+  --color-success: #57ab5a;
+  --color-warning: #c69026;
+  --color-holiday: #986ee2;
+  --color-avatar-bg: #316dca;
+
+  /* Workbench Chrome (GitHub Dark Dimmed) */
+  --color-chrome: #1c2128;
+  --color-chrome-sidebar: #1c2128;
+  --color-chrome-footer: #181d23;
+  --color-chrome-elevated: #2d333b;
+  --color-chrome-hover: #262c34;
+  --color-chrome-subtle: #22272e;
+  --color-chrome-border: #373e47;
+  --color-chrome-ink: #adbac7;
+  --color-chrome-body: #909dab;
+  --color-chrome-muted: #768390;
+  --color-chrome-accent: #539bf5;
+  --color-chrome-pill: #316dca;
 }
 
 @layer base {
@@ -51,6 +147,71 @@
   :focus-visible {
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
+  }
+
+  :root[data-theme="github-dark-dimmed"] input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+  :root[data-theme="github-dark-dimmed"] select,
+  :root[data-theme="github-dark-dimmed"] textarea {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    border-color: var(--color-border);
+  }
+}
+
+/* Dark-dimmed compatibility overrides for legacy hardcoded light Tailwind classes */
+:root[data-theme="github-dark-dimmed"] {
+  .bg-white {
+    background-color: var(--color-surface) !important;
+  }
+  .bg-gray-50,
+  .bg-slate-50,
+  .bg-zinc-50 {
+    background-color: var(--color-surface-stripe) !important;
+  }
+  .bg-gray-100,
+  .bg-slate-100,
+  .bg-zinc-100 {
+    background-color: var(--color-surface-muted) !important;
+  }
+  .text-gray-900,
+  .text-slate-900,
+  .text-gray-800,
+  .text-slate-800 {
+    color: var(--color-ink) !important;
+  }
+  .text-gray-700,
+  .text-slate-700,
+  .text-gray-600,
+  .text-slate-600 {
+    color: var(--color-body) !important;
+  }
+  .text-gray-500,
+  .text-slate-500,
+  .text-gray-400,
+  .text-slate-400 {
+    color: var(--color-muted) !important;
+  }
+  .border-gray-200,
+  .border-slate-200,
+  .border-gray-300,
+  .border-slate-300 {
+    border-color: var(--color-border) !important;
+  }
+  .border-gray-100,
+  .border-slate-100 {
+    border-color: var(--color-border-subtle) !important;
+  }
+  .divide-gray-200 > :not(:last-child),
+  .divide-slate-200 > :not(:last-child),
+  .divide-gray-100 > :not(:last-child),
+  .divide-slate-100 > :not(:last-child) {
+    border-color: var(--color-border-subtle) !important;
+  }
+  .hover\:bg-gray-50:hover,
+  .hover\:bg-slate-50:hover,
+  .hover\:bg-gray-100:hover,
+  .hover\:bg-slate-100:hover {
+    background-color: var(--color-surface-muted) !important;
   }
 }
 

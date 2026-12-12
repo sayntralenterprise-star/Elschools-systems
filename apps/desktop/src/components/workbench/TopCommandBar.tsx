@@ -11,12 +11,14 @@ import {
   Maximize2,
   Menu,
   Minus,
+  Moon,
   MoreHorizontal,
   PanelLeft,
   PanelRight,
   Search,
   Sparkles,
   Square,
+  Sun,
   X,
 } from 'lucide-react'
 import { SchoolBrandMark } from '@/components/Avatars'
@@ -36,6 +38,7 @@ import {
   resolveActiveWorkspace,
   type ActiveWorkspaceId,
 } from '@/data/moduleRegistry'
+import { THEME_MODES } from '@/data/schoolPresets'
 import { isTauriRuntime } from '@/services/empBridge'
 import { cn } from '@/lib/utils'
 
@@ -138,6 +141,8 @@ export function TopCommandBar({
     school,
     terms,
     tenants,
+    themeMode,
+    setThemeMode,
     switchSchool,
     setActiveLevelFilter,
     isEmbedMode,
@@ -384,6 +389,17 @@ export function TopCommandBar({
             checked: aiDrawerOpen,
             onSelect: closeAnd(onOpenAiDrawer),
           },
+          { kind: 'separator', id: 'sep-view-theme' },
+          ...THEME_MODES.map((t) => ({
+            kind: 'action' as const,
+            id: `view-theme-${t.id}`,
+            label: `Theme: ${t.name}`,
+            checked: themeMode === t.id,
+            onSelect: closeAnd(() => {
+              setThemeMode(t.id)
+              onNotice(`Theme switched to ${t.name}.`)
+            }),
+          })),
           ...viewLevelItems,
         ],
       },
@@ -587,7 +603,7 @@ export function TopCommandBar({
       ref={barRef}
       data-tauri-drag-region
       aria-label="Workbench command and title bar"
-      className="no-print relative z-50 flex h-9 shrink-0 select-none items-center justify-between gap-2 bg-[#0F2744] px-2.5 text-white"
+      className="no-print relative z-50 flex h-9 shrink-0 select-none items-center justify-between gap-2 border-b border-[var(--color-chrome-border)] bg-[var(--color-chrome)] px-2.5 text-[var(--color-chrome-ink)]"
     >
       {/* Left: Mobile Drawer Trigger, App Mark, Compact Menus, Back/Forward History */}
       <div className="flex min-w-0 shrink-0 items-center gap-1">
@@ -595,7 +611,7 @@ export function TopCommandBar({
           type="button"
           onClick={onOpenMobileMenu}
           aria-label="Open navigation sidebar"
-          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-white/80 transition-colors hover:bg-white/12 hover:text-white lg:hidden"
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-[var(--color-chrome-body)] transition-colors hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)] lg:hidden"
         >
           <Menu className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -604,7 +620,7 @@ export function TopCommandBar({
           type="button"
           onClick={() => onNavigate('dashboard')}
           title={`${school.schoolName} · ${editionTitle}`}
-          className="flex shrink-0 items-center gap-1.5 rounded px-1 py-0.5 transition-colors hover:bg-white/10"
+          className="flex shrink-0 items-center gap-1.5 rounded px-1 py-0.5 transition-colors hover:bg-[var(--color-chrome-hover)]"
         >
           <SchoolBrandMark
             shortCode={school.shortCode}
@@ -612,7 +628,7 @@ export function TopCommandBar({
             schoolName={school.schoolName}
             className="h-5 w-5"
           />
-          <span className="hidden text-[11px] font-bold tracking-tight text-white/95 sm:inline">
+          <span className="hidden text-[11px] font-bold tracking-tight text-[var(--color-chrome-ink)] sm:inline">
             {school.shortCode}
           </span>
         </button>
@@ -634,8 +650,8 @@ export function TopCommandBar({
                     className={cn(
                       'rounded-[4px] px-1.5 py-1 text-[11px] leading-none transition-colors',
                       isOpen
-                        ? 'bg-white/18 font-medium text-white'
-                        : 'text-white/80 hover:bg-white/12 hover:text-white'
+                        ? 'bg-[var(--color-chrome-elevated)] font-medium text-[var(--color-chrome-ink)]'
+                        : 'text-[var(--color-chrome-body)] hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)]'
                     )}
                   >
                     {menu.label}
@@ -707,8 +723,8 @@ export function TopCommandBar({
                   className={cn(
                     'inline-flex h-6 w-6 items-center justify-center rounded-[4px] transition-colors',
                     openMenuId === '__overflow__'
-                      ? 'bg-white/18 text-white'
-                      : 'text-white/80 hover:bg-white/12 hover:text-white'
+                      ? 'bg-[var(--color-chrome-elevated)] text-[var(--color-chrome-ink)]'
+                      : 'text-[var(--color-chrome-body)] hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)]'
                   )}
                 >
                   <MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
@@ -776,8 +792,8 @@ export function TopCommandBar({
             className={cn(
               'inline-flex h-6 w-6 items-center justify-center rounded transition-colors',
               canGoBack
-                ? 'text-white/80 hover:bg-white/12 hover:text-white'
-                : 'cursor-not-allowed text-white/30'
+                ? 'text-[var(--color-chrome-body)] hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)]'
+                : 'cursor-not-allowed text-[var(--color-chrome-muted)] opacity-40'
             )}
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -791,8 +807,8 @@ export function TopCommandBar({
             className={cn(
               'inline-flex h-6 w-6 items-center justify-center rounded transition-colors',
               canGoForward
-                ? 'text-white/80 hover:bg-white/12 hover:text-white'
-                : 'cursor-not-allowed text-white/30'
+                ? 'text-[var(--color-chrome-body)] hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)]'
+                : 'cursor-not-allowed text-[var(--color-chrome-muted)] opacity-40'
             )}
           >
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -810,11 +826,11 @@ export function TopCommandBar({
           onClick={onOpenQuickFind}
           title="Quick Find module or learner (Ctrl+K)"
           aria-label="Quick Find (Ctrl+K)"
-          className="flex h-6 w-full max-w-[380px] min-w-0 items-center justify-center gap-2 rounded-[6px] border border-white/18 bg-white/10 px-2.5 text-[11px] text-white/90 transition-colors hover:border-white/30 hover:bg-white/15"
+          className="flex h-6 w-full max-w-[380px] min-w-0 items-center justify-center gap-2 rounded-[6px] border border-[var(--color-chrome-border)] bg-[var(--color-chrome-elevated)] px-2.5 text-[11px] text-[var(--color-chrome-ink)] transition-colors hover:border-[var(--color-chrome-accent)]"
         >
-          <Search className="h-3 w-3 shrink-0 text-[#7DD3FC]" aria-hidden="true" />
+          <Search className="h-3 w-3 shrink-0 text-[var(--color-chrome-accent)]" aria-hidden="true" />
           <span className="truncate font-medium">{school.schoolName}</span>
-          <span className="hidden shrink-0 rounded bg-white/10 px-1.5 py-0.2 font-mono text-[10px] text-white/70 sm:inline">
+          <span className="hidden shrink-0 rounded bg-[var(--color-chrome-subtle)] px-1.5 py-0.2 font-mono text-[10px] text-[var(--color-chrome-muted)] sm:inline">
             Ctrl+K
           </span>
         </button>
@@ -828,8 +844,8 @@ export function TopCommandBar({
           className={cn(
             'inline-flex h-6 shrink-0 items-center gap-1 rounded-[6px] border px-2 text-[11px] font-medium transition-colors',
             aiDrawerOpen
-              ? 'border-[#38BDF8] bg-[#1E3F66] text-white'
-              : 'border-white/15 bg-white/8 text-[#7DD3FC] hover:bg-white/15 hover:text-white'
+              ? 'border-[var(--color-chrome-accent)] bg-[var(--color-chrome-elevated)] text-[var(--color-chrome-ink)]'
+              : 'border-[var(--color-chrome-border)] bg-[var(--color-chrome-subtle)] text-[var(--color-chrome-accent)] hover:bg-[var(--color-chrome-elevated)] hover:text-[var(--color-chrome-ink)]'
           )}
         >
           <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -843,7 +859,7 @@ export function TopCommandBar({
           <button
             type="button"
             onClick={() => setEmbedMode(false)}
-            className="inline-flex h-6 items-center gap-1 rounded-full border border-white/25 bg-white/15 px-2 text-[10px] font-semibold text-white hover:bg-white/25"
+            className="inline-flex h-6 items-center gap-1 rounded-full border border-[var(--color-chrome-border)] bg-[var(--color-chrome-elevated)] px-2 text-[10px] font-semibold text-[var(--color-chrome-ink)] hover:bg-[var(--color-chrome-hover)]"
           >
             <ExternalLink className="h-3 w-3" aria-hidden="true" />
             <span className="hidden sm:inline">Exit Embed</span>
@@ -858,18 +874,43 @@ export function TopCommandBar({
               setActiveLevelFilter(e.target.value as ActiveWorkspaceId)
               onNavigate('dashboard')
             }}
-            className="hidden h-6 rounded-[4px] border border-white/20 bg-white/10 px-1.5 text-[11px] font-medium text-white focus:border-[#7DD3FC] focus:outline-none xl:inline-flex"
+            className="hidden h-6 rounded-[4px] border border-[var(--color-chrome-border)] bg-[var(--color-chrome-elevated)] px-1.5 text-[11px] font-medium text-[var(--color-chrome-ink)] focus:border-[var(--color-chrome-accent)] focus:outline-none xl:inline-flex"
           >
             {WORKSPACE_OPTIONS.map((ws) => (
-              <option key={ws.id} value={ws.id} className="bg-[#0F2744] text-white">
+              <option key={ws.id} value={ws.id} className="bg-[var(--color-chrome)] text-[var(--color-chrome-ink)]">
                 {ws.label}
               </option>
             ))}
           </select>
         )}
 
+        {/* Quick Theme Toggle (Daylight Crisp <-> Midnight Dimmed) */}
+        <button
+          type="button"
+          onClick={() => {
+            const next = themeMode === 'github-dark-dimmed' ? 'github-light' : 'github-dark-dimmed'
+            setThemeMode(next)
+            onNotice(
+              `Theme switched to ${next === 'github-dark-dimmed' ? 'Midnight Dimmed' : 'Daylight Crisp'}.`
+            )
+          }}
+          title={
+            themeMode === 'github-dark-dimmed'
+              ? 'Switch to Daylight Crisp theme'
+              : 'Switch to Midnight Dimmed theme'
+          }
+          aria-label="Toggle Daylight Crisp / Midnight Dimmed theme"
+          className="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--color-chrome-body)] transition-colors hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)]"
+        >
+          {themeMode === 'github-dark-dimmed' ? (
+            <Sun className="h-3.5 w-3.5 text-[#c69026]" aria-hidden="true" />
+          ) : (
+            <Moon className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
+        </button>
+
         {/* Workbench Layout Toggles (inspired by VS Code top-right panel icons) */}
-        <div className="hidden items-center gap-0.5 border-l border-white/15 pl-1.5 sm:flex">
+        <div className="hidden items-center gap-0.5 border-l border-[var(--color-chrome-border)] pl-1.5 sm:flex">
           <button
             type="button"
             onClick={onToggleSidebar}
@@ -879,8 +920,8 @@ export function TopCommandBar({
             className={cn(
               'hidden h-6 w-6 items-center justify-center rounded transition-colors lg:inline-flex',
               sidebarOpen
-                ? 'bg-white/18 text-[#7DD3FC]'
-                : 'text-white/75 hover:bg-white/12 hover:text-white'
+                ? 'bg-[var(--color-chrome-elevated)] text-[var(--color-chrome-accent)]'
+                : 'text-[var(--color-chrome-body)] hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)]'
             )}
           >
             <PanelLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -895,8 +936,8 @@ export function TopCommandBar({
             className={cn(
               'inline-flex h-6 w-6 items-center justify-center rounded transition-colors',
               showOpenWindowsBar
-                ? 'bg-white/18 text-[#7DD3FC]'
-                : 'text-white/75 hover:bg-white/12 hover:text-white'
+                ? 'bg-[var(--color-chrome-elevated)] text-[var(--color-chrome-accent)]'
+                : 'text-[var(--color-chrome-body)] hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)]'
             )}
           >
             <AppWindow className="h-3.5 w-3.5" aria-hidden="true" />
@@ -919,10 +960,10 @@ export function TopCommandBar({
             className={cn(
               'inline-flex h-6 w-6 items-center justify-center rounded transition-colors',
               !canTileSplit
-                ? 'cursor-not-allowed text-white/30'
+                ? 'cursor-not-allowed text-[var(--color-chrome-muted)] opacity-40'
                 : windowMode === 'tile-vertical'
-                  ? 'bg-[#2563EB] text-white'
-                  : 'text-white/75 hover:bg-white/12 hover:text-white'
+                  ? 'bg-[var(--color-chrome-pill)] text-white'
+                  : 'text-[var(--color-chrome-body)] hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)]'
             )}
           >
             <Columns2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -937,8 +978,8 @@ export function TopCommandBar({
             className={cn(
               'inline-flex h-6 w-6 items-center justify-center rounded transition-colors',
               aiDrawerOpen
-                ? 'bg-white/18 text-[#7DD3FC]'
-                : 'text-white/75 hover:bg-white/12 hover:text-white'
+                ? 'bg-[var(--color-chrome-elevated)] text-[var(--color-chrome-accent)]'
+                : 'text-[var(--color-chrome-body)] hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)]'
             )}
           >
             <PanelRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -953,7 +994,7 @@ export function TopCommandBar({
             aria-label={
               windowMode === 'maximized' ? 'Restore framed MDI window' : 'Maximize active workspace'
             }
-            className="hidden h-6 w-6 items-center justify-center rounded text-white/75 transition-colors hover:bg-white/12 hover:text-white md:inline-flex"
+            className="hidden h-6 w-6 items-center justify-center rounded text-[var(--color-chrome-body)] transition-colors hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)] md:inline-flex"
           >
             {windowMode === 'maximized' ? (
               <Copy className="h-3 w-3" aria-hidden="true" />
@@ -965,7 +1006,7 @@ export function TopCommandBar({
 
         {/* Native-Style Window Actions */}
         {!isEmbedMode && (
-          <div className="flex items-center gap-0.5 border-l border-white/15 pl-1">
+          <div className="flex items-center gap-0.5 border-l border-[var(--color-chrome-border)] pl-1">
             <button
               type="button"
               disabled={!isTauriRuntime() && allMinimized}
@@ -975,8 +1016,8 @@ export function TopCommandBar({
               className={cn(
                 'inline-flex h-6 w-6 items-center justify-center rounded transition-colors',
                 !isTauriRuntime() && allMinimized
-                  ? 'cursor-not-allowed text-white/30'
-                  : 'text-white/80 hover:bg-white/15 hover:text-white'
+                  ? 'cursor-not-allowed text-[var(--color-chrome-muted)] opacity-40'
+                  : 'text-[var(--color-chrome-body)] hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)]'
               )}
             >
               <Minus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -986,7 +1027,7 @@ export function TopCommandBar({
               onClick={handleNativeMaximizeToggle}
               title={isTauriRuntime() ? 'Maximize / Restore Window' : 'Toggle Fullscreen'}
               aria-label={isTauriRuntime() ? 'Maximize or restore window' : 'Toggle fullscreen'}
-              className="hidden h-6 w-6 items-center justify-center rounded text-white/80 transition-colors hover:bg-white/15 hover:text-white sm:inline-flex"
+              className="hidden h-6 w-6 items-center justify-center rounded text-[var(--color-chrome-body)] transition-colors hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)] sm:inline-flex"
             >
               <Maximize2 className="h-3 w-3" aria-hidden="true" />
             </button>
@@ -995,7 +1036,7 @@ export function TopCommandBar({
               onClick={handleNativeClose}
               title={isTauriRuntime() ? 'Close Application' : 'Sign Out / Lock Session'}
               aria-label={isTauriRuntime() ? 'Close application' : 'Sign out'}
-              className="inline-flex h-6 w-6 items-center justify-center rounded text-white/80 transition-colors hover:bg-[#DC2626] hover:text-white"
+              className="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--color-chrome-body)] transition-colors hover:bg-[#DC2626] hover:text-white"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>

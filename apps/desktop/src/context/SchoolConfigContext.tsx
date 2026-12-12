@@ -14,11 +14,13 @@ import {
   CURRENCY_CONFIGS,
   INITIAL_SCHOOL_TENANTS,
   INSTITUTION_BLUEPRINTS,
+  THEME_MODES,
   getSessionOptions,
   type InstitutionType,
   type RadiusStyle,
   type SchoolTenantConfig,
   type TerminologyMap,
+  type ThemeMode,
 } from '@/data/schoolPresets'
 import {
   getDefaultErpTaxonomy,
@@ -34,6 +36,7 @@ import {
 
 const STORAGE_KEY_TENANTS = 'lmstick.multiSchoolTenants.v3'
 const STORAGE_KEY_ACTIVE = 'lmstick.activeSchoolId.v3'
+const STORAGE_KEY_THEME = 'lmstick.themeMode.v1'
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
   const clean = hex.replace('#', '').trim()
@@ -61,6 +64,12 @@ function darkenHex(hex: string, factor: number): string {
   const g = Math.max(0, Math.round(rgb.g * factor))
   const b = Math.max(0, Math.round(rgb.b * factor))
   return `rgb(${r}, ${g}, ${b})`
+}
+
+function alphaHex(hex: string, alpha: number): string {
+  const rgb = hexToRgb(hex)
+  if (!rgb) return `rgba(83, 155, 245, ${alpha})`
+  return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})`
 }
 
 function getRadiiTokens(style: RadiusStyle) {
@@ -197,6 +206,8 @@ interface SchoolConfigContextValue {
   terms: TerminologyMap
   gradingPlugin: GradingPlugin
   tenants: SchoolTenantConfig[]
+  themeMode: ThemeMode
+  setThemeMode: (mode: ThemeMode) => void
   lockedEdition: EditionScope | null
   setLockedEdition: (scope: EditionScope | null) => void
   setEditionScope: (scope: EditionScope) => void
@@ -272,6 +283,17 @@ export function SchoolConfigProvider({ children }: { children: ReactNode }) {
 
   const [lockedEdition, setLockedEdition] = useState<EditionScope | null>(null)
   const [isEmbedMode, setEmbedMode] = useState<boolean>(urlEmbed)
+  const [themeMode, setThemeModeState] = useState<ThemeMode>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY_THEME)
+      if (saved === 'github-light' || saved === 'github-dark-dimmed' || saved === 'classic') {
+        return saved
+      }
+    } catch {
+      // ignore
+    }
+    return 'github-light'
+  })
 
   const baseSchool =
     tenants.find((t) => t.id === activeTenantId) ?? tenants[0] ?? DEFAULT_TENANT
@@ -302,9 +324,23 @@ export function SchoolConfigProvider({ children }: { children: ReactNode }) {
   }, [school.id])
 
   useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_THEME, themeMode)
+    } catch {
+      // ignore
+    }
+  }, [themeMode])
+
+  useEffect(() => {
     const root = document.documentElement
+    root.setAttribute('data-theme', themeMode)
+    const isDark = themeMode === 'github-dark-dimmed'
+
     root.style.setProperty('--color-accent', school.accentColor)
-    root.style.setProperty('--color-accent-soft', mixWithWhite(school.accentColor, 0.88))
+    root.style.setProperty(
+      '--color-accent-soft',
+      isDark ? alphaHex(school.accentColor, 0.16) : mixWithWhite(school.accentColor, 0.88)
+    )
     root.style.setProperty('--color-accent-pressed', darkenHex(school.accentColor, 0.82))
     root.style.setProperty('--color-cta', school.ctaColor)
     root.style.setProperty('--color-cta-hover', darkenHex(school.ctaColor, 0.82))
@@ -316,7 +352,22 @@ export function SchoolConfigProvider({ children }: { children: ReactNode }) {
     root.style.setProperty('--radius-lg', radii.lg)
 
     document.title = `${school.schoolName} · Education ERP`
-  }, [school])
+  }, [school, themeMode])
+
+  const setThemeMode = (mode: ThemeMode) => {
+    setThemeModeState(mode)
+    const preset = THEME_MODES.find((t) => t.id === mode)
+    if (!preset) return
+    const isDefaultOrThemeAccent =
+      school.accentColor.toLowerCase() === '#4c4ae6' ||
+      THEME_MODES.some((t) => t.accent.toLowerCase() === school.accentColor.toLowerCase())
+    if (isDefaultOrThemeAccent) {
+      updateSchool({
+        accentColor: preset.accent,
+        ctaColor: preset.cta,
+      })
+    }
+  }
 
   const switchSchool = (id: string) => {
     setActiveTenantId(id)
@@ -454,6 +505,8 @@ export function SchoolConfigProvider({ children }: { children: ReactNode }) {
         terms: effectiveTerms,
         gradingPlugin,
         tenants,
+        themeMode,
+        setThemeMode,
         lockedEdition,
         setLockedEdition,
         setEditionScope,

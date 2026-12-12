@@ -115,7 +115,7 @@ export function ActivityBar({
     <aside
       ref={railRef}
       aria-label="Activity bar"
-      className="no-print relative z-40 hidden w-12 shrink-0 select-none flex-col items-center justify-between bg-[#0F2744] py-1 text-slate-300 sm:flex"
+      className="no-print relative z-40 hidden w-12 shrink-0 select-none flex-col items-center justify-between border-r border-[var(--color-chrome-border)] bg-[var(--color-chrome)] py-1 text-[var(--color-chrome-body)] sm:flex"
     >
       {/* Top Domain Icons */}
       <div className="flex w-full flex-col items-center gap-0.5">
@@ -140,10 +140,10 @@ export function ActivityBar({
                 className={cn(
                   'relative flex h-11 w-full items-center justify-center transition-colors',
                   isActive
-                    ? 'text-white before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-r before:bg-[#38BDF8]'
+                    ? 'text-[var(--color-chrome-ink)] before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-r before:bg-[var(--color-chrome-accent)]'
                     : isCurrentDomain
-                      ? 'text-[#7DD3FC] hover:text-white'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'text-[var(--color-chrome-accent)] hover:text-[var(--color-chrome-ink)]'
+                      : 'text-[var(--color-chrome-muted)] hover:text-[var(--color-chrome-ink)]'
                 )}
               >
                 <Icon className="h-5 w-5" aria-hidden="true" />
@@ -156,7 +156,7 @@ export function ActivityBar({
                     <AlertTriangle className="h-2.5 w-2.5" />
                   </span>
                 ) : badge.count && badge.count > 0 ? (
-                  <span className="absolute bottom-1.5 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#2563EB] px-1 text-[9px] font-bold leading-none text-white tabular-nums">
+                  <span className="absolute bottom-1.5 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--color-chrome-pill)] px-1 text-[9px] font-bold leading-none text-white tabular-nums">
                     {badge.count > 99 ? '99+' : badge.count}
                   </span>
                 ) : null}
@@ -172,7 +172,7 @@ export function ActivityBar({
                   }}
                   title="Quick Find (Ctrl+K)"
                   aria-label="Quick Find"
-                  className="relative flex h-11 w-full items-center justify-center text-slate-400 transition-colors hover:text-white"
+                  className="relative flex h-11 w-full items-center justify-center text-[var(--color-chrome-muted)] transition-colors hover:text-[var(--color-chrome-ink)]"
                 >
                   <Search className="h-5 w-5" aria-hidden="true" />
                 </button>
@@ -183,7 +183,7 @@ export function ActivityBar({
       </div>
 
       {/* Bottom Pinned Icons: AI, Overflow, Account, Settings */}
-      <div className="relative flex w-full flex-col items-center gap-0.5 border-t border-white/10 pt-1.5">
+      <div className="relative flex w-full flex-col items-center gap-0.5 border-t border-[var(--color-chrome-border)] pt-1.5">
         {isNavEnabled('ai-assistant') && (
           <button
             type="button"
@@ -197,8 +197,8 @@ export function ActivityBar({
             className={cn(
               'relative flex h-10 w-full items-center justify-center transition-colors',
               aiDrawerOpen
-                ? 'text-[#7DD3FC] before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-r before:bg-[#38BDF8]'
-                : 'text-slate-400 hover:text-white'
+                ? 'text-[var(--color-chrome-accent)] before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-r before:bg-[var(--color-chrome-accent)]'
+                : 'text-[var(--color-chrome-muted)] hover:text-[var(--color-chrome-ink)]'
             )}
           >
             <Sparkles className="h-[18px] w-[18px]" aria-hidden="true" />
@@ -213,7 +213,9 @@ export function ActivityBar({
           aria-expanded={openPopover === 'more'}
           className={cn(
             'flex h-9 w-full items-center justify-center transition-colors',
-            openPopover === 'more' ? 'text-white' : 'text-slate-400 hover:text-white'
+            openPopover === 'more'
+              ? 'text-[var(--color-chrome-ink)]'
+              : 'text-[var(--color-chrome-muted)] hover:text-[var(--color-chrome-ink)]'
           )}
         >
           <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
@@ -225,11 +227,11 @@ export function ActivityBar({
           title={`${school.adminName} · ${school.adminRole}`}
           aria-label="Account & Institution Switcher"
           aria-expanded={openPopover === 'account'}
-          className="relative flex h-11 w-full items-center justify-center transition-colors hover:bg-white/8"
+          className="relative flex h-11 w-full items-center justify-center transition-colors hover:bg-[var(--color-chrome-hover)]"
         >
-          <AdminAvatar className="h-7 w-7 ring-1 ring-white/25" />
+          <AdminAvatar className="h-7 w-7 ring-1 ring-[var(--color-chrome-border)]" />
           {totalReminders > 0 && (
-            <span className="absolute bottom-1.5 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#2563EB] px-1 text-[9px] font-bold leading-none text-white tabular-nums">
+            <span className="absolute bottom-1.5 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--color-chrome-pill)] px-1 text-[9px] font-bold leading-none text-white tabular-nums">
               {totalReminders > 99 ? '99+' : totalReminders}
             </span>
           )}
@@ -243,7 +245,9 @@ export function ActivityBar({
           aria-expanded={openPopover === 'settings'}
           className={cn(
             'flex h-10 w-full items-center justify-center transition-colors',
-            openPopover === 'settings' ? 'text-white' : 'text-slate-400 hover:text-white'
+            openPopover === 'settings'
+              ? 'text-[var(--color-chrome-ink)]'
+              : 'text-[var(--color-chrome-muted)] hover:text-[var(--color-chrome-ink)]'
           )}
         >
           <Settings className="h-5 w-5" aria-hidden="true" />

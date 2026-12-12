@@ -120,10 +120,10 @@ export function WorkbenchSidebar({
   }
 
   const renderSidebarBody = () => (
-    <div className="flex h-full flex-col bg-[#132944] text-slate-100">
+    <div className="flex h-full flex-col bg-[var(--color-chrome-sidebar)] text-[var(--color-chrome-ink)]">
       {/* Primary Side Bar Header */}
-      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-[#1F3B5E] bg-[#10243D] px-3">
-        <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-slate-200">
+      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-[var(--color-chrome-border)] bg-[var(--color-chrome-footer)] px-3">
+        <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-[var(--color-chrome-ink)]">
           {currentDomain.title}
         </span>
 
@@ -133,7 +133,7 @@ export function WorkbenchSidebar({
             onClick={onCollapseSidebar}
             title="Collapse Side Bar (Ctrl+B)"
             aria-label="Collapse primary side bar"
-            className="hidden h-6 w-6 items-center justify-center rounded text-slate-300 transition-colors hover:bg-[#1E3F66] hover:text-white lg:inline-flex"
+            className="hidden h-6 w-6 items-center justify-center rounded text-[var(--color-chrome-muted)] transition-colors hover:bg-[var(--color-chrome-elevated)] hover:text-[var(--color-chrome-ink)] lg:inline-flex"
           >
             <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -141,7 +141,7 @@ export function WorkbenchSidebar({
             type="button"
             onClick={onCloseMobile}
             aria-label="Close navigation drawer"
-            className="inline-flex h-6 w-6 items-center justify-center rounded text-slate-300 transition-colors hover:bg-[#1E3F66] hover:text-white lg:hidden"
+            className="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--color-chrome-muted)] transition-colors hover:bg-[var(--color-chrome-elevated)] hover:text-[var(--color-chrome-ink)] lg:hidden"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -149,7 +149,7 @@ export function WorkbenchSidebar({
       </div>
 
       {/* Mobile Domain Switcher Pills (visible only on < sm where ActivityBar is hidden) */}
-      <div className="flex shrink-0 flex-wrap gap-1 border-b border-[#1F3B5E] px-2.5 py-2 sm:hidden">
+      <div className="flex shrink-0 flex-wrap gap-1 border-b border-[var(--color-chrome-border)] px-2.5 py-2 sm:hidden">
         {visibleDomains.map((dom) => {
           const DomIcon = dom.icon
           const selected = dom.id === activeDomain
@@ -161,11 +161,11 @@ export function WorkbenchSidebar({
               className={cn(
                 'inline-flex items-center gap-1 rounded-[4px] px-2 py-1 text-[11px] font-medium transition-colors',
                 selected
-                  ? 'bg-[#1E3F66] text-white'
-                  : 'bg-[#0E2036] text-slate-300 hover:text-white'
+                  ? 'bg-[var(--color-chrome-elevated)] text-[var(--color-chrome-ink)]'
+                  : 'bg-[var(--color-chrome-subtle)] text-[var(--color-chrome-body)] hover:text-[var(--color-chrome-ink)]'
               )}
             >
-              <DomIcon className="h-3 w-3 shrink-0 text-[#7DD3FC]" aria-hidden="true" />
+              <DomIcon className="h-3 w-3 shrink-0 text-[var(--color-chrome-accent)]" aria-hidden="true" />
               <span>{dom.shortLabel}</span>
             </button>
           )
@@ -176,12 +176,12 @@ export function WorkbenchSidebar({
       <div className="min-h-0 flex-1 overflow-y-auto py-1.5">
         {/* Section 1: Open Views (VS Code-style Open Editors accordion) */}
         {(openWindows.length > 1 || floatingWindows.length > 0) && (
-          <div className="border-b border-[#1F3B5E]/70 pb-1.5">
+          <div className="border-b border-[var(--color-chrome-border)] pb-1.5">
             <button
               type="button"
               onClick={() => setOpenViewsExpanded((prev) => !prev)}
               aria-expanded={openViewsExpanded}
-              className="flex w-full items-center justify-between px-2.5 py-1 text-left text-[10px] font-bold uppercase tracking-wider text-slate-300 hover:bg-[#193556]"
+              className="flex w-full items-center justify-between px-2.5 py-1 text-left text-[10px] font-bold uppercase tracking-wider text-[var(--color-chrome-muted)] hover:bg-[var(--color-chrome-hover)]"
             >
               <span className="flex items-center gap-1">
                 {openViewsExpanded ? (
@@ -191,7 +191,7 @@ export function WorkbenchSidebar({
                 )}
                 <span>Open Views</span>
               </span>
-              <span className="rounded bg-[#1E3F66] px-1.5 py-0.2 text-[9px] text-[#7DD3FC] tabular-nums">
+              <span className="rounded bg-[var(--color-chrome-elevated)] px-1.5 py-0.2 text-[9px] text-[var(--color-chrome-accent)] tabular-nums">
                 {openWindows.length + floatingWindows.length}
               </span>
             </button>
@@ -213,8 +213,8 @@ export function WorkbenchSidebar({
                       className={cn(
                         'group flex items-center justify-between gap-1 rounded-[4px] px-2 py-1 text-xs transition-colors',
                         isActive
-                          ? 'bg-[#1E3F66] font-semibold text-white'
-                          : 'text-slate-300 hover:bg-[#193556] hover:text-white'
+                          ? 'bg-[var(--color-chrome-elevated)] font-semibold text-[var(--color-chrome-ink)]'
+                          : 'text-[var(--color-chrome-body)] hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)]'
                       )}
                     >
                       <button
@@ -228,13 +228,13 @@ export function WorkbenchSidebar({
                         <Icon
                           className={cn(
                             'h-3.5 w-3.5 shrink-0',
-                            isActive ? 'text-[#7DD3FC]' : 'text-slate-400'
+                            isActive ? 'text-[var(--color-chrome-accent)]' : 'text-[var(--color-chrome-muted)]'
                           )}
                           aria-hidden="true"
                         />
                         <span className="truncate">{label}</span>
                         {isMinimized && (
-                          <span className="shrink-0 text-[9px] text-slate-400">(Min)</span>
+                          <span className="shrink-0 text-[9px] text-[var(--color-chrome-muted)]">(Min)</span>
                         )}
                       </button>
 
@@ -245,7 +245,7 @@ export function WorkbenchSidebar({
                             onClick={() => onOpenFloatingModuleWindow(winId)}
                             title={`Pop out ${label}`}
                             aria-label={`Pop out ${label}`}
-                            className="rounded p-0.5 text-slate-400 opacity-0 transition-opacity hover:bg-white/10 hover:text-white group-hover:opacity-100"
+                            className="rounded p-0.5 text-[var(--color-chrome-muted)] opacity-0 transition-opacity hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)] group-hover:opacity-100"
                           >
                             <ExternalLink className="h-3 w-3" aria-hidden="true" />
                           </button>
@@ -256,7 +256,7 @@ export function WorkbenchSidebar({
                             onClick={() => onCloseWindow(winId)}
                             title={`Close ${label}`}
                             aria-label={`Close ${label}`}
-                            className="rounded p-0.5 text-slate-400 opacity-75 transition-opacity hover:bg-[#DC2626] hover:text-white group-hover:opacity-100"
+                            className="rounded p-0.5 text-[var(--color-chrome-muted)] opacity-75 transition-opacity hover:bg-[#DC2626] hover:text-white group-hover:opacity-100"
                           >
                             <X className="h-3 w-3" aria-hidden="true" />
                           </button>
@@ -272,8 +272,8 @@ export function WorkbenchSidebar({
                     className={cn(
                       'group flex items-center justify-between gap-1 rounded-[4px] px-2 py-1 text-xs transition-colors',
                       fw.isActive && !fw.minimized
-                        ? 'bg-[#1E3F66] font-semibold text-white'
-                        : 'text-slate-300 hover:bg-[#193556] hover:text-white'
+                        ? 'bg-[var(--color-chrome-elevated)] font-semibold text-[var(--color-chrome-ink)]'
+                        : 'text-[var(--color-chrome-body)] hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)]'
                     )}
                   >
                     <button
@@ -284,7 +284,7 @@ export function WorkbenchSidebar({
                       }}
                       className="flex min-w-0 flex-1 items-center gap-2 text-left"
                     >
-                      <AppWindow className="h-3.5 w-3.5 shrink-0 text-[#7DD3FC]" aria-hidden="true" />
+                      <AppWindow className="h-3.5 w-3.5 shrink-0 text-[var(--color-chrome-accent)]" aria-hidden="true" />
                       <span className="truncate">{fw.title}</span>
                     </button>
                     <button
@@ -292,7 +292,7 @@ export function WorkbenchSidebar({
                       onClick={() => onCloseFloatingWindow?.(fw.id)}
                       title={`Close ${fw.title}`}
                       aria-label={`Close ${fw.title}`}
-                      className="rounded p-0.5 text-slate-400 hover:bg-[#DC2626] hover:text-white"
+                      className="rounded p-0.5 text-[var(--color-chrome-muted)] hover:bg-[#DC2626] hover:text-white"
                     >
                       <X className="h-3 w-3" aria-hidden="true" />
                     </button>
@@ -309,7 +309,7 @@ export function WorkbenchSidebar({
             type="button"
             onClick={() => setDomainSectionExpanded((prev) => !prev)}
             aria-expanded={domainSectionExpanded}
-            className="flex w-full items-center justify-between px-2.5 py-1 text-left text-[10px] font-bold uppercase tracking-wider text-slate-300 hover:bg-[#193556]"
+            className="flex w-full items-center justify-between px-2.5 py-1 text-left text-[10px] font-bold uppercase tracking-wider text-[var(--color-chrome-muted)] hover:bg-[var(--color-chrome-hover)]"
           >
             <span className="flex items-center gap-1">
               {domainSectionExpanded ? (
@@ -341,22 +341,22 @@ export function WorkbenchSidebar({
                       className={cn(
                         'relative flex w-full items-center justify-between gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] font-medium transition-colors',
                         isActive
-                          ? 'bg-[#1E3F66] font-semibold text-white before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-r before:bg-[#38BDF8]'
-                          : 'text-slate-200/90 hover:bg-[#193556] hover:text-white'
+                          ? 'bg-[var(--color-chrome-elevated)] font-semibold text-[var(--color-chrome-ink)] before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-r before:bg-[var(--color-chrome-accent)]'
+                          : 'text-[var(--color-chrome-body)] hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)]'
                       )}
                     >
                       <span className="flex min-w-0 items-center gap-2">
                         <Icon
                           className={cn(
                             'h-4 w-4 shrink-0',
-                            isActive ? 'text-[#7DD3FC]' : 'text-slate-400'
+                            isActive ? 'text-[var(--color-chrome-accent)]' : 'text-[var(--color-chrome-muted)]'
                           )}
                           aria-hidden="true"
                         />
                         <span className="truncate">{label}</span>
                       </span>
                       {badgeCount > 0 && (
-                        <span className="shrink-0 rounded-full bg-[#2563EB] px-1.5 py-0.2 text-[10px] font-bold leading-tight text-white tabular-nums">
+                        <span className="shrink-0 rounded-full bg-[var(--color-chrome-pill)] px-1.5 py-0.2 text-[10px] font-bold leading-tight text-white tabular-nums">
                           {badgeCount}
                         </span>
                       )}
@@ -370,12 +370,12 @@ export function WorkbenchSidebar({
 
         {/* Section 3: Quick Access Shortcuts when in Overview */}
         {activeDomain === 'overview' && overviewQuickItems.length > 0 && (
-          <div className="mt-2 border-t border-[#1F3B5E]/70 pt-1.5">
+          <div className="mt-2 border-t border-[var(--color-chrome-border)] pt-1.5">
             <button
               type="button"
               onClick={() => setQuickLinksExpanded((prev) => !prev)}
               aria-expanded={quickLinksExpanded}
-              className="flex w-full items-center justify-between px-2.5 py-1 text-left text-[10px] font-bold uppercase tracking-wider text-slate-300 hover:bg-[#193556]"
+              className="flex w-full items-center justify-between px-2.5 py-1 text-left text-[10px] font-bold uppercase tracking-wider text-[var(--color-chrome-muted)] hover:bg-[var(--color-chrome-hover)]"
             >
               <span className="flex items-center gap-1">
                 {quickLinksExpanded ? (
@@ -406,22 +406,22 @@ export function WorkbenchSidebar({
                         className={cn(
                           'flex w-full items-center justify-between gap-2 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] font-medium transition-colors',
                           isActive
-                            ? 'bg-[#1E3F66] font-semibold text-white'
-                            : 'text-slate-300 hover:bg-[#193556] hover:text-white'
+                            ? 'bg-[var(--color-chrome-elevated)] font-semibold text-[var(--color-chrome-ink)]'
+                            : 'text-[var(--color-chrome-body)] hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)]'
                         )}
                       >
                         <span className="flex min-w-0 items-center gap-2">
                           <Icon
                             className={cn(
                               'h-3.5 w-3.5 shrink-0',
-                              isActive ? 'text-[#7DD3FC]' : 'text-slate-400'
+                              isActive ? 'text-[var(--color-chrome-accent)]' : 'text-[var(--color-chrome-muted)]'
                             )}
                             aria-hidden="true"
                           />
                           <span className="truncate">{label}</span>
                         </span>
                         {badgeCount > 0 && (
-                          <span className="shrink-0 rounded-full bg-white/15 px-1.5 py-0.2 text-[10px] font-semibold text-[#7DD3FC] tabular-nums">
+                          <span className="shrink-0 rounded-full bg-[var(--color-chrome-elevated)] px-1.5 py-0.2 text-[10px] font-semibold text-[var(--color-chrome-accent)] tabular-nums">
                             {badgeCount}
                           </span>
                         )}
@@ -436,9 +436,9 @@ export function WorkbenchSidebar({
       </div>
 
       {/* Compact Sidebar Footer */}
-      <div className="shrink-0 border-t border-[#1F3B5E] bg-[#10243D] px-3 py-2">
+      <div className="shrink-0 border-t border-[var(--color-chrome-border)] bg-[var(--color-chrome-footer)] px-3 py-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-[10px] font-medium text-[#7DD3FC]">{editionSubtitle}</span>
+          <span className="truncate text-[10px] font-medium text-[var(--color-chrome-accent)]">{editionSubtitle}</span>
           {onOpenGlobalSetup && (
             <button
               type="button"
@@ -447,7 +447,7 @@ export function WorkbenchSidebar({
                 onCloseMobile()
               }}
               title="Open Global School Setup"
-              className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-slate-300 transition-colors hover:bg-[#1E3F66] hover:text-white"
+              className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-[var(--color-chrome-body)] transition-colors hover:bg-[var(--color-chrome-elevated)] hover:text-[var(--color-chrome-ink)]"
             >
               <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
               <span>Setup</span>
@@ -464,7 +464,7 @@ export function WorkbenchSidebar({
       {sidebarOpen && (
         <aside
           aria-label="Primary side bar"
-          className="no-print hidden w-[238px] shrink-0 overflow-hidden rounded-[10px] border border-[#254870] bg-[#132944] lg:block"
+          className="no-print hidden w-[238px] shrink-0 overflow-hidden rounded-[10px] border border-[var(--color-chrome-border)] bg-[var(--color-chrome-sidebar)] lg:block"
         >
           {renderSidebarBody()}
         </aside>
@@ -480,7 +480,7 @@ export function WorkbenchSidebar({
           />
           <aside
             aria-label="Mobile navigation side bar"
-            className="relative z-10 m-1.5 h-[calc(100dvh-0.75rem)] w-[264px] max-w-[85vw] shrink-0 overflow-hidden rounded-[10px] border border-[#254870] shadow-2xl"
+            className="relative z-10 m-1.5 h-[calc(100dvh-0.75rem)] w-[264px] max-w-[85vw] shrink-0 overflow-hidden rounded-[10px] border border-[var(--color-chrome-border)] shadow-2xl"
           >
             {renderSidebarBody()}
           </aside>

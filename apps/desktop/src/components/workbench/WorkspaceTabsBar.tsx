@@ -50,7 +50,7 @@ export function WorkspaceTabsBar({
   return (
     <div
       aria-label="Open workspace tabs"
-      className="no-print flex h-8 shrink-0 items-center justify-between gap-2 border-b border-[var(--color-border)] bg-[#EDF1F7] px-2"
+      className="no-print flex h-8 shrink-0 items-center justify-between gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface-muted)] px-2"
     >
       <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-0.5">
         {openWindows.map((winId) => {
@@ -65,14 +65,14 @@ export function WorkspaceTabsBar({
               className={cn(
                 'group inline-flex h-7 max-w-[190px] shrink-0 items-center gap-1.5 rounded-t-[4px] border-x border-t px-2.5 text-[11px] transition-colors',
                 isActive
-                  ? 'border-[var(--color-border)] border-t-2 border-t-[#2563EB] bg-[var(--color-surface)] font-semibold text-[#0F2744]'
-                  : 'border-transparent bg-transparent text-[var(--color-body)] hover:bg-white/60 hover:text-[var(--color-ink)]'
+                  ? 'border-[var(--color-border)] border-t-2 border-t-[var(--color-accent)] bg-[var(--color-surface)] font-semibold text-[var(--color-ink)]'
+                  : 'border-transparent bg-transparent text-[var(--color-body)] hover:bg-[var(--color-surface)]/60 hover:text-[var(--color-ink)]'
               )}
             >
               <Icon
                 className={cn(
                   'h-3.5 w-3.5 shrink-0',
-                  isActive ? 'text-[#2563EB]' : 'text-[var(--color-muted)]'
+                  isActive ? 'text-[var(--color-accent)]' : 'text-[var(--color-muted)]'
                 )}
                 aria-hidden="true"
               />
@@ -103,11 +103,11 @@ export function WorkspaceTabsBar({
             className={cn(
               'group inline-flex h-7 max-w-[190px] shrink-0 items-center gap-1.5 rounded-t-[4px] border-x border-t px-2.5 text-[11px] transition-colors',
               fw.isActive && !fw.minimized
-                ? 'border-[var(--color-border)] border-t-2 border-t-[#1B365D] bg-[var(--color-surface)] font-semibold text-[#0F2744]'
-                : 'border-transparent bg-transparent text-[var(--color-body)] hover:bg-white/60'
+                ? 'border-[var(--color-border)] border-t-2 border-t-[var(--color-accent)] bg-[var(--color-surface)] font-semibold text-[var(--color-ink)]'
+                : 'border-transparent bg-transparent text-[var(--color-body)] hover:bg-[var(--color-surface)]/60'
             )}
           >
-            <AppWindow className="h-3.5 w-3.5 shrink-0 text-[#1B365D]" aria-hidden="true" />
+            <AppWindow className="h-3.5 w-3.5 shrink-0 text-[var(--color-accent)]" aria-hidden="true" />
             <button
               type="button"
               onClick={() => onFocusFloatingWindow?.(fw.id)}
@@ -146,10 +146,10 @@ export function WorkspaceTabsBar({
           className={cn(
             'hidden h-6 w-6 items-center justify-center rounded transition-colors sm:inline-flex',
             !canTileSplit
-              ? 'cursor-not-allowed text-slate-400/60'
+              ? 'cursor-not-allowed text-[var(--color-muted)] opacity-60'
               : windowMode === 'tile-vertical'
-                ? 'bg-[#2563EB] text-white'
-                : 'text-[var(--color-body)] hover:bg-black/10'
+                ? 'bg-[var(--color-accent)] text-white'
+                : 'text-[var(--color-body)] hover:bg-[var(--color-surface)]/60'
           )}
         >
           <Columns2 className="h-3.5 w-3.5" aria-hidden="true" />

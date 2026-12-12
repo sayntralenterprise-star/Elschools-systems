@@ -15,6 +15,7 @@ import {
 
 export type CurrencyCode = 'USD' | 'UGX' | 'KES' | 'GBP' | 'EUR' | 'NGN'
 export type RadiusStyle = 'sharp' | 'balanced' | 'rounded'
+export type ThemeMode = 'github-light' | 'github-dark-dimmed' | 'classic'
 export type SessionType = '3 Terms' | '2 Semesters' | '4 Quarters'
 export type InstitutionType =
   | 'international-k12'
@@ -100,7 +101,65 @@ export const CURRENCY_CONFIGS: Record<
   NGN: { symbol: '₦', rate: 1550, label: 'NGN (₦) · Nigerian Naira' },
 }
 
+export interface ThemeModeOption {
+  id: ThemeMode
+  name: string
+  description: string
+  isDark: boolean
+  canvas: string
+  surface: string
+  border: string
+  ink: string
+  accent: string
+  cta: string
+  chrome: string
+}
+
+export const THEME_MODES: readonly ThemeModeOption[] = [
+  {
+    id: 'github-light',
+    name: 'Daylight Crisp',
+    description: 'Clean high-contrast light canvas with crisp borders and #0969DA accents.',
+    isDark: false,
+    canvas: '#f6f8fa',
+    surface: '#ffffff',
+    border: '#d0d7de',
+    ink: '#1f2328',
+    accent: '#0969da',
+    cta: '#1f883d',
+    chrome: '#f6f8fa',
+  },
+  {
+    id: 'github-dark-dimmed',
+    name: 'Midnight Dimmed',
+    description: 'Low-glare slate-charcoal (#22272E) surfaces with soft #ADBAC7 ink and #539BF5 accents.',
+    isDark: true,
+    canvas: '#1c2128',
+    surface: '#22272e',
+    border: '#444c56',
+    ink: '#adbac7',
+    accent: '#539bf5',
+    cta: '#347d39',
+    chrome: '#1c2128',
+  },
+  {
+    id: 'classic',
+    name: 'Classic Navy',
+    description: 'Original light workspace with deep navy (#0F2744) workbench chrome.',
+    isDark: false,
+    canvas: '#f5f6fa',
+    surface: '#ffffff',
+    border: '#e5e7eb',
+    ink: '#111827',
+    accent: '#4c4ae6',
+    cta: '#1338be',
+    chrome: '#0f2744',
+  },
+] as const
+
 export const THEME_PRESETS = [
+  { name: 'Azure Blue', accentColor: '#0969da', ctaColor: '#1f883d' },
+  { name: 'Sky Dimmed', accentColor: '#539bf5', ctaColor: '#347d39' },
   { name: 'Indigo Royal', accentColor: '#4c4ae6', ctaColor: '#1338be' },
   { name: 'Emerald Forest', accentColor: '#059669', ctaColor: '#065f46' },
   { name: 'Ocean Teal', accentColor: '#0284c7', ctaColor: '#0369a1' },
