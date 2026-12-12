@@ -7,7 +7,7 @@ import {
   CheckCircle2,
   Coins,
   Layers,
-  Sparkles,
+  SlidersHorizontal,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -224,7 +224,7 @@ export function GlobalSchoolSetup({
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
-            <Sparkles className="h-4 w-4 text-[var(--color-accent)]" />
+            <SlidersHorizontal className="h-4 w-4 text-[var(--color-accent)]" />
             Global School Setup
           </DialogTitle>
           <DialogDescription>

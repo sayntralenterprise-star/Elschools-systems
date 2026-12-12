@@ -2,6 +2,7 @@ import { useState } from 'react'
 import {
   AlertCircle,
   AppWindow,
+  Award,
   BarChart3,
   BookOpen,
   Building2,
@@ -48,7 +49,7 @@ const ICON_MAP: Record<SidebarItemId, typeof LayoutGrid> = {
   dashboard: LayoutGrid,
   'my-institution': Building2,
   'ec-pickup': ShieldCheck,
-  'ec-milestones': Sparkles,
+  'ec-milestones': Award,
   'ec-care': HeartHandshake,
   'ec-allergies': AlertCircle,
   admission: UserPlus,

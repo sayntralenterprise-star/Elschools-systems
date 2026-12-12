@@ -2192,7 +2192,7 @@ export function App() {
         onNotice={showNotice}
       />
 
-      <div className="relative flex min-h-0 flex-1 gap-1.5 overflow-hidden bg-[#0F2744] px-1.5 pb-0.5 sm:pl-0 sm:pr-1.5 print:gap-0 print:bg-white print:p-0">
+      <div className="relative flex min-h-0 flex-1 gap-1.5 overflow-hidden bg-[var(--color-chrome)] px-1.5 py-1 print:gap-0 print:bg-white print:p-0">
         <ActivityBar
           activeDomain={activeDomain}
           sidebarOpen={sidebarOpen}
@@ -2234,7 +2234,7 @@ export function App() {
           onOpenGlobalSetup={() => setGlobalSetupOpen(true)}
         />
 
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[10px] border border-[#254870] bg-[var(--color-canvas)] shadow-xs print:rounded-none print:border-0">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[10px] border border-[var(--color-chrome-border)] bg-[var(--color-canvas)] shadow-xs print:rounded-none print:border-0">
           <WorkspaceTabsBar
             activeNav={activeNav}
             openWindows={openWindows}
@@ -2387,7 +2387,7 @@ export function App() {
         {aiDrawerOpen && (
           <aside
             aria-label="elshad.ai chat side panel"
-            className="no-print hidden w-[340px] shrink-0 flex-col overflow-hidden rounded-[10px] border border-[#254870] bg-[var(--color-surface)] shadow-xs md:flex lg:w-[380px]"
+            className="no-print hidden w-[340px] shrink-0 flex-col overflow-hidden rounded-[10px] border border-[var(--color-chrome-border)] bg-[var(--color-surface)] shadow-xs md:flex lg:w-[380px]"
           >
             <AiAssistantModule
               compact
@@ -2413,7 +2413,7 @@ export function App() {
           />
           <aside
             aria-label="elshad.ai chat drawer"
-            className="relative z-10 m-1.5 flex w-[calc(100vw-0.75rem)] max-w-md flex-col overflow-hidden rounded-[10px] border border-[#254870]/50 bg-[var(--color-surface)] shadow-2xl"
+            className="relative z-10 m-1.5 flex w-[calc(100vw-0.75rem)] max-w-md flex-col overflow-hidden rounded-[10px] border border-[var(--color-chrome-border)] bg-[var(--color-surface)] shadow-2xl"
           >
             <AiAssistantModule
               compact
@@ -2445,6 +2445,9 @@ export function App() {
         onOpenChange={setQuickFindOpen}
         enabledModules={enabledModules}
         students={students}
+        staff={staff}
+        applicants={applicants}
+        courses={courses}
         session={session}
         onNavigate={navigateTo}
       />

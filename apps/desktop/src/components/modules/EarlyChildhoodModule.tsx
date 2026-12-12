@@ -10,7 +10,6 @@ import {
   HeartHandshake,
   Printer,
   ShieldCheck,
-  Sparkles,
   UserCheck,
   Utensils,
 } from 'lucide-react'
@@ -766,7 +765,7 @@ export function EarlyChildhoodModule({
               label="Learning Domains"
               value={domains.length}
               helper="Active assessment frameworks"
-              icon={Sparkles}
+              icon={Award}
               tone="blue"
             />
             <KpiCard

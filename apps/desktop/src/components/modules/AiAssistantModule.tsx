@@ -372,7 +372,7 @@ export function AiAssistantModule({
         className={cn(
           'flex shrink-0 items-center justify-between',
           compact
-            ? 'h-9 border-b border-[var(--color-border-subtle)] bg-[#EDF1F7] px-3'
+            ? 'h-9 border-b border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-3'
             : 'py-2'
         )}
       >
@@ -548,7 +548,7 @@ export function AiAssistantModule({
             {messages.map((msg) =>
               msg.role === 'user' ? (
                 <div key={msg.id} className="flex justify-end">
-                  <div className="max-w-[80%] rounded-[var(--radius-lg)] bg-[#0F2744] px-4 py-2.5 text-[13px] leading-relaxed text-white">
+                  <div className="max-w-[80%] rounded-[var(--radius-lg)] bg-[var(--color-accent)] px-4 py-2.5 text-[13px] leading-relaxed text-white">
                     {msg.text}
                   </div>
                 </div>
@@ -695,7 +695,7 @@ export function AiAssistantModule({
               type="submit"
               disabled={!prompt.trim() || Boolean(pending) || thinking}
               aria-label="Send message"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#0F2744] text-white transition-opacity hover:bg-[#193556] disabled:cursor-not-allowed disabled:opacity-35"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--color-accent)] text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
             >
               <ArrowUp className="h-4 w-4" />
             </button>

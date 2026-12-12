@@ -1,5 +1,6 @@
 import {
   AlertCircle,
+  Award,
   BarChart3,
   BookOpen,
   Building2,
@@ -70,7 +71,7 @@ export const NAV_ICON_MAP: Record<SidebarItemId, typeof LayoutGrid> = {
   dashboard: Home,
   'my-institution': Building2,
   'ec-pickup': ShieldCheck,
-  'ec-milestones': Sparkles,
+  'ec-milestones': Award,
   'ec-care': HeartHandshake,
   'ec-allergies': AlertCircle,
   admission: UserPlus,

@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   AlertCircle,
   ArrowRight,
+  Award,
   Baby,
   HeartHandshake,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react'
 import type { NavigationOptions } from '@/components/Topbar'
 import { Button } from '@/components/ui/button'
@@ -209,7 +209,7 @@ export function EarlyChildhoodDashboardView({
           label="Domain Mastery"
           value={`${avgMastery}%`}
           helper={`${milestones.length} observations logged`}
-          icon={Sparkles}
+          icon={Award}
           tone="amber"
           onClick={() => onNavigate('ec-milestones')}
         />

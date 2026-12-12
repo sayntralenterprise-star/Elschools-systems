@@ -12,6 +12,7 @@ import {
   FormInput,
   GitBranch,
   GraduationCap,
+  HeartHandshake,
   Layers,
   Lock,
   Palette,
@@ -547,7 +548,7 @@ export function SettingsModule({
                   .filter(Boolean)
                 const Icon =
                   bp.id === 'early-childhood'
-                    ? Sparkles
+                    ? HeartHandshake
                     : bp.id === 'primary-school'
                       ? BookOpen
                       : bp.id === 'secondary-school'
