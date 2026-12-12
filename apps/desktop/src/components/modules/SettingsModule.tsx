@@ -28,6 +28,7 @@ import {
 } from 'lucide-react'
 import { SchoolBrandMark } from '@/components/Avatars'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog, useConfirmDialog } from '@/components/ui/confirm-dialog'
 import {
   Dialog,
   DialogContent,
@@ -142,6 +143,7 @@ export function SettingsModule({
   } = useSchoolConfig()
 
   const [tab, setTab] = useState<SettingsTabId>(singleSection ?? initialTab)
+  const { confirm, confirmDialogProps } = useConfirmDialog()
   const [classLevelsText, setClassLevelsText] = useState(school.classLevels.join(', '))
   const [customPeriodsText, setCustomPeriodsText] = useState(
     school.enrollmentPolicy.customPeriods.join(', ')
@@ -563,8 +565,21 @@ export function SettingsModule({
                     key={bp.id}
                     type="button"
                     onClick={() => {
-                      applyBlueprint(bp.id)
-                      onNotice(`Applied "${bp.name}" blueprint to ${school.schoolName}.`)
+                      if (school.institutionType === bp.id) {
+                        onNotice(`"${bp.name}" blueprint is already active.`)
+                        return
+                      }
+                      confirm({
+                        title: `Apply "${bp.name}" blueprint?`,
+                        description:
+                          'This updates terminology, class levels, grading plugin, and assessment schema for this school.',
+                        tone: 'warning',
+                        confirmLabel: 'Apply Blueprint',
+                        onConfirm: () => {
+                          applyBlueprint(bp.id)
+                          onNotice(`Applied "${bp.name}" blueprint to ${school.schoolName}.`)
+                        },
+                      })
                     }}
                     className={cn(
                       'group flex flex-col justify-between gap-3 rounded-[var(--radius-lg)] border p-4 text-left transition-all',
@@ -1852,15 +1867,25 @@ export function SettingsModule({
                             type="button"
                             aria-label={`Remove year ${yr.label}`}
                             onClick={() =>
-                              updateSchool({
-                                erpTaxonomy: {
-                                  ...school.erpTaxonomy,
-                                  academicYears: school.erpTaxonomy.academicYears.filter(
-                                    (item) => item.id !== yr.id
-                                  ),
-                                  academicPeriods: school.erpTaxonomy.academicPeriods.filter(
-                                    (p) => p.academicYearId !== yr.id
-                                  ),
+                              confirm({
+                                title: `Remove academic year ${yr.label}?`,
+                                description:
+                                  'This will also remove all terms/semesters linked to this academic year.',
+                                tone: 'danger',
+                                confirmLabel: 'Remove Year',
+                                onConfirm: () => {
+                                  updateSchool({
+                                    erpTaxonomy: {
+                                      ...school.erpTaxonomy,
+                                      academicYears: school.erpTaxonomy.academicYears.filter(
+                                        (item) => item.id !== yr.id
+                                      ),
+                                      academicPeriods: school.erpTaxonomy.academicPeriods.filter(
+                                        (p) => p.academicYearId !== yr.id
+                                      ),
+                                    },
+                                  })
+                                  onNotice(`Removed academic year ${yr.label}.`)
                                 },
                               })
                             }
@@ -3177,6 +3202,8 @@ export function SettingsModule({
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog {...confirmDialogProps} />
     </div>
   )
 }

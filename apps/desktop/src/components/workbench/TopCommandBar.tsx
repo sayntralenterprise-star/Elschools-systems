@@ -787,7 +787,7 @@ export function TopCommandBar({
             type="button"
             disabled={!canGoBack}
             onClick={onGoBack}
-            title="Go Back"
+            title="Go Back (Alt+Left)"
             aria-label="Go back"
             className={cn(
               'inline-flex h-6 w-6 items-center justify-center rounded transition-colors',
@@ -802,7 +802,7 @@ export function TopCommandBar({
             type="button"
             disabled={!canGoForward}
             onClick={onGoForward}
-            title="Go Forward"
+            title="Go Forward (Alt+Right)"
             aria-label="Go forward"
             className={cn(
               'inline-flex h-6 w-6 items-center justify-center rounded transition-colors',

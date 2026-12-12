@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog, useConfirmDialog } from '@/components/ui/confirm-dialog'
 import { useSchoolConfig } from '@/context/SchoolConfigContext'
 import type { ManagedStudent } from '@/data/mockSchoolCore'
 import { loadAiPreferences, type AiPreferences } from '@/lib/aiPreferences'
@@ -114,6 +115,7 @@ export function AiAssistantModule({
   onNotice,
 }: AiAssistantModuleProps) {
   const { school } = useSchoolConfig()
+  const { confirm, confirmDialogProps } = useConfirmDialog()
 
   const [prefs, setPrefs] = useState<AiPreferences>(() =>
     loadAiPreferences(school.id, school.editionScope)
@@ -337,14 +339,24 @@ export function AiAssistantModule({
   }
 
   const handleDeleteSession = (sessionId: string) => {
-    setSessions((prev) => {
-      const next = prev.filter((s) => s.id !== sessionId)
-      saveChatSessions(school.id, next)
-      return next
+    const target = sessions.find((s) => s.id === sessionId)
+    confirm({
+      title: 'Delete chat session?',
+      description: `Permanently remove "${target?.title ?? 'this conversation'}" from local chat history?`,
+      tone: 'danger',
+      confirmLabel: 'Delete Chat',
+      onConfirm: () => {
+        setSessions((prev) => {
+          const next = prev.filter((s) => s.id !== sessionId)
+          saveChatSessions(school.id, next)
+          return next
+        })
+        if (activeSessionId === sessionId) {
+          handleNewChat()
+        }
+        onNotice('Chat session deleted.')
+      },
     })
-    if (activeSessionId === sessionId) {
-      handleNewChat()
-    }
   }
 
   const handleCopy = (id: string, text: string) => {
@@ -706,6 +718,8 @@ export function AiAssistantModule({
           elshad.ai can make mistakes. Please review important details before sharing.
         </p>
       </form>
+
+      <ConfirmDialog {...confirmDialogProps} />
     </div>
   )
 }

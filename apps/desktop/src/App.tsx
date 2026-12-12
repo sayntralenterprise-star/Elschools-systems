@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CheckCircle2, X } from 'lucide-react'
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react'
+import { ConfirmDialog, useConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ErrorBoundary } from '@/components/ui/error-boundary'
 import { LoginScreen, SetupWizardView } from '@/components/AuthScreens'
 import { CreateAttendanceModal } from '@/components/CreateAttendanceModal'
@@ -119,6 +120,7 @@ import {
   type CreateEnrollmentInput,
 } from '@/lib/studentLifecycle'
 import { empBridge, isTauriRuntime } from '@/services/empBridge'
+import { cn } from '@/lib/utils'
 import { canAccessNav, getRoleDisplayLabel } from '@/lib/rbac'
 import type { AuthSession, BootstrapStatus, EntitlementSnapshot } from '@/services/ipc'
 import { MONTHS, type AttendanceByYear, type AttendanceCode, type MonthName } from '@/types/attendance'
@@ -161,10 +163,13 @@ export function App() {
   const [quickFindOpen, setQuickFindOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
-  const [navHistory, setNavHistory] = useState<SidebarItemId[]>(['dashboard'])
-  const [navHistoryIndex, setNavHistoryIndex] = useState(0)
-  const navHistoryIndexRef = useRef(0)
-  navHistoryIndexRef.current = navHistoryIndex
+  const [navHistoryState, setNavHistoryState] = useState<{
+    entries: { nav: SidebarItemId; options?: NavigationOptions }[]
+    index: number
+  }>({
+    entries: [{ nav: 'dashboard' }],
+    index: 0,
+  })
   const isHistoryStepRef = useRef(false)
   const [openWindows, setOpenWindows] = useState<SidebarItemId[]>(['dashboard', 'welcome'])
   const [minimizedWindows, setMinimizedWindows] = useState<SidebarItemId[]>([])
@@ -207,11 +212,13 @@ export function App() {
   const [createModalOpen, setCreateModalOpen] = useState(false)
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false)
   const [statusMessage, setStatusMessage] = useState<string>('')
+  const [statusTone, setStatusTone] = useState<'success' | 'info' | 'warning' | 'error'>('success')
   const [statusNoticeMeta, setStatusNoticeMeta] = useState<{
     destination?: string
     actionLabel?: string
     onAction?: () => void
   } | null>(null)
+  const { confirm, confirmDialogProps } = useConfirmDialog()
 
   // Deep-link states for cross-module and topbar navigation
   const [selectedStudentId, setSelectedStudentId] = useState<string>(() =>
@@ -630,17 +637,31 @@ export function App() {
       isHistoryStepRef.current = false
       return
     }
-    setNavHistory((prev) => {
-      const sliced = prev.slice(0, navHistoryIndexRef.current + 1)
-      if (sliced[sliced.length - 1] === activeNav) return prev
-      const next = [...sliced, activeNav].slice(-25)
-      setNavHistoryIndex(next.length - 1)
-      return next
+    setNavHistoryState((prev) => {
+      const sliced = prev.entries.slice(0, prev.index + 1)
+      if (sliced[sliced.length - 1]?.nav === activeNav) return prev
+      const nextEntries = [...sliced, { nav: activeNav }].slice(-30)
+      return { entries: nextEntries, index: nextEntries.length - 1 }
     })
   }, [activeNav])
 
+  const goBackRef = useRef<() => void>(() => {})
+  const goForwardRef = useRef<() => void>(() => {})
+
   useEffect(() => {
     const handleShortcuts = (e: KeyboardEvent) => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault()
+          goBackRef.current()
+          return
+        }
+        if (e.key === 'ArrowRight') {
+          e.preventDefault()
+          goForwardRef.current()
+          return
+        }
+      }
       if (!(e.ctrlKey || e.metaKey)) return
       const key = e.key.toLowerCase()
       if (key === 'k') {
@@ -716,11 +737,53 @@ export function App() {
     return null
   }
 
+  const inferNoticeTone = (msg: string): 'success' | 'info' | 'warning' | 'error' => {
+    const lower = msg.toLowerCase()
+    if (
+      lower.includes('error') ||
+      lower.includes('failed') ||
+      lower.includes('blocked') ||
+      lower.includes('cannot') ||
+      lower.includes('unable') ||
+      lower.includes('invalid')
+    ) {
+      return 'error'
+    }
+    if (
+      lower.includes('warning') ||
+      lower.includes('alert') ||
+      lower.includes('disabled') ||
+      lower.includes('pending') ||
+      lower.includes('caution') ||
+      lower.includes('limit') ||
+      lower.includes('missing')
+    ) {
+      return 'warning'
+    }
+    if (
+      lower.includes('switched') ||
+      lower.includes('opened') ||
+      lower.includes('restored') ||
+      lower.includes('copied') ||
+      lower.includes('showing') ||
+      lower.includes('theme')
+    ) {
+      return 'info'
+    }
+    return 'success'
+  }
+
   const showNotice = (
     msg: string,
-    options?: { destination?: string; actionLabel?: string; onAction?: () => void }
+    options?: {
+      tone?: 'success' | 'info' | 'warning' | 'error'
+      destination?: string
+      actionLabel?: string
+      onAction?: () => void
+    }
   ) => {
     setStatusMessage(msg)
+    setStatusTone(options?.tone ?? inferNoticeTone(msg))
     setStatusNoticeMeta(options ?? inferNoticeDestination(msg))
     if (noticeTimerRef.current) {
       window.clearTimeout(noticeTimerRef.current)
@@ -1015,14 +1078,33 @@ export function App() {
   const handleApplyPreset = (preset: 'all' | 'core' | 'reset') => {
     if (preset === 'all' || preset === 'reset') {
       persistModules(getDefaultEnabledModules())
-      showNotice(`All school modules enabled for ${school.schoolName}.`)
+      showNotice(`All school modules enabled for ${school.schoolName}.`, { tone: 'success' })
       return
     }
-    const coreOnly = Object.fromEntries(
-      SCHOOL_MODULES.map((m) => [m.id, m.category === 'Core Academic'])
-    ) as EnabledModulesMap
-    persistModules(coreOnly)
-    showNotice(`Switched ${school.schoolName} to Core Academic modules only.`)
+    const hasNonCoreEnabled = SCHOOL_MODULES.some(
+      (m) => m.category !== 'Core Academic' && enabledModules[m.id]
+    )
+    const applyCore = () => {
+      const coreOnly = Object.fromEntries(
+        SCHOOL_MODULES.map((m) => [m.id, m.category === 'Core Academic'])
+      ) as EnabledModulesMap
+      persistModules(coreOnly)
+      showNotice(`Switched ${school.schoolName} to Core Academic modules only.`, {
+        tone: 'warning',
+      })
+    }
+    if (hasNonCoreEnabled) {
+      confirm({
+        title: 'Switch to Core Academic only?',
+        description:
+          'This will hide Operations, Finance & HR, and Insights modules until you re-enable them in Settings.',
+        tone: 'warning',
+        confirmLabel: 'Yes, Switch to Core',
+        onConfirm: applyCore,
+      })
+      return
+    }
+    applyCore()
   }
 
   useEffect(() => {
@@ -2097,28 +2179,35 @@ export function App() {
     }
   }
 
-  const canGoBack = navHistoryIndex > 0
-  const canGoForward = navHistoryIndex < navHistory.length - 1
+  const canGoBack = navHistoryState.index > 0
+  const canGoForward = navHistoryState.index < navHistoryState.entries.length - 1
 
   const handleGoBack = () => {
     if (!canGoBack) return
-    const nextIdx = navHistoryIndex - 1
-    const targetNav = navHistory[nextIdx]
-    if (!targetNav) return
-    isHistoryStepRef.current = true
-    setNavHistoryIndex(nextIdx)
-    navigateTo(targetNav)
+    const nextIdx = navHistoryState.index - 1
+    const target = navHistoryState.entries[nextIdx]
+    if (!target) return
+    if (target.nav !== activeNav) {
+      isHistoryStepRef.current = true
+    }
+    setNavHistoryState((prev) => ({ ...prev, index: nextIdx }))
+    navigateTo(target.nav, target.options)
   }
 
   const handleGoForward = () => {
     if (!canGoForward) return
-    const nextIdx = navHistoryIndex + 1
-    const targetNav = navHistory[nextIdx]
-    if (!targetNav) return
-    isHistoryStepRef.current = true
-    setNavHistoryIndex(nextIdx)
-    navigateTo(targetNav)
+    const nextIdx = navHistoryState.index + 1
+    const target = navHistoryState.entries[nextIdx]
+    if (!target) return
+    if (target.nav !== activeNav) {
+      isHistoryStepRef.current = true
+    }
+    setNavHistoryState((prev) => ({ ...prev, index: nextIdx }))
+    navigateTo(target.nav, target.options)
   }
+
+  goBackRef.current = handleGoBack
+  goForwardRef.current = handleGoForward
 
   const handleSelectDomain = (domainId: WorkbenchDomainId) => {
     if (domainId === activeDomain) {
@@ -2187,7 +2276,16 @@ export function App() {
         onFocusFloatingWindow={focusFloatingWindow}
         onCloseAllFloatingWindows={closeAllFloatingWindows}
         onLogout={() => {
-          void empBridge.logout().then(() => setSession(null))
+          confirm({
+            title: 'Sign out of workspace?',
+            description:
+              'Your local school data remains saved on this device. You will need to sign back in to continue.',
+            tone: 'warning',
+            confirmLabel: 'Sign Out',
+            onConfirm: () => {
+              void empBridge.logout().then(() => setSession(null))
+            },
+          })
         }}
         onNotice={showNotice}
       />
@@ -2208,7 +2306,16 @@ export function App() {
           onOpenGlobalSetup={() => setGlobalSetupOpen(true)}
           onOpenShortcuts={() => setShortcutsOpen(true)}
           onLogout={() => {
-            void empBridge.logout().then(() => setSession(null))
+            confirm({
+              title: 'Sign out of workspace?',
+              description:
+                'Your local school data remains saved on this device. You will need to sign back in to continue.',
+              tone: 'warning',
+              confirmLabel: 'Sign Out',
+              onConfirm: () => {
+                void empBridge.logout().then(() => setSession(null))
+              },
+            })
           }}
         />
 
@@ -2503,19 +2610,38 @@ export function App() {
         onClose={() => setWalkthroughOpen(false)}
       />
 
+      <ConfirmDialog {...confirmDialogProps} />
+
       {statusMessage && (
         <div
-          role="status"
-          aria-live="polite"
-          className="no-print fixed bottom-8 right-4 z-[60] flex max-w-md items-start gap-2.5 rounded-[var(--radius-md)] border border-white/15 bg-[#0F2744] px-3.5 py-2.5 text-xs text-white shadow-xl"
+          role={statusTone === 'error' || statusTone === 'warning' ? 'alert' : 'status'}
+          aria-live={statusTone === 'error' ? 'assertive' : 'polite'}
+          className={cn(
+            'no-print fixed bottom-8 right-4 z-[60] flex max-w-md items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-2.5 text-xs text-[var(--color-ink)] shadow-xl border-l-4',
+            statusTone === 'error'
+              ? 'border-l-[var(--color-danger)]'
+              : statusTone === 'warning'
+                ? 'border-l-[var(--color-warning)]'
+                : statusTone === 'info'
+                  ? 'border-l-[var(--color-accent)]'
+                  : 'border-l-[var(--color-success)]'
+          )}
         >
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#4ADE80]" aria-hidden="true" />
+          {statusTone === 'error' ? (
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-danger)]" aria-hidden="true" />
+          ) : statusTone === 'warning' ? (
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-warning)]" aria-hidden="true" />
+          ) : statusTone === 'info' ? (
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-accent)]" aria-hidden="true" />
+          ) : (
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-success)]" aria-hidden="true" />
+          )}
           <div className="min-w-0 flex-1 space-y-1">
             <div className="leading-snug font-medium">{statusMessage}</div>
             {(statusNoticeMeta?.destination || statusNoticeMeta?.actionLabel) && (
-              <div className="flex flex-wrap items-center gap-2 text-[11px] text-white/75">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--color-muted)]">
                 {statusNoticeMeta.destination && (
-                  <span className="rounded bg-white/10 px-1.5 py-0.5">
+                  <span className="rounded bg-[var(--color-surface-muted)] px-1.5 py-0.5">
                     {statusNoticeMeta.destination}
                   </span>
                 )}
@@ -2527,7 +2653,7 @@ export function App() {
                       setStatusMessage('')
                       setStatusNoticeMeta(null)
                     }}
-                    className="font-semibold text-[#93C5FD] underline-offset-2 hover:text-white hover:underline"
+                    className="font-semibold text-[var(--color-accent)] underline-offset-2 hover:underline"
                   >
                     {statusNoticeMeta.actionLabel} →
                   </button>
@@ -2542,7 +2668,7 @@ export function App() {
               setStatusNoticeMeta(null)
             }}
             aria-label="Dismiss notification"
-            className="rounded p-0.5 text-white/70 transition-colors hover:bg-white/15 hover:text-white"
+            className="rounded p-0.5 text-[var(--color-muted)] transition-colors hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-ink)]"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>

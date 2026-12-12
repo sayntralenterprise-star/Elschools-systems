@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -15,7 +15,7 @@ export interface ConfirmRequest {
   description: string
   confirmLabel?: string
   cancelLabel?: string
-  tone?: 'danger' | 'primary'
+  tone?: 'danger' | 'warning' | 'primary'
   onConfirm: () => void
 }
 
@@ -26,7 +26,7 @@ interface ConfirmDialogProps {
   description: string
   confirmLabel?: string
   cancelLabel?: string
-  tone?: 'danger' | 'primary'
+  tone?: 'danger' | 'warning' | 'primary'
   onConfirm: () => void
 }
 
@@ -50,11 +50,17 @@ export function ConfirmDialog({
               className={cn(
                 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full',
                 tone === 'danger'
-                  ? 'bg-[#FEE2E2] text-[#DC2626]'
-                  : 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+                  ? 'bg-[var(--color-danger-soft)] text-[var(--color-danger)]'
+                  : tone === 'warning'
+                    ? 'bg-[#FEF3C7] text-[#B45309]'
+                    : 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
               )}
             >
-              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              {tone === 'primary' ? (
+                <Info className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              )}
             </div>
             <div className="min-w-0">
               <DialogTitle className="text-base">{title}</DialogTitle>
@@ -79,7 +85,8 @@ export function ConfirmDialog({
             size="sm"
             variant="primary"
             className={cn(
-              tone === 'danger' && 'bg-[#DC2626] hover:bg-[#B91C1C]'
+              tone === 'danger' && 'bg-[var(--color-danger)] hover:opacity-90',
+              tone === 'warning' && 'bg-[var(--color-warning)] hover:opacity-90'
             )}
             onClick={() => {
               onConfirm()

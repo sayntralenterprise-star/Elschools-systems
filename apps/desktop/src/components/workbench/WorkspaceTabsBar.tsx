@@ -50,9 +50,9 @@ export function WorkspaceTabsBar({
   return (
     <div
       aria-label="Open workspace tabs"
-      className="no-print flex h-8 shrink-0 items-center justify-between gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface-muted)] px-2"
+      className="no-print flex h-9 shrink-0 items-stretch justify-between gap-2 border-b border-[var(--color-chrome-border)] bg-[var(--color-chrome-footer)] pr-2"
     >
-      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-0.5">
+      <div className="flex h-full min-w-0 flex-1 items-stretch overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {openWindows.map((winId) => {
           const Icon = NAV_ICON_MAP[winId]
           const isActive =
@@ -63,10 +63,10 @@ export function WorkspaceTabsBar({
             <div
               key={winId}
               className={cn(
-                'group inline-flex h-7 max-w-[190px] shrink-0 items-center gap-1.5 rounded-t-[var(--radius-sm)] border-x border-t px-2.5 text-[11px] transition-colors',
+                'group inline-flex h-full max-w-[190px] shrink-0 items-center gap-1.5 border-r border-[var(--color-chrome-border)] border-t-2 px-3 text-[11px] transition-colors',
                 isActive
-                  ? 'border-[var(--color-border)] border-t-2 border-t-[var(--color-accent)] bg-[var(--color-surface)] font-semibold text-[var(--color-ink)]'
-                  : 'border-transparent bg-transparent text-[var(--color-body)] hover:bg-[var(--color-surface)]/60 hover:text-[var(--color-ink)]'
+                  ? 'border-t-[var(--color-accent)] bg-[var(--color-canvas)] font-semibold text-[var(--color-ink)]'
+                  : 'border-t-transparent bg-transparent text-[var(--color-chrome-body)] hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)]'
               )}
             >
               <Icon
@@ -101,10 +101,10 @@ export function WorkspaceTabsBar({
           <div
             key={fw.id}
             className={cn(
-              'group inline-flex h-7 max-w-[190px] shrink-0 items-center gap-1.5 rounded-t-[4px] border-x border-t px-2.5 text-[11px] transition-colors',
-              fw.isActive && !fw.minimized
-                ? 'border-[var(--color-border)] border-t-2 border-t-[var(--color-accent)] bg-[var(--color-surface)] font-semibold text-[var(--color-ink)]'
-                : 'border-transparent bg-transparent text-[var(--color-body)] hover:bg-[var(--color-surface)]/60'
+                'group inline-flex h-full max-w-[190px] shrink-0 items-center gap-1.5 border-r border-[var(--color-chrome-border)] border-t-2 px-3 text-[11px] transition-colors',
+                fw.isActive && !fw.minimized
+                  ? 'border-t-[var(--color-accent)] bg-[var(--color-canvas)] font-semibold text-[var(--color-ink)]'
+                  : 'border-t-transparent bg-transparent text-[var(--color-chrome-body)] hover:bg-[var(--color-chrome-hover)] hover:text-[var(--color-chrome-ink)]'
             )}
           >
             <AppWindow className="h-3.5 w-3.5 shrink-0 text-[var(--color-accent)]" aria-hidden="true" />
@@ -128,7 +128,7 @@ export function WorkspaceTabsBar({
       </div>
 
       {/* Right-aligned workspace tab actions */}
-      <div className="flex shrink-0 items-center gap-0.5 pl-1">
+      <div className="flex shrink-0 items-center gap-0.5 self-center pl-1">
         <button
           type="button"
           disabled={!canTileSplit}
