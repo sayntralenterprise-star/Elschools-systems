@@ -77,9 +77,9 @@ function getRadiiTokens(style: RadiusStyle) {
     return { sm: '0.125rem', md: '0.1875rem', lg: '0.25rem' }
   }
   if (style === 'rounded') {
-    return { sm: '0.3125rem', md: '0.4375rem', lg: '0.625rem' }
+    return { sm: '0.375rem', md: '0.5rem', lg: '0.75rem' }
   }
-  return { sm: '0.1875rem', md: '0.25rem', lg: '0.375rem' }
+  return { sm: '0.25rem', md: '0.375rem', lg: '0.5rem' }
 }
 
 const DEFAULT_TENANT: SchoolTenantConfig = INITIAL_SCHOOL_TENANTS[0]!

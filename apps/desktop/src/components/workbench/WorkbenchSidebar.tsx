@@ -464,7 +464,7 @@ export function WorkbenchSidebar({
       {sidebarOpen && (
         <aside
           aria-label="Primary side bar"
-          className="no-print hidden w-[238px] shrink-0 overflow-hidden rounded-[10px] border border-[var(--color-chrome-border)] bg-[var(--color-chrome-sidebar)] lg:block"
+          className="no-print hidden w-[238px] shrink-0 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-chrome-border)] bg-[var(--color-chrome-sidebar)] lg:block"
         >
           {renderSidebarBody()}
         </aside>
@@ -480,7 +480,7 @@ export function WorkbenchSidebar({
           />
           <aside
             aria-label="Mobile navigation side bar"
-            className="relative z-10 m-1.5 h-[calc(100dvh-0.75rem)] w-[264px] max-w-[85vw] shrink-0 overflow-hidden rounded-[10px] border border-[var(--color-chrome-border)] shadow-2xl"
+            className="relative z-10 m-1.5 h-[calc(100dvh-0.75rem)] w-[264px] max-w-[85vw] shrink-0 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-chrome-border)] shadow-2xl"
           >
             {renderSidebarBody()}
           </aside>

@@ -41,7 +41,7 @@ export const SlideOverContent = React.forwardRef<
       <DialogPrimitive.Content
         ref={ref}
         className={cn(
-          'fixed right-1.5 top-[38px] bottom-[26px] z-50 flex flex-col overflow-hidden rounded-[10px] border border-[#254870]/45 bg-[var(--color-surface)] p-4 shadow-2xl sm:p-5',
+          'fixed right-1.5 top-[38px] bottom-[26px] z-50 flex flex-col overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-2xl sm:p-5',
           widthClass,
           className
         )}

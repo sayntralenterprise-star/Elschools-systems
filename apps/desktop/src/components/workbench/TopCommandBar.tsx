@@ -826,7 +826,7 @@ export function TopCommandBar({
           onClick={onOpenQuickFind}
           title="Quick Find module or learner (Ctrl+K)"
           aria-label="Quick Find (Ctrl+K)"
-          className="flex h-6 w-full max-w-[380px] min-w-0 items-center justify-center gap-2 rounded-[6px] border border-[var(--color-chrome-border)] bg-[var(--color-chrome-elevated)] px-2.5 text-[11px] text-[var(--color-chrome-ink)] transition-colors hover:border-[var(--color-chrome-accent)]"
+          className="flex h-6 w-full max-w-[380px] min-w-0 items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-chrome-border)] bg-[var(--color-chrome-elevated)] px-2.5 text-[11px] text-[var(--color-chrome-ink)] transition-colors hover:border-[var(--color-chrome-accent)]"
         >
           <Search className="h-3 w-3 shrink-0 text-[var(--color-chrome-accent)]" aria-hidden="true" />
           <span className="truncate font-medium">{school.schoolName}</span>
@@ -842,7 +842,7 @@ export function TopCommandBar({
           aria-label="Toggle elshad.ai chat slide-out"
           aria-pressed={aiDrawerOpen}
           className={cn(
-            'inline-flex h-6 shrink-0 items-center gap-1 rounded-[6px] border px-2 text-[11px] font-medium transition-colors',
+            'inline-flex h-6 shrink-0 items-center gap-1 rounded-[var(--radius-md)] border px-2 text-[11px] font-medium transition-colors',
             aiDrawerOpen
               ? 'border-[var(--color-chrome-accent)] bg-[var(--color-chrome-elevated)] text-[var(--color-chrome-ink)]'
               : 'border-[var(--color-chrome-border)] bg-[var(--color-chrome-subtle)] text-[var(--color-chrome-accent)] hover:bg-[var(--color-chrome-elevated)] hover:text-[var(--color-chrome-ink)]'
@@ -874,7 +874,7 @@ export function TopCommandBar({
               setActiveLevelFilter(e.target.value as ActiveWorkspaceId)
               onNavigate('dashboard')
             }}
-            className="hidden h-6 rounded-[4px] border border-[var(--color-chrome-border)] bg-[var(--color-chrome-elevated)] px-1.5 text-[11px] font-medium text-[var(--color-chrome-ink)] focus:border-[var(--color-chrome-accent)] focus:outline-none xl:inline-flex"
+            className="hidden h-6 rounded-[var(--radius-sm)] border border-[var(--color-chrome-border)] bg-[var(--color-chrome-elevated)] px-1.5 text-[11px] font-medium text-[var(--color-chrome-ink)] focus:border-[var(--color-chrome-accent)] focus:outline-none xl:inline-flex"
           >
             {WORKSPACE_OPTIONS.map((ws) => (
               <option key={ws.id} value={ws.id} className="bg-[var(--color-chrome)] text-[var(--color-chrome-ink)]">

@@ -63,7 +63,7 @@ export function WorkspaceTabsBar({
             <div
               key={winId}
               className={cn(
-                'group inline-flex h-7 max-w-[190px] shrink-0 items-center gap-1.5 rounded-t-[4px] border-x border-t px-2.5 text-[11px] transition-colors',
+                'group inline-flex h-7 max-w-[190px] shrink-0 items-center gap-1.5 rounded-t-[var(--radius-sm)] border-x border-t px-2.5 text-[11px] transition-colors',
                 isActive
                   ? 'border-[var(--color-border)] border-t-2 border-t-[var(--color-accent)] bg-[var(--color-surface)] font-semibold text-[var(--color-ink)]'
                   : 'border-transparent bg-transparent text-[var(--color-body)] hover:bg-[var(--color-surface)]/60 hover:text-[var(--color-ink)]'
